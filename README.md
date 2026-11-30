@@ -39,6 +39,7 @@ Executes JavaScript, TypeScript Scripts.
 ### **WORK IN PROGRESS**
 * (@GermanBluefox) Fixed: the editor asked "Some blocks were updated. Reload admin?" whenever an instance was started or stopped (#2469)
 * (@GermanBluefox) FBD: PID starts at YMIN and its integral part does not run beyond YMIN/YMAX (#2470)
+* (@GermanBluefox) FBD: PID has the outputs QMIN and QMAX, true while Y is at YMIN or YMAX, e.g. to switch on a second stage. At a limit it puts out the limit itself instead of a value a rounding error off it (#2470)
 
 ### 10.6.1 (2026-11-28)
 * (@GermanBluefox) Fixed `setStateChanged()` writing a real change with `lc` from the time of the call and `ts` from the time of the write, which differed by up to seconds under load, so e.g. influxdb with `changesOnly` did not store the value. Now `lc` = `ts` on a real change, as with `setState()` (#2503)

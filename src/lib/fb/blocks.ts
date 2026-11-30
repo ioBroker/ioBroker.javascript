@@ -383,6 +383,8 @@ export class Pt1Block {
  *
  * - RUN is true while the controller works, that is, none of MAN, RST and HOLD is true - also in the
  *   dead band, where Y stays. It came with runtime 1.8; code of older versions does not read it.
+ * - QMIN is true while Y is at the lower limit, QMAX while it is at the upper one - in every mode, so
+ *   also with MAN or RST; RUN tells whether the controller put it there. They came with runtime 1.10.
  *
  * Priority: MAN, then RST, then HOLD, then the dead band. The arguments after `firstScan` came with
  * runtime 1.6; code of older versions leaves them out.
@@ -390,6 +392,8 @@ export class Pt1Block {
 export class PidBlock {
     Y = 0;
     RUN = false;
+    QMIN = false;
+    QMAX = false;
     private integral = 0;
     private derivative = 0;
     private lastPV = 0;
@@ -422,6 +426,7 @@ export class PidBlock {
             this.integral = TN > 0 ? this.Y - proportional : 0;
             this.derivative = 0;
             this.lastPV = PV;
+            this.limits(low, high);
             return;
         }
 
@@ -430,6 +435,7 @@ export class PidBlock {
             this.derivative = 0;
             this.lastPV = PV;
             this.Y = Math.min(high, Math.max(low, 0));
+            this.limits(low, high);
             return;
         }
 
@@ -445,14 +451,28 @@ export class PidBlock {
             }
             this.integral = TN > 0 ? this.integral + (KP * error * dt) / TN : 0;
         }
+        let y = proportional + this.integral + this.derivative;
         if (TN > 0) {
             // anti-windup: the integral part goes no further than where Y reaches a limit, also at the
-            // start and after RST, so Y begins at the limit and leaves it at once when the error turns
+            // start and after RST, so Y begins at the limit and leaves it at once when the error turns.
+            // Y is then the limit itself: P + I + D would be off by a rounding error, e.g. 32.599999999999994
             const rest = proportional + this.derivative;
-            this.integral = Math.min(high - rest, Math.max(low - rest, this.integral));
+            if (this.integral >= high - rest) {
+                this.integral = high - rest;
+                y = high;
+            } else if (this.integral <= low - rest) {
+                this.integral = low - rest;
+                y = low;
+            }
         }
         this.lastPV = PV;
-        this.Y = Math.min(high, Math.max(low, proportional + this.integral + this.derivative));
+        this.Y = Math.min(high, Math.max(low, y));
+        this.limits(low, high);
+    }
+
+    private limits(low: number, high: number): void {
+        this.QMIN = this.Y <= low;
+        this.QMAX = this.Y >= high;
     }
 }
 

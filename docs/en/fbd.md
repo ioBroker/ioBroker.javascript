@@ -164,6 +164,9 @@ The control blocks:
   - `MAN` puts out `YMAN` instead (manual mode).
   - The output `RUN` is `TRUE` while the controller works, that is, none of `MAN`, `RST` and `HOLD` is active; in the
     dead band `RUN` stays `TRUE`.
+  - The output `QMIN` is `TRUE` while `Y` is at `YMIN`, `QMAX` while it is at `YMAX`, e.g. to switch on a second
+    heater when one is not enough. They follow `Y` in every mode, also with `MAN` and `RST`; `RUN` tells whether the
+    controller put `Y` there.
 
   While `Y` is held or given, the integral part follows it, so the controller goes on from there without a jump
   when it takes over again - without an integral part (`TN` 0) `Y` jumps to the P part. `MAN` goes before `RST`,

@@ -1252,6 +1252,49 @@ describe('FBD: control blocks', () => {
         assert.equal(pid.RUN, true, 'controls again');
     });
 
+    it('tells with QMIN and QMAX whether Y is at a limit (#2470)', () => {
+        const pid = runtime.PID();
+        // far too cold: Y is at YMAX
+        pid.run(20, 10, 10, 60000, 0, 10, 80, false, 0, true);
+        assert.deepEqual([pid.Y, pid.QMIN, pid.QMAX], [80, false, true], 'at YMAX');
+        // nearly there: Y leaves YMAX
+        pid.run(20, 15, 10, 60000, 0, 10, 80, false, 1000, false);
+        assert.ok(pid.Y > 10 && pid.Y < 80, `in between: ${pid.Y}`);
+        assert.deepEqual([pid.QMIN, pid.QMAX], [false, false], 'in between');
+        // far too warm: Y is at YMIN
+        pid.run(20, 40, 10, 60000, 0, 10, 80, false, 1000, false);
+        assert.deepEqual([pid.Y, pid.QMIN, pid.QMAX], [10, true, false], 'at YMIN');
+        // RST puts out the limit nearest to 0, that is YMIN
+        pid.run(20, 10, 10, 60000, 0, 10, 80, true, 1000, false);
+        assert.deepEqual([pid.Y, pid.QMIN, pid.QMAX, pid.RUN], [10, true, false, false], 'RST');
+        // MAN at a limit counts as well
+        pid.run(20, 10, 10, 60000, 0, 10, 80, false, 1000, false, false, true, 200);
+        assert.deepEqual([pid.Y, pid.QMIN, pid.QMAX, pid.RUN], [80, false, true, false], 'MAN');
+        // without an integral part too
+        const p = runtime.PID();
+        p.run(20, 0, 10, 0, 0, 0, 100, false, 0, true);
+        assert.deepEqual([p.Y, p.QMIN, p.QMAX], [100, false, true], 'P only');
+    });
+
+    it('puts out the limit itself, without a rounding error (#2470)', () => {
+        // P + I + D at the limit came out as 32.599999999999994 instead of 32.6
+        for (const [kp, tv, ymin, ymax] of [
+            [0.3, 0, 0.1, 0.3],
+            [0.7, 1000, 29.5, 32.6],
+            [1.3, 0, 0, 0.7],
+        ]) {
+            const pid = runtime.PID();
+            let pv = -100;
+            pid.run(25, pv, kp, 60000, tv, ymin, ymax, false, 0, true);
+            for (let cycle = 0; cycle < 50; cycle++) {
+                pv += cycle % 3 ? 0.07 : -0.11;
+                pid.run(25, pv, kp, 60000, tv, ymin, ymax, false, 300 + cycle * 7, false);
+                assert.equal(pid.Y, ymax, `cycle ${cycle} with KP ${kp}`);
+                assert.equal(pid.QMAX, true);
+            }
+        }
+    });
+
     it('passes HOLD and INV of a PID in a diagram', async () => {
         const d = diagram();
         const temp = d.add('STATE_IN', 0, 0, { oid: 'x.0.temp', type: 'REAL' });

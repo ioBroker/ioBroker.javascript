@@ -447,12 +447,16 @@ export const FB_LIBRARY: FbBlockDef[] = [
             { id: 'Y', type: 'REAL' },
             // came with runtime 1.8: true while the controller works - none of MAN, RST and HOLD is true
             { id: 'RUN', type: 'BOOL' },
+            // came with runtime 1.10: true while Y is at YMIN or at YMAX, e.g. to switch on a second stage
+            { id: 'QMIN', type: 'BOOL' },
+            { id: 'QMAX', type: 'BOOL' },
         ],
         stateful: true,
         timeDependent: true,
         code:
             '{I}.run({SP}, {PV}, {KP}, {TN}, {TV}, {YMIN}, {YMAX}, {RST}, dt, firstScan, ' +
-            '{HOLD}, {MAN}, {YMAN}, {DB}, {INV}); {Y} = {I}.Y; {RUN} = {I}.RUN;',
+            '{HOLD}, {MAN}, {YMAN}, {DB}, {INV}); {Y} = {I}.Y; {RUN} = {I}.RUN; ' +
+            '{QMIN} = {I}.QMIN; {QMAX} = {I}.QMAX;',
     },
     {
         // characteristic curve, like a heating curve: OUT on the straight lines through the points

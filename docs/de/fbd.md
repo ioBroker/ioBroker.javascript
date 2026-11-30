@@ -178,6 +178,9 @@ Die Regelungsbausteine:
   - `MAN` gibt stattdessen `YMAN` aus (Handbetrieb).
   - Der Ausgang `RUN` ist `TRUE`, solange der Regler arbeitet, also weder `MAN`, `RST` noch `HOLD` aktiv ist; in der
     Totzone bleibt `RUN` `TRUE`.
+  - Der Ausgang `QMIN` ist `TRUE`, solange `Y` bei `YMIN` steht, `QMAX`, solange `Y` bei `YMAX` steht, z. B. um eine
+    zweite Heizung zuzuschalten, wenn eine nicht reicht. Sie folgen `Y` in jeder Betriebsart, auch bei `MAN` und
+    `RST`; ob der Regler `Y` dorthin gebracht hat, zeigt `RUN`.
 
   Solange `Y` gehalten oder vorgegeben wird, zieht der I-Anteil mit; der Regler macht danach ohne Sprung von dort
   aus weiter - ohne I-Anteil (`TN` 0) springt `Y` auf den P-Anteil. `MAN` geht vor `RST`, `RST` vor `HOLD` und der
