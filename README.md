@@ -42,6 +42,7 @@ Executes JavaScript, TypeScript Scripts.
 * (@GermanBluefox) FBD: PID has the outputs QMIN and QMAX, true while Y is at YMIN or YMAX, e.g. to switch on a second stage. At a limit it puts out the limit itself instead of a value a rounding error off it (#2470)
 * (@GermanBluefox) Fixed multiple script restarts when a mirrored file is saved (#2467)
 * (@GermanBluefox) Fixed: a mirrored file saved by an editor through a temporary file no longer deletes its script
+* (@GermanBluefox) Fixed the translations of the AI credential settings: the names Anthropic and Gemini were translated (e.g. "anthropological qualification", "twins"), and "Manual" became "handbook" in Russian, Polish and Ukrainian
 
 ### 10.6.1 (2026-11-28)
 * (@GermanBluefox) Fixed `setStateChanged()` writing a real change with `lc` from the time of the call and `ts` from the time of the write, which differed by up to seconds under load, so e.g. influxdb with `changesOnly` did not store the value. Now `lc` = `ts` on a real change, as with `setState()` (#2503)
