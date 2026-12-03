@@ -36,7 +36,7 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.6.3 (2026-12-03)
 * (@GermanBluefox) Fixed: the AI chat stopped with "toLowerCase is not a function" when an object in the installation has a name or role that is not a text (e.g. a number)
 
 ### 10.6.2 (2026-11-30)
@@ -58,9 +58,6 @@ Executes JavaScript, TypeScript Scripts.
 
 ### 10.5.5 (2026-11-17)
 * (@GermanBluefox) Editor: log lines are kept when the script list or the log is hidden/shown (#2462)
-
-### 10.5.4 (2026-11-15)
-* (@GermanBluefox) Function block diagrams: a STATE_OUT is no longer shown as deviating when the state holds the value with float precision only (#2461)
 
 ## License
 The MIT License (MIT)

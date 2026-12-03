@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "javascript",
-    "version": "10.6.2",
+    "version": "10.6.3",
     "blockedVersions": [
       "8.0.0",
       "8.0.1"
@@ -40,6 +40,19 @@
       "Matthias Kleine <info@haus-automatisierung.com>"
     ],
     "news": {
+      "10.6.3": {
+        "en": "Fixed: the AI chat stopped with \"toLowerCase is not a function\" when an object in the installation has a name or role that is not a text (e.g. a number)",
+        "de": "Behoben: Der KI-Chat endete mit „toLowerCase is not a function“, wenn ein Objekt in der Installation keinen Text hat (z. B. eine Zahl)",
+        "ru": "Исправлено: чат с искусственным интеллектом останавливался с сообщением «ToLowerCase не является функцией», когда имя или роль объекта в установке не являются текстом (например, цифрой)",
+        "pt": "Corrigido: o chat de IA parava com “ToLowercase não é uma função” quando um objeto na instalação tem um nome ou função que não é texto (ex. um número)",
+        "nl": "Opgelost: de AI-chat stopte met „ToLowerCase is geen functie” wanneer een object in de installatie een naam of rol heeft die geen tekst is (bijvoorbeeld een nummer)",
+        "fr": "Corrigé : le chat IA s'arrêtait avec « ToLowerCase is not a function » lorsqu'un objet de l'installation a un nom ou un rôle autre qu'un texte (par exemple un chiffre)",
+        "it": "Risolto: la chat AI si fermava con «ToLowerCase non è una funzione» quando un oggetto ha un nome o un ruolo diverso da testo (ad es. numero)",
+        "es": "Corregido: el chat de la IA paraba con «ToLowerCase no es una función» cuando un objeto de la instalación tiene un nombre o un rol que no es un texto (p. ej., un número)",
+        "pl": "Naprawiono: czat AI zatrzymał się z „ToLowerCase nie jest funkcją”, gdy obiekt w instalacji ma nazwę lub rolę, która nie jest tekstem (np. liczbą)",
+        "uk": "Виправлено: чат AI зупинився з «ToLowerCase не є функцією», коли об'єкт в установці має ім'я або роль, яка не є текстом (наприклад, номер)",
+        "zh-cn": "修复：当安装中的对象的名称或角色不是文本（例如数字）时，AI 聊天会停止，并显示 “toLowerCase 不是函数”"
+      },
       "10.6.2": {
         "en": "Fixed: the editor asked \"Some blocks were updated. Reload admin?\" whenever an instance was started or stopped (#2469)\nFBD: PID starts at YMIN and its integral part does not run beyond YMIN/YMAX (#2470)\nFBD: PID has the outputs QMIN and QMAX, true while Y is at YMIN or YMAX, e.g. to switch on a second stage. At a limit it puts out the limit itself instead of a value a rounding error off it (#2470)\nFixed multiple script restarts when a mirrored file is saved (#2467)\nFixed: a mirrored file saved by an editor through a temporary file no longer deletes its script\nFixed the translations of the AI credential settings: the names Anthropic and Gemini were translated (e.g. \"anthropological qualification\", \"twins\"), and \"Manual\" became \"handbook\" in Russian, Polish and Ukrainian",
         "de": "Behoben: Der Editor fragte: „Einige Blöcke wurden geändert. Admin neu laden?“ jedes Starten oder Stoppen einer Instanz (#2469)\nFBD: PID beginnt bei YMIN und ihr Integralteil geht nicht über YMIN/YMAX (#2470)\nFBD: PID hat die Ausgänge QMIN und QMAX, wahr, Y ist bei YMIN oder YMAX, z. B. um eine zweite Stufe einzuschalten. Bei einem Limit gibt es das Limit selbst aus, nicht einen Rundungsfehler (#2470)\nMehrere Skriptneustarts beim Speichern behoben (#2467)\nBehoben: Eine temporäre Spiegeldatei löscht das Skript nicht mehr\nDie KI-Einstellungen wurden korrigiert: Die Namen Anthropic und Gemini wurden übersetzt (z. B. „Ethnologie“, „Zwillinge“) und aus „Manual“ wurde „Handbuch“ auf Russisch, Polnisch und Ukrainisch",
@@ -117,19 +130,6 @@
         "pl": "Naprawiono: kursor edytora skryptów przeskoczył na początek skryptu po pierwszym wpisanym znaku (gdy nic innego nie zaktualizowało edytora od czasu otwarcia skryptu) i po zapisaniu",
         "uk": "Виправлено: курсор редактора сценаріїв перескочив на початок сценарію після першого набраного символу (коли нічого іншого не оновлювало редактор з моменту відкриття сценарію) і після збереження",
         "zh-cn": "修复：脚本编辑器的光标在第一个键入的字符之后（自脚本打开以来没有更新过编辑器）和保存后，脚本编辑器的光标跳到脚本的开头"
-      },
-      "10.5.2": {
-        "en": "Added: function block diagrams - the online view marks a `STATE_OUT` block whose state somebody else changed (VIS, another script, by hand) and shows the value the state holds; the new option \"Write the value back\" of `STATE_OUT` writes the value of the diagram back then, at most once a second (#2442)\nAdded: Blockly category selection for member IDs and change/ack filters to the enum trigger (#1960)",
-        "de": "Hinzugefügt: Funktionsblockdiagramme — die Online-Ansicht markiert einen `STATE_OUT`-Block, dessen Status jemand anders geändert hat (VIS, ein anderes Skript, von Hand) und zeigt den Wert an; die neue Option „Wert zurückschreiben“ von `STATE_OUT` schreibt den Wert des Diagramms damals, höchstens einmal pro Sekunde (#2442)\nHinzugefügt: Block-Auswahl für Mitglieds-IDs und Change/Ack-Filter zum Enum-Trigger (#1960)",
-        "ru": "Добавлено: схемы функциональных блоков — в онлайн-режиме отображается блок «STATE_OUT», состояние которого кто-то изменил (VIS, другой скрипт, вручную), и показывает значение состояния; новая опция `STATE_OUT` записывает значение диаграммы в тот момент, не чаще одного раза в секунду (#2442)\nДобавлено: выбор категорий Blockly для идентификаторов участников и фильтры изменения/дополнения к триггеру enum (#1960)",
-        "pt": "Adicionado: diagramas de blocos de funções - a visualização on-line marca um bloco `STATE_OUT` cujo estado foi alterado (VIS, outro script, manualmente); a nova opção “Write the value back” de `STATE_OUT` grava o valor do diagrama naquela época, no máximo uma vez por segundo (#2442)\nAdicionado: bloqueia a seleção de IDs de membros e altera/bloqueia filtros enum (#1960)",
-        "nl": "Toegevoegd: functieblokdiagrammen - de online weergave markeert een `STATE_OUT` blok waarvan de status door iemand anders is gewijzigd (VIS, een ander script, met de hand) en toont de waarde die de status bevat; de nieuwe optie „Write the value back” van `STATE_OUT` schrijft de waarde van het diagram van toen, hoogstens één keer per seconde (#2442)\nToegevoegd: Blokkerige categoriekeuze voor leden-ID's en filters wijzigen/terugzetten naar de enum-trigger (#1960)",
-        "fr": "Ajouté : diagrammes de blocs fonctionnels - la vue en ligne marque un bloc « STATE_OUT » dont l'état a été modifié par quelqu'un d'autre (VIS, autre script, à la main) et indique la valeur que contient l'état ; la nouvelle option « Réécrire la valeur » de « STATE_OUT » écrit la valeur du diagramme à l'époque, au plus une fois par seconde (#2442)\nAjouté : Sélection de catégories Blockly pour les ID de membres et filtres change/ack sur Enum Trigger (#1960)",
-        "it": "Aggiunto: diagrammi a blocchi funzionali: la vista online contrassegna un blocco STATE_OUT il cui stato è cambiato da qualcun altro (VIS, un altro script, a mano) e mostra il valore dello stato; la nuova opzione «Riscrivi il valore» di STATE_OUT allora, al massimo una volta al secondo (#2442)\nAggiunto: Selezione bloccata di categorie per ID membri e filtri al trigger enum (#1960)",
-        "es": "Añadido: diagramas de bloques de funciones: la vista en línea marca un bloque `STATE_OUT` cuyo estado ha cambiado otra persona (VIS, otro guion, a mano) y muestra el valor que tiene el estado; la nueva opción «Volver a escribir el valor» de `STATE_OUT` escribe el valor del diagrama en ese entonces, como máximo una vez por segundo (#2442)\nAñadido: Bloquear la selección de categorías de ID de miembros y filtros de cambio y devolución al activador de enumeración (#1960)",
-        "pl": "Dodano: diagramy blokowe funkcji - widok online oznacza blok `STATE_OUT`, którego stan zmienił ktoś inny (VIS, inny skrypt, ręcznie) i pokazuje wartość, jaką posiada stan; nowa opcja „Wpisz wartość z powrotem” `STATE_OUT` zapisuje wartość diagramu wtedy, najwyżej raz na sekundę (#2442)\nDodano: Blokowy wybór kategorii dla identyfikatorów członków i zmienianie/wyłączanie filtrów do wyzwalacza enum (#1960)",
-        "uk": "Додано: функціональні блокові діаграми - онлайн-перегляд позначає блок `STATE_OUT`, стан якого змінив хтось інший (VIS, інший скрипт, вручну) і показує значення, яке має стан; нова опція «Записати значення назад» `STATE_OUT` записує значення діаграми тоді, не більше одного разу на секунду (#2442)\nДодано: вибір категорії Blockly для ідентифікаторів членів та фільтри зміню/ack до тригера enum (#1960)",
-        "zh-cn": "新增：功能方框图-在线视图标记了其他人更改状态的 “STATE_OUT” 方块（VIS，另一个脚本，手动显示），并显示该状态所持有的值；`STATE_OUT`的新选项 “将值写回去” 当时写入图表的值，最多每秒一次 (#2442)\n新增：屏蔽成员 ID 的类别选择以及更改/取消枚举触发器的过滤器 (#1960)"
       }
     },
     "platform": "Javascript/Node.js",
