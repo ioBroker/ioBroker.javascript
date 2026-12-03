@@ -1,5 +1,6 @@
 import type * as monacoEditor from 'monaco-editor';
 import type { AdminConnection } from '@iobroker/gui-components';
+import { getNameText } from './nameText';
 
 // Patterns that trigger datapoint autocomplete
 const TRIGGER_PATTERNS = [
@@ -32,13 +33,6 @@ interface ObjectInfo {
 let objectCache: ObjectInfo[] | null = null;
 let objectCachePromise: Promise<ObjectInfo[]> | null = null;
 
-function getText(text: ioBroker.StringOrTranslated, lang: string): string {
-    if (text && typeof text === 'object') {
-        return (text as Record<string, string>)[lang] || (text as Record<string, string>).en || '';
-    }
-    return text || '';
-}
-
 async function loadObjects(socket: AdminConnection): Promise<ObjectInfo[]> {
     if (objectCache) {
         return objectCache;
@@ -61,7 +55,7 @@ async function loadObjects(socket: AdminConnection): Promise<ObjectInfo[]> {
             if (!members) {
                 continue;
             }
-            const enumName = getText(enumObj.common.name, lang);
+            const enumName = getNameText(enumObj.common.name, lang);
             for (const memberId of members) {
                 if (enumId.startsWith('enum.rooms.')) {
                     roomMap[memberId] = enumName;
@@ -78,7 +72,7 @@ async function loadObjects(socket: AdminConnection): Promise<ObjectInfo[]> {
                 continue;
             }
             const common = obj.common;
-            const name = getText(common.name, lang);
+            const name = getNameText(common.name, lang);
 
             // Find room/function via parent hierarchy
             const parts = id.split('.');

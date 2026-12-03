@@ -18,6 +18,7 @@
 
 import type * as monacoEditor from 'monaco-editor';
 import { I18n, type AdminConnection } from '@iobroker/gui-components';
+import { getNameText } from './nameText';
 import moment from 'moment';
 // Load the locales for the languages ioBroker supports (en is built into moment).
 import 'moment/locale/de';
@@ -106,22 +107,6 @@ export function extractIdUnderCursor(
     };
 }
 
-function getText(v: unknown): string {
-    if (!v) {
-        return '';
-    }
-    if (typeof v === 'string') {
-        return v;
-    }
-    if (typeof v === 'object') {
-        const rec = v as Record<string, string>;
-        return rec.en || rec.de || Object.values(rec)[0] || '';
-    }
-    // Everything object-like was handled above, so only primitives are left here
-    const primitive = v as number | boolean | bigint | symbol;
-    return String(primitive);
-}
-
 function formatValue(val: unknown): string {
     if (val === null || val === undefined) {
         return '*null*';
@@ -175,7 +160,7 @@ export function formatStateHoverMarkdown(
     }
 
     const common = obj.common as ioBroker.StateCommon | undefined;
-    const name = getText(common?.name);
+    const name = getNameText(common?.name);
     if (name) {
         lines.push(`Name: ${name}`);
     }

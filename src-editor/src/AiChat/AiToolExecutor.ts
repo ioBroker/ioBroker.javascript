@@ -2,6 +2,7 @@ import type { AdminConnection } from '@iobroker/gui-components';
 import type { ToolCall, ScriptInfo, EditorApi } from './AiChatTypes';
 import { getAllObjects } from './AiChatService';
 import { extractBlocklyCompiledCode } from './AiScriptAnalyzer';
+import { getNameText } from './nameText';
 
 /** Tool definitions in OpenAI function calling format */
 export const IOBROKER_TOOLS = [
@@ -285,13 +286,6 @@ export const IOBROKER_TOOLS = [
     },
 ];
 
-function getText(text: ioBroker.StringOrTranslated | undefined): string {
-    if (text && typeof text === 'object') {
-        return (text as Record<string, string>).en || (text as Record<string, string>).de || '';
-    }
-    return text || '';
-}
-
 /**
  * Pure match function: does the given object match the search query on id, name, or role?
  *  Exported so it can be unit-tested without a live socket. Match is case-insensitive.
@@ -301,7 +295,7 @@ export function objectMatchesQuery(
     obj: { common?: { name?: ioBroker.StringOrTranslated; role?: string } } | undefined | null,
     query: string,
 ): boolean {
-    const q = (query || '').toLowerCase();
+    const q = typeof query === 'string' ? query.toLowerCase() : '';
     if (!q) {
         return false;
     }
@@ -312,11 +306,12 @@ export function objectMatchesQuery(
     if (!common) {
         return false;
     }
-    const name = getText(common.name).toLowerCase();
+    const name = getNameText(common.name).toLowerCase();
     if (name && name.includes(q)) {
         return true;
     }
-    const role = (common.role || '').toLowerCase();
+    // Adapters write anything into the role as well, not only strings
+    const role = typeof common.role === 'string' ? common.role.toLowerCase() : '';
     if (role && role.includes(q)) {
         return true;
     }
@@ -372,7 +367,7 @@ async function searchDatapoints(
         const entry: SearchResult = {
             id,
             type: objType,
-            name: getText(common?.name),
+            name: getNameText(common?.name),
         };
         if (common?.role) {
             entry.role = common.role;
@@ -449,7 +444,7 @@ async function getObjectInfo(socket: AdminConnection, id: string): Promise<strin
                     parents.push({
                         id: parentObj._id,
                         type: parentObj.type,
-                        name: getText(parentObj.common?.name),
+                        name: getNameText(parentObj.common?.name),
                         common: parentObj.common,
                     });
                 }
@@ -475,7 +470,7 @@ async function getObjectInfo(socket: AdminConnection, id: string): Promise<strin
                     const common = childObj?.common as ioBroker.StateCommon | undefined;
                     const entry: { id: string; name: string; type: string; role?: string; unit?: string } = {
                         id: childId,
-                        name: getText(common?.name),
+                        name: getNameText(common?.name),
                         type: childObj?.type || '',
                     };
                     if (common?.role) {

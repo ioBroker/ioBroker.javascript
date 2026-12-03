@@ -3,6 +3,7 @@ import { type DetectOptions, Types, type PatternControl } from '@iobroker/type-d
 // not the default export: the package is CommonJS and Vite imports its default as the whole `module.exports`
 import { ChannelDetector } from '@iobroker/type-detector/build/ChannelDetector';
 import { I18n, type AdminConnection } from '@iobroker/gui-components';
+import { getNameText } from './nameText';
 import { AiClient, type OpenAIMessage, type OpenAITool } from '@iobroker/ai-gui';
 import { isChatModel, isTruncatedAnswer, stripThinkingArtifacts } from '@iobroker/ai-core/build/shared/models';
 
@@ -254,13 +255,6 @@ export async function getAllObjects(socket: AdminConnection): Promise<Record<str
     return loadAllObjects(socket);
 }
 
-function getText(text: ioBroker.StringOrTranslated, lang: ioBroker.Languages): string {
-    if (text && typeof text === 'object') {
-        return text[lang] || text.en;
-    }
-    return text || '';
-}
-
 export async function detectDevices(socket: AdminConnection): Promise<DeviceObject[]> {
     if (devicesCache) {
         return devicesCache;
@@ -326,7 +320,7 @@ export async function detectDevices(socket: AdminConnection): Promise<DeviceObje
                 const stateObj = devicesObject[stateId];
                 const deviceObject: DeviceObject = {
                     id: stateId,
-                    name: getText(stateObj.common.name, lang),
+                    name: getNameText(stateObj.common.name, lang),
                     type: stateObj.type,
                     deviceType: control.type,
                     states: control.states
@@ -380,7 +374,7 @@ export async function detectDevices(socket: AdminConnection): Promise<DeviceObje
                     );
                 });
                 if (room) {
-                    deviceObject.room = getText(devicesObject[room].common.name, lang);
+                    deviceObject.room = getNameText(devicesObject[room].common.name, lang);
                 }
 
                 const func = funcs.find(funcId => {
@@ -398,7 +392,7 @@ export async function detectDevices(socket: AdminConnection): Promise<DeviceObje
                     );
                 });
                 if (func) {
-                    deviceObject.function = getText(devicesObject[func].common.name, lang);
+                    deviceObject.function = getNameText(devicesObject[func].common.name, lang);
                 }
                 result.push(deviceObject);
             });
@@ -416,14 +410,14 @@ export async function detectDevices(socket: AdminConnection): Promise<DeviceObje
                 parentObject &&
                 (parentObject.type === 'channel' || parentObject.type === 'device' || parentObject.type === 'folder')
             ) {
-                deviceObj.name = getText(parentObject.common?.name || deviceObj.name, lang);
+                deviceObj.name = getNameText(parentObject.common?.name || deviceObj.name, lang);
                 idArray.pop();
                 const grandParentObject = devicesObject[idArray.join('.')];
                 if (grandParentObject?.type === 'device' && grandParentObject.common?.icon) {
-                    deviceObj.name = getText(grandParentObject.common?.name || deviceObj.name, lang);
+                    deviceObj.name = getNameText(grandParentObject.common?.name || deviceObj.name, lang);
                 }
             } else {
-                deviceObj.name = getText(parentObject?.common?.name || deviceObj.name, lang);
+                deviceObj.name = getNameText(parentObject?.common?.name || deviceObj.name, lang);
             }
         }
     }

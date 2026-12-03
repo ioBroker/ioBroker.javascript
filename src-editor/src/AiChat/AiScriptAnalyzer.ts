@@ -1,4 +1,5 @@
 import type { ScriptInfo, DatapointUsage } from './AiChatTypes';
+import { getNameText } from './nameText';
 
 /** Extract all script infos from ioBroker objects */
 export function getAllScripts(objects: Record<string, ioBroker.ScriptObject | ioBroker.ChannelObject>): ScriptInfo[] {
@@ -9,18 +10,12 @@ export function getAllScripts(objects: Record<string, ioBroker.ScriptObject | io
             continue;
         }
         const common = obj.common;
-        if (!common?.source) {
+        if (!common?.source || typeof common.source !== 'string') {
             continue;
-        }
-        let name: string;
-        if (typeof common.name === 'object' && common.name) {
-            name = (common.name as Record<string, string>).en || (common.name as Record<string, string>).de || id;
-        } else {
-            name = common.name || id;
         }
         scripts.push({
             id,
-            name,
+            name: getNameText(common.name) || id,
             source: common.source,
             engineType: common.engineType || 'Javascript/js',
             enabled: common.enabled ?? false,

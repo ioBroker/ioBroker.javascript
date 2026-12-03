@@ -41,6 +41,19 @@ describe('objectMatchesQuery', () => {
             expect(objectMatchesQuery('x.y.z', o, 'bewegungsmelder')).toBe(true);
         });
 
+        it('does not throw on a name that is not a string (adapters write numbers there)', () => {
+            expect(objectMatchesQuery('x.y.z', obj({ name: 123 }), 'cron')).toBe(false);
+            expect(objectMatchesQuery('x.y.z', obj({ name: 123 }), '12')).toBe(true);
+            expect(objectMatchesQuery('x.y.z', obj({ name: true }), 'cron')).toBe(false);
+            expect(objectMatchesQuery('x.y.z', obj({ name: { en: 5, de: { a: 1 } } }), 'cron')).toBe(false);
+            expect(objectMatchesQuery('x.y.z', obj({ name: ['cron'] }), 'cron')).toBe(true);
+        });
+
+        it('does not throw on a role that is not a string', () => {
+            expect(objectMatchesQuery('x.y.z', obj({ role: 42 }), 'cron')).toBe(false);
+            expect(objectMatchesQuery('x.y.z', obj({ role: ['state'] }), 'cron')).toBe(false);
+        });
+
         it('handles empty/missing name gracefully', () => {
             expect(objectMatchesQuery('x.y.z', obj(), 'query')).toBe(false);
             expect(objectMatchesQuery('x.y.z', obj({ name: '' }), 'query')).toBe(false);
