@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "javascript",
-    "version": "10.6.3",
+    "version": "10.6.4",
     "blockedVersions": [
       "8.0.0",
       "8.0.1"
@@ -40,6 +40,19 @@
       "Matthias Kleine <info@haus-automatisierung.com>"
     ],
     "news": {
+      "10.6.4": {
+        "en": "Updated packages",
+        "de": "Neue Pakete",
+        "ru": "Обновленные пакеты",
+        "pt": "Pacotes novos",
+        "nl": "Bijgewerkte pakketten",
+        "fr": "Packages mis à jour",
+        "it": "Pacchi nuovi",
+        "es": "Paquetes nuevos",
+        "pl": "Zaktualizowane pakiety",
+        "uk": "Оновлені пакети",
+        "zh-cn": "更新的软件包"
+      },
       "10.6.3": {
         "en": "Fixed: the AI chat stopped with \"toLowerCase is not a function\" when an object in the installation has a name or role that is not a text (e.g. a number)",
         "de": "Behoben: Der KI-Chat endete mit „toLowerCase is not a function“, wenn ein Objekt in der Installation keinen Text hat (z. B. eine Zahl)",
@@ -117,19 +130,6 @@
         "pl": "Diagramy blokowe funkcji: STATE_OUT nie jest już pokazywany jako odchylający, gdy stan utrzymuje wartość tylko z dokładnością zmiennoprzecinkową (#2461)",
         "uk": "Функціональні блокові діаграми: STATE_OUT більше не відображається як відхилення, коли стан містить значення лише з поплавковою точністю (#2461)",
         "zh-cn": "函数方框图：当状态仅以浮点精度保存值时，STATE_OUT 不再显示为偏差 (#2461)"
-      },
-      "10.5.3": {
-        "en": "Fixed: the cursor of the script editor jumped to the start of the script after the first typed character (when nothing else had updated the editor since the script was opened) and after saving",
-        "de": "Behoben: Der Cursor des Skripteditors sprang nach dem ersten eingegebenen Zeichen zum Anfang des Skripts (ohne dass der Editor aktualisiert wurde) und nach dem Speichern",
-        "ru": "Исправлено: курсор редактора сценариев перемещался в начало скрипта после первого набранного символа (когда с момента открытия скрипта в редакторе ничего не обновлялось) и после сохранения",
-        "pt": "Corrigido: o cursor do editor saltava para o início do script após o primeiro caractere digitado (quando nada mais atualizou o editor desde a abertura) e após salvar",
-        "nl": "Opgelost: de cursor van de scripteditor sprong naar het begin van het script na het eerste getypte teken (toen de editor niet meer was bijgewerkt sinds het script werd geopend) en na het opslaan",
-        "fr": "Corrigé : le curseur de l'éditeur de script passait au début du script après le premier caractère saisi (alors que rien n'avait changé depuis l'ouverture du script) et après l'avoir enregistré",
-        "it": "Risolto: il cursore dell'editor di script saltava all'inizio dello script dopo il primo carattere digitato (dopo l'apertura dello script) e dopo il salvataggio",
-        "es": "Corregido: el cursor del editor de guiones saltaba al principio del guion tras el primer carácter escrito (cuando nada más había actualizado el editor desde que se abrió el guion) y tras guardar",
-        "pl": "Naprawiono: kursor edytora skryptów przeskoczył na początek skryptu po pierwszym wpisanym znaku (gdy nic innego nie zaktualizowało edytora od czasu otwarcia skryptu) i po zapisaniu",
-        "uk": "Виправлено: курсор редактора сценаріїв перескочив на початок сценарію після першого набраного символу (коли нічого іншого не оновлювало редактор з моменту відкриття сценарію) і після збереження",
-        "zh-cn": "修复：脚本编辑器的光标在第一个键入的字符之后（自脚本打开以来没有更新过编辑器）和保存后，脚本编辑器的光标跳到脚本的开头"
       }
     },
     "platform": "Javascript/Node.js",
