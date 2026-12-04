@@ -4,11 +4,64 @@
 import { nameToIdPart } from '../scriptNames';
 import { neededStates } from './analyze';
 import { sha256 } from './sha256';
-import { isDefined, parseTemplate } from './template';
-import type { I18nText, Recipe, RecipeDevice, RecipeInput, RecipeParam, RecipeValue, ScriptRecipe } from './types';
+import { isDefined, parseTemplate, renderTemplate, type TemplateFormat } from './template';
+import type {
+    I18nText,
+    Recipe,
+    RecipeDevice,
+    RecipeInput,
+    RecipeKind,
+    RecipeParam,
+    RecipeValue,
+    ScriptRecipe,
+} from './types';
 
 /** The folder of the scripts made from recipes */
 export const RECIPE_FOLDER = 'script.js.Rezepte';
+
+/** The kinds of recipes this version applies, by the property that holds the template */
+export const RECIPE_KINDS: RecipeKind[] = ['blockly', 'javascript', 'typescript'];
+
+/** common.engineType of a script made from a recipe of that kind */
+export const ENGINE_TYPES: Record<RecipeKind, string> = {
+    blockly: 'Blockly',
+    javascript: 'Javascript/js',
+    typescript: 'TypeScript/ts',
+};
+
+/** What a recipe is written in; null if it has no template this version knows, or more than one */
+export function recipeKind(recipe: Recipe): RecipeKind | null {
+    const kinds = RECIPE_KINDS.filter(kind => typeof recipe[kind] === 'string' && recipe[kind]);
+    return kinds.length === 1 ? kinds[0] : null;
+}
+
+/** The template of a recipe: the Blockly XML or the code, with placeholders */
+export function recipeTemplate(recipe: Recipe): string {
+    const kind = recipeKind(recipe);
+    return kind ? recipe[kind] || '' : '';
+}
+
+/** The kind of a script by its common.engineType: only Blockly, JavaScript and TypeScript are made from recipes */
+export function kindOfEngine(engineType: string | undefined): RecipeKind {
+    if (engineType === ENGINE_TYPES.blockly) {
+        return 'blockly';
+    }
+    return engineType === ENGINE_TYPES.typescript ? 'typescript' : 'javascript';
+}
+
+/** How the placeholders of a kind of recipe are filled in */
+export function templateFormat(kind: RecipeKind): TemplateFormat {
+    return kind === 'blockly' ? 'xml' : 'js';
+}
+
+/** The Blockly XML or the code of a recipe, filled in with the values */
+export function renderRecipe(recipe: Recipe, values: Record<string, RecipeValue>): string {
+    const kind = recipeKind(recipe);
+    if (!kind) {
+        throw new Error(`the recipe "${recipe.id}" has no script this version of the adapter knows`);
+    }
+    return renderTemplate(recipeTemplate(recipe), recipe.inputs, values, { format: templateFormat(kind) });
+}
 
 /** A text in the language of the user */
 export function i18nText(text: I18nText | undefined, lang: ioBroker.Languages): string {
@@ -133,14 +186,25 @@ export function javascriptOf(source: string): string {
     return text;
 }
 
+/**
+ * The code of a script as it is compared: of a Blockly script its JavaScript (see javascriptOf()), of a
+ * JavaScript or TypeScript script all of it, with "\n" as line end and without white space at the end.
+ */
+export function scriptCode(source: string, kind: RecipeKind): string {
+    if (kind === 'blockly') {
+        return javascriptOf(source);
+    }
+    return (source || '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+}
+
 /** The hash of common.recipe */
-export function sourceHash(source: string): string {
-    return sha256(javascriptOf(source));
+export function sourceHash(source: string, kind: RecipeKind = 'blockly'): string {
+    return sha256(scriptCode(source, kind));
 }
 
 /** Was the script changed since it was made from the recipe? */
-export function hasLocalChanges(source: string, info: ScriptRecipe): boolean {
-    return sourceHash(source) !== info.hash;
+export function hasLocalChanges(source: string, info: ScriptRecipe, kind: RecipeKind = 'blockly'): boolean {
+    return sourceHash(source, kind) !== info.hash;
 }
 
 /** The newer version of the recipe of a script in the catalog, if there is one */
@@ -222,7 +286,7 @@ const neededCache = new WeakMap<Recipe, Record<string, Record<string, string[]>>
 export function neededStatesOf(recipe: Recipe): Record<string, Record<string, string[]>> {
     let needed = neededCache.get(recipe);
     if (!needed) {
-        needed = neededStates(parseTemplate(recipe.blockly), recipe.inputs);
+        needed = neededStates(parseTemplate(recipeTemplate(recipe)), recipe.inputs);
         neededCache.set(recipe, needed);
     }
     return needed;

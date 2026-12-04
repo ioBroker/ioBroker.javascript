@@ -70,5 +70,6 @@
     "recipe_export_texts": "Titel und Beschreibung werden auf Englisch und Deutsch gebraucht",
     "recipe_export_author": "Geben Sie Ihren GitHub-Benutzernamen ein",
     "recipe_export_download": "Herunterladen",
+    "recipe_export_code_info": "Ein JavaScript- oder TypeScript-Rezept besteht aus zwei Dateien: dem JSON mit Texten und Eingaben und dem Code %s. Beide gehören in den Ordner recipes/ des Katalogs.",
     "recipe_no_instance": "Der javascript-Adapter läuft nicht. Starten Sie eine Instanz, um die Rezepte zu nutzen."
 }

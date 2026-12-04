@@ -70,5 +70,6 @@
     "recipe_export_texts": "Tytuł i opis są wymagane po angielsku i po niemiecku",
     "recipe_export_author": "Proszę podać nazwę użytkownika GitHub",
     "recipe_export_download": "Pobierz",
+    "recipe_export_code_info": "Przepis w JavaScript lub TypeScript to dwa pliki: JSON z tekstami i danymi wejściowymi oraz kod %s. Oba trafiają do folderu recipes/ katalogu.",
     "recipe_no_instance": "Adapter javascript nie działa. Uruchom instancję, aby korzystać z przepisów."
 }

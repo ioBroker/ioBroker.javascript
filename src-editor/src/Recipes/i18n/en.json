@@ -70,5 +70,6 @@
     "recipe_export_texts": "Title and description are needed in English and German",
     "recipe_export_author": "Enter your GitHub user name",
     "recipe_export_download": "Download",
+    "recipe_export_code_info": "A JavaScript or TypeScript recipe is two files: the JSON with the texts and inputs, and the code %s. Both go into the folder recipes/ of the catalog.",
     "recipe_no_instance": "The javascript adapter does not run. Start an instance to use the recipes."
 }

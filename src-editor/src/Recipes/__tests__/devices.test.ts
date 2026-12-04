@@ -128,7 +128,7 @@ describe('recipes: export as recipe', () => {
         const objects = installation();
         const items = suggestItems(xml, objects, 'en');
         expect(checkItems(items)).toEqual([]);
-        const recipe = buildRecipe(xml, items, {
+        const { recipe } = buildRecipe(xml, items, {
             id: recipeId('Bath light'),
             title: { en: 'Bath light', de: 'Badlicht' },
             description: { en: 'x', de: 'y' },
@@ -148,7 +148,7 @@ describe('recipes: export as recipe', () => {
             dimmerBath: resolveDevice(objects, recipe, 'dimmerBath', 'zigbee.0.dimmer2', 'en')!,
             note: '0_userdata.0.note',
         };
-        expect(renderTemplate(recipe.blockly, recipe.inputs, values)).toBe(xml);
+        expect(renderTemplate(recipe.blockly!, recipe.inputs, values)).toBe(xml);
     });
 
     it('leaves an ID alone that is not chosen, and wants clean input names', () => {
@@ -157,7 +157,7 @@ describe('recipes: export as recipe', () => {
             ...item,
             use: item.id !== 'hm.0.motion.BRIGHTNESS',
         }));
-        const recipe = buildRecipe(xml, items, {
+        const { recipe } = buildRecipe(xml, items, {
             id: 'x',
             title: { en: 'x', de: 'x' },
             description: { en: 'x', de: 'x' },

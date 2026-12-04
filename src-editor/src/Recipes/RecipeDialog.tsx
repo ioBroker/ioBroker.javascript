@@ -1,8 +1,9 @@
 /**
  * Recipes: choose one from the catalog, assign the own devices, check the script and create it. The
- * same dialog updates a script made from a recipe to a newer version of it.
+ * same dialog updates a script made from a recipe to a newer version of it. A recipe is a Blockly,
+ * JavaScript or TypeScript script; Blockly is only loaded for the Blockly ones.
  */
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
     Accordion,
@@ -48,24 +49,36 @@ import './i18n';
 import AiBlocklyPreview from '../AiChat/AiBlocklyPreview';
 import { generateBlockly, prepareBlockly } from './blockly';
 import { loadCatalog } from './catalog';
+import CodePreview from './CodePreview';
 import { findDevices, loadObjects, resolveDevice, type FoundDevice, type ObjectMap } from './devices';
 import InputField from './InputField';
 import {
     blocklySource,
     defaultValues,
+    ENGINE_TYPES,
     hasLocalChanges,
     i18nText,
     javascriptOf,
+    kindOfEngine,
     missingInputs,
     paramsOf,
     planUpdate,
     RECIPE_FOLDER,
+    recipeKind,
     recipeScriptId,
+    renderRecipe,
     sampleValues,
+    scriptCode,
     sourceHash,
 } from './logic';
-import { renderTemplate } from './template';
-import type { Recipe, RecipeCatalogAnswer, RecipeDevice, RecipeValue, ScriptRecipe } from './types';
+import type { Recipe, RecipeCatalogAnswer, RecipeDevice, RecipeKind, RecipeValue, ScriptRecipe } from './types';
+
+/** How the kinds of recipes are named in the list; names of languages, not translated */
+const KIND_LABELS: Record<RecipeKind, string> = {
+    blockly: 'Blockly',
+    javascript: 'JavaScript',
+    typescript: 'TypeScript',
+};
 
 const MonacoDiff = React.lazy(() => import('../Components/MonacoDiff'));
 
@@ -146,18 +159,31 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
     const [busy, setBusy] = useState(false);
     const [saveError, setSaveError] = useState('');
 
-    // Blockly and the catalog are needed from the start: the first step shows a preview
+    const kind = recipe ? recipeKind(recipe) : null;
+
+    // the catalog is needed from the start
     useEffect(() => {
         if (!props.instanceId) {
             // the catalog comes from the adapter, and only a running one answers
             setFatal(I18n.t('recipe_no_instance'));
             return;
         }
+        void loadCatalog(props.socket, props.instanceId).then(setCatalog);
+    }, [props.socket, props.instanceId]);
+
+    // Blockly: from the start to choose a recipe, as the previews show blocks; for an update only if the
+    // recipe is a Blockly one
+    const blocklyRequested = useRef(false);
+    const needBlockly = !updating || kind === 'blockly';
+    useEffect(() => {
+        if (!props.instanceId || !needBlockly || blocklyRequested.current) {
+            return;
+        }
+        blocklyRequested.current = true;
         prepareBlockly(props.socket)
             .then(() => setBlocklyReady(true))
             .catch((error: unknown) => setFatal(`${I18n.t('Cannot load the blocks')}: ${error as Error}`));
-        void loadCatalog(props.socket, props.instanceId).then(setCatalog);
-    }, [props.socket, props.instanceId]);
+    }, [props.socket, props.instanceId, needBlockly]);
 
     // the objects for the devices, as soon as one is to be chosen
     useEffect(() => {
@@ -229,28 +255,32 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
     }, [recipe, objects, lang]);
 
     const preview = useMemo(() => {
-        if (!recipe || !blocklyReady || step !== 'choose') {
+        if (!recipe || !kind || (kind === 'blockly' && !blocklyReady) || step !== 'choose') {
             return '';
         }
         try {
-            return renderTemplate(recipe.blockly, recipe.inputs, sampleValues(recipe, lang));
+            return renderRecipe(recipe, sampleValues(recipe, lang));
         } catch (error) {
-            return `<!-- ${String(error)} -->`;
+            return kind === 'blockly' ? `<!-- ${String(error)} -->` : `// ${String(error)}`;
         }
-    }, [recipe, blocklyReady, step, lang]);
+    }, [recipe, kind, blocklyReady, step, lang]);
 
     const generated: Generated | null = useMemo(() => {
-        if (!recipe || !blocklyReady || step !== 'check' || !objects) {
+        if (!recipe || !kind || (kind === 'blockly' && !blocklyReady) || step !== 'check' || !objects) {
             return null;
         }
         try {
-            const xml = renderTemplate(recipe.blockly, recipe.inputs, values);
-            const result = generateBlockly(xml, objects);
+            const text = renderRecipe(recipe, values);
+            if (kind !== 'blockly') {
+                // the code is the script
+                return { xml: '', source: text };
+            }
+            const result = generateBlockly(text, objects);
             return { xml: result.xml, source: blocklySource(result.js, result.xml) };
         } catch (error) {
             return { xml: '', source: '', error: error instanceof Error ? error.message : String(error) };
         }
-    }, [recipe, blocklyReady, step, values, objects]);
+    }, [recipe, kind, blocklyReady, step, values, objects]);
 
     const choose = (item: Recipe): void => {
         setRecipe(item);
@@ -270,7 +300,7 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
             : '';
 
     const save = async (): Promise<void> => {
-        if (!recipe || !generated || generated.error) {
+        if (!recipe || !kind || !generated || generated.error) {
             return;
         }
         setBusy(true);
@@ -279,12 +309,14 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
             id: recipe.id,
             version: recipe.version,
             params: paramsOf(recipe, values),
-            hash: sourceHash(generated.source),
+            hash: sourceHash(generated.source, kind),
         };
         try {
             if (props.update) {
                 const obj = (await props.socket.getObject(props.update.id)) as ioBroker.ScriptObject;
                 obj.common.source = generated.source;
+                // a new version of a recipe may be written in another language
+                obj.common.engineType = ENGINE_TYPES[kind] as ioBroker.ScriptCommon['engineType'];
                 (obj.common as ioBroker.ScriptCommon & { recipe: ScriptRecipe }).recipe = info;
                 await props.socket.setObject(props.update.id, obj);
                 props.onClose(props.update.id, generated.source);
@@ -304,7 +336,7 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
                     common: {
                         name: name.trim(),
                         expert: true,
-                        engineType: 'Blockly',
+                        engineType: ENGINE_TYPES[kind],
                         enabled,
                         engine: `system.adapter.javascript.${instance}`,
                         source: generated.source,
@@ -407,7 +439,25 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
                             }}
                         >
                             <ListItemText
-                                primary={i18nText(item.title, lang)}
+                                primary={
+                                    <>
+                                        {i18nText(item.title, lang)}
+                                        <Box
+                                            component="span"
+                                            sx={{
+                                                ml: 1,
+                                                px: 0.5,
+                                                fontSize: 10,
+                                                border: '1px solid',
+                                                borderRadius: 0.5,
+                                                opacity: 0.7,
+                                                verticalAlign: 'middle',
+                                            }}
+                                        >
+                                            {KIND_LABELS[recipeKind(item) || 'blockly']}
+                                        </Box>
+                                    </>
+                                }
                                 secondary={i18nText(item.description, lang)}
                                 slotProps={{
                                     secondary: {
@@ -450,7 +500,7 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
                             variant="caption"
                             sx={{ color: 'text.secondary' }}
                         >
-                            {`${I18n.t('recipe_version')} ${recipe.version} · ${I18n.t('recipe_author')} ${recipe.author}`}
+                            {`${KIND_LABELS[kind || 'blockly']} · ${I18n.t('recipe_version')} ${recipe.version} · ${I18n.t('recipe_author')} ${recipe.author}`}
                         </Typography>
                         <Typography
                             variant="body2"
@@ -480,7 +530,17 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
                         >
                             {I18n.t('recipe_preview')}
                         </Typography>
-                        {preview ? <AiBlocklyPreview xml={preview} /> : <LinearProgress />}
+                        {!preview ? (
+                            <LinearProgress />
+                        ) : kind === 'blockly' ? (
+                            <AiBlocklyPreview xml={preview} />
+                        ) : (
+                            <CodePreview
+                                code={preview}
+                                language={kind === 'typescript' ? 'typescript' : 'javascript'}
+                                themeType={props.themeType}
+                            />
+                        )}
                     </>
                 ) : (
                     <Typography sx={{ color: 'text.secondary', p: 2 }}>{I18n.t('recipe_choose_hint')}</Typography>
@@ -543,7 +603,9 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
             return <Alert severity="error">{`${I18n.t('recipe_render_error')}: ${generated.error}`}</Alert>;
         }
         const oldSource = props.update?.common.source || '';
-        const localChanges = props.update ? hasLocalChanges(oldSource, props.update.common.recipe) : false;
+        const oldKind = kindOfEngine(props.update?.common.engineType);
+        const localChanges = props.update ? hasLocalChanges(oldSource, props.update.common.recipe, oldKind) : false;
+        const language = kind === 'typescript' ? 'typescript' : 'javascript';
         return (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%', minHeight: 0 }}>
                 {updating ? (
@@ -556,9 +618,9 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
                         <Box sx={{ display: 'flex', flex: 1, minHeight: 300 }}>
                             <Suspense fallback={<LinearProgress />}>
                                 <MonacoDiff
-                                    originalCode={javascriptOf(oldSource)}
-                                    modifiedCode={javascriptOf(generated.source)}
-                                    language="javascript"
+                                    originalCode={scriptCode(oldSource, oldKind)}
+                                    modifiedCode={scriptCode(generated.source, kind || 'blockly')}
+                                    language={language}
                                     themeType={props.themeType}
                                     readOnly
                                     navigation
@@ -569,20 +631,31 @@ export default function RecipeDialog(props: RecipeDialogProps): React.JSX.Elemen
                     </>
                 ) : (
                     <>
-                        <AiBlocklyPreview xml={generated.xml} />
-                        <Accordion disableGutters>
-                            <AccordionSummary expandIcon={<IconExpand />}>
-                                <Typography variant="body2">{I18n.t('recipe_show_js')}</Typography>
-                            </AccordionSummary>
-                            <AccordionDetails>
-                                <Box
-                                    component="pre"
-                                    sx={{ m: 0, fontSize: 12, overflow: 'auto', maxHeight: 300 }}
-                                >
-                                    {javascriptOf(generated.source)}
-                                </Box>
-                            </AccordionDetails>
-                        </Accordion>
+                        {kind === 'blockly' ? (
+                            <>
+                                <AiBlocklyPreview xml={generated.xml} />
+                                <Accordion disableGutters>
+                                    <AccordionSummary expandIcon={<IconExpand />}>
+                                        <Typography variant="body2">{I18n.t('recipe_show_js')}</Typography>
+                                    </AccordionSummary>
+                                    <AccordionDetails>
+                                        <Box
+                                            component="pre"
+                                            sx={{ m: 0, fontSize: 12, overflow: 'auto', maxHeight: 300 }}
+                                        >
+                                            {javascriptOf(generated.source)}
+                                        </Box>
+                                    </AccordionDetails>
+                                </Accordion>
+                            </>
+                        ) : (
+                            <CodePreview
+                                code={generated.source}
+                                language={language}
+                                themeType={props.themeType}
+                                fill
+                            />
+                        )}
                         <FormControlLabel
                             control={
                                 <Checkbox

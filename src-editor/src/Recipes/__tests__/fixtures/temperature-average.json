@@ -1,0 +1,58 @@
+{
+    "id": "temperature-average",
+    "version": "1.0.0",
+    "title": {
+        "en": "Average temperature",
+        "de": "Durchschnittstemperatur"
+    },
+    "description": {
+        "en": "Writes the average of several temperature sensors into a state, for example into 0_userdata.0, whenever one of them changes. Sensors without a value are left out. A recipe in TypeScript.",
+        "de": "Schreibt den Durchschnitt mehrerer Temperatursensoren in einen Datenpunkt, zum Beispiel in 0_userdata.0, sobald sich einer davon ändert. Sensoren ohne Wert werden nicht mitgezählt. Ein Rezept in TypeScript."
+    },
+    "author": "GermanBluefox",
+    "tags": [
+        "temperatur",
+        "durchschnitt",
+        "klima"
+    ],
+    "minJavascript": "10.7.0",
+    "inputs": {
+        "sensors": {
+            "type": "device",
+            "deviceType": [
+                "temperature",
+                "thermostat"
+            ],
+            "multiple": true,
+            "title": {
+                "en": "Temperature sensors",
+                "de": "Temperatursensoren"
+            },
+            "description": {
+                "en": "Thermostats count with their measured temperature",
+                "de": "Thermostate zählen mit ihrer gemessenen Temperatur"
+            }
+        },
+        "target": {
+            "type": "state",
+            "commonType": "number",
+            "write": true,
+            "title": {
+                "en": "State for the average",
+                "de": "Datenpunkt für den Durchschnitt"
+            }
+        },
+        "decimals": {
+            "type": "number",
+            "default": 1,
+            "min": 0,
+            "max": 3,
+            "step": 1,
+            "title": {
+                "en": "Decimal places",
+                "de": "Nachkommastellen"
+            }
+        }
+    },
+    "typescript": "// Average temperature: the mean of several sensors, written into one state.\n// Made from the recipe \"temperature-average\" of https://github.com/ioBroker/ioBroker.recipes\n\n/** The temperatures to average */\nconst sensors: string[] = [\n{{#each sensors}}    {{sensors.ACTUAL}},\n{{/each}}];\n\n/** Where the average goes */\nconst target = {{target}};\n\n/** Decimal places of the average */\nconst decimals = {{decimals}};\n\nasync function updateAverage(): Promise<void> {\n    const values: number[] = [];\n    for (const id of sensors) {\n        const state = await getStateAsync(id);\n        const value = state?.val === null || state?.val === undefined ? NaN : Number(state.val);\n        if (Number.isFinite(value)) {\n            values.push(value);\n        }\n    }\n    if (!values.length) {\n        log('None of the sensors has a temperature', 'warn');\n        return;\n    }\n    const factor = Math.pow(10, decimals);\n    const average = values.reduce((sum, value) => sum + value, 0) / values.length;\n    await setStateAsync(target, Math.round(average * factor) / factor, true);\n}\n\nif (sensors.length) {\n    on({ id: sensors, change: 'ne' }, () => updateAverage());\n    void updateAverage();\n} else {\n    log('No temperature sensor was chosen', 'warn');\n}\n"
+}

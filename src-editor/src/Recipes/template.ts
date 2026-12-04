@@ -1,11 +1,12 @@
 /**
- * Placeholders in the Blockly XML of a recipe.
+ * Placeholders in the template of a recipe: its Blockly XML, or its JavaScript or TypeScript.
  *
  * A copy of lib/template.mjs of https://github.com/ioBroker/ioBroker.recipes: the catalog checks the
- * recipes with that one, so a change here belongs there as well (and the other way round). The syntax
- * is described in the README of the catalog ("Placeholders").
+ * recipes with that one, so a change here belongs there as well (and the other way round). Only
+ * renderPlaced(), which the checks of the catalog need, is not copied. The syntax is described in the
+ * README of the catalog ("Placeholders").
  *
- *   {{path}}                         a value, XML escaped
+ *   {{path}}                         a value: XML escaped, or in code one complete JavaScript value
  *   {{#each name}} ... {{/each}}     once per item of an input with "multiple": true
  *   {{#if cond}} ... {{else}} ... {{/if}}
  *
@@ -176,6 +177,49 @@ export function escapeXml(text: unknown): string {
     return String(text).replace(/[&<>"']/g, char => XML_ESCAPES[char]);
 }
 
+/** Escapes in a string literal that JSON.stringify() does not make */
+const JS_ESCAPES: Record<string, string> = {
+    '\u2028': '\\u2028',
+    '\u2029': '\\u2029',
+    '`': '\\u0060',
+    '${': '\\u0024{',
+    '*/': '*\\/',
+};
+
+/**
+ * A text as a JavaScript string literal in double quotes. It holds no line break, `` ` ``, `${` or `*\/`,
+ * so it stays one string in a comment and in a template literal as well.
+ */
+export function jsString(text: unknown): string {
+    return JSON.stringify(String(text)).replace(/[\u2028\u2029`]|\$\{|\*\//g, match => JS_ESCAPES[match]);
+}
+
+/** A number as a JavaScript value; a negative one in parentheses, so that `a -{{n}}` stays valid */
+export function jsNumber(value: unknown): string {
+    const number = typeof value === 'number' ? value : Number(value);
+    if (!Number.isFinite(number)) {
+        throw new RenderError(`"${String(value)}" is no number`);
+    }
+    return number < 0 || Object.is(number, -0) ? `(${number})` : String(number);
+}
+
+/**
+ * Is the value of a path a number in code? Numbers, durations, the parts of a time, `count` and
+ * `@index`. Booleans are `true` and `false`, everything else is a text.
+ */
+function jsKind(path: TemplatePath, input: RecipeInput | undefined): 'number' | 'boolean' | 'string' {
+    if (path.index || path.prop === 'count' || path.prop === 'hour' || path.prop === 'minute') {
+        return 'number';
+    }
+    if (path.prop || !input) {
+        return 'string';
+    }
+    if (input.type === 'number' || input.type === 'duration') {
+        return 'number';
+    }
+    return input.type === 'boolean' ? 'boolean' : 'string';
+}
+
 /** Is a value given at all? `false` and `0` are values, an empty text or list is none */
 export function isDefined(value: unknown): boolean {
     return value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && !value.length);
@@ -194,11 +238,15 @@ function valueText(input: RecipeInput, value: RecipeValue): string {
     }
 }
 
+/** How a value is put in: escaped for XML, or as a JavaScript value */
+export type TemplateFormat = 'xml' | 'js';
+
 interface RenderContext {
     inputs: Record<string, RecipeInput>;
     values: Record<string, RecipeValue>;
     loops: Record<string, RecipeValue>;
     index: number | undefined;
+    format: TemplateFormat;
 }
 
 interface Resolved {
@@ -376,7 +424,17 @@ function renderNodes(nodes: TemplateNode[], ctx: RenderContext): string {
             if (resolved.text === undefined) {
                 throw new RenderError(`{{${node.path.name}}} is a list: use it inside {{#each ${node.path.name}}}`);
             }
-            out += escapeXml(resolved.text);
+            if (ctx.format === 'js') {
+                const kind = jsKind(node.path, ctx.inputs[node.path.name]);
+                out +=
+                    kind === 'number'
+                        ? jsNumber(resolved.value)
+                        : kind === 'boolean'
+                          ? String(!!resolved.value)
+                          : jsString(resolved.text);
+            } else {
+                out += escapeXml(resolved.text);
+            }
         } else if (node.type === 'if') {
             const branch = test(node.condition, ctx) ? node.then : node.else;
             if (branch) {
@@ -396,7 +454,7 @@ function renderNodes(nodes: TemplateNode[], ctx: RenderContext): string {
                 )
                 .filter(part => part.trim());
             out +=
-                parts.length > 1 && parts.every(part => singleBlock(part.trim()))
+                ctx.format !== 'js' && parts.length > 1 && parts.every(part => singleBlock(part.trim()))
                     ? chainBlocks(parts.map(part => part.trim()))
                     : parts.join('');
         }
@@ -410,12 +468,23 @@ function renderNodes(nodes: TemplateNode[], ctx: RenderContext): string {
  * Values, by type of the input: `device` a RecipeDevice (a list of them for "multiple"), `state` the ID
  * of the state (a list for "multiple"), `number` and `duration` (seconds) a number, `boolean` true or
  * false, `string`, `select` and `time` ("HH:MM") a text. An input without value is `undefined`.
+ *
+ * `format`: "xml" (the default) escapes a value for XML; a boolean is `TRUE` or `FALSE`, as the block
+ * logic_boolean wants it. "js" puts in one complete JavaScript value: a text in double quotes, a number
+ * (in parentheses if negative), `true` or `false`.
  */
 export function renderTemplate(
     template: string | TemplateRoot,
     inputs: Record<string, RecipeInput>,
     values: Record<string, RecipeValue>,
+    options: { format?: TemplateFormat } = {},
 ): string {
     const ast = typeof template === 'string' ? parseTemplate(template) : template;
-    return renderNodes(ast.children, { inputs, values: values || {}, loops: {}, index: undefined });
+    return renderNodes(ast.children, {
+        inputs,
+        values: values || {},
+        loops: {},
+        index: undefined,
+        format: options.format === 'js' ? 'js' : 'xml',
+    });
 }
