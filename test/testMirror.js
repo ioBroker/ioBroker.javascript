@@ -483,6 +483,122 @@ describe('Mirror', () => {
         });
     });
 
+    /**
+     * A deleted script came as `null`, without its type, so the mirror looked for `<name>.js`: the `.ts` file
+     * of a TypeScript script stayed on disk, also when the script was only renamed or moved.
+     */
+    describe('The file of a TypeScript script', () => {
+        const ID = 'script.js.common.Test';
+        let root = null;
+        let mirror = null;
+        let deleted = [];
+
+        const script = (id, engineType, source = 'log(1);') => ({
+            _id: id,
+            type: 'script',
+            common: { name: id.split('.').pop(), source, engineType, engine: 'system.adapter.javascript.0' },
+            native: {},
+        });
+        const fileOf = (id, ext) => `${path.join(root, ...id.split('.').slice(2)).replace(/\\/g, '/')}.${ext}`;
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-ts-')).replace(/\\/g, '/');
+            deleted = [];
+            mirror = new (Mirror.Mirror || Mirror)({
+                diskRoot: root,
+                adapter: {
+                    namespace: 'javascript.0',
+                    getObjectView: (_design, _search, _params, cb) => cb(null, { rows: [] }),
+                    getForeignObject: (_id, cb) => cb(null, null),
+                    getForeignState: (_id, cb) => cb(null, { val: 0 }),
+                    setForeignObject: (_id, _obj, cb) => cb && cb(null),
+                    extendForeignObject: (_id, _obj, cb) => cb && cb(null),
+                    delForeignObject: (id, cb) => {
+                        deleted.push(id);
+                        cb && cb(null);
+                    },
+                    setForeignState: (_id, _val, _ack, cb) => cb && cb(null),
+                },
+                log: {
+                    log: () => {},
+                    silly: () => {},
+                    debug: () => {},
+                    info: () => {},
+                    warn: () => {},
+                    error: () => {},
+                },
+            });
+            // the events are fed in by the test only - the real watchers would add their own ones
+            mirror.destroy();
+            mirror.ready = true;
+            mirror.dbList = {};
+            mirror.diskList = {};
+        });
+
+        afterEach(() => {
+            mirror.destroy();
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('is deleted with its script', () => {
+            mirror.onObjectChange(ID, script(ID, 'TypeScript/ts'));
+            assert.ok(fs.existsSync(fileOf(ID, 'ts')), 'the script was written as .ts');
+
+            mirror.onObjectChange(ID, null);
+
+            assert.ok(!fs.existsSync(fileOf(ID, 'ts')), 'the .ts file must be gone');
+        });
+
+        it('is deleted with its script also when the mirror only knows the script', () => {
+            // as after a start: the file is there, the scan of the disk did not list it
+            fs.mkdirSync(path.dirname(fileOf(ID, 'ts')), { recursive: true });
+            fs.writeFileSync(fileOf(ID, 'ts'), 'log(1);');
+            mirror.dbList = { [ID]: script(ID, 'TypeScript/ts') };
+
+            mirror.onObjectChange(ID, null);
+
+            assert.ok(!fs.existsSync(fileOf(ID, 'ts')));
+        });
+
+        it('moves with its script', () => {
+            const NEW_ID = 'script.js.other.Test';
+            mirror.onObjectChange(ID, script(ID, 'TypeScript/ts'));
+
+            // the editor moves a script by deleting it and creating it anew
+            mirror.onObjectChange(ID, null);
+            mirror.onObjectChange(NEW_ID, script(NEW_ID, 'TypeScript/ts'));
+
+            assert.ok(!fs.existsSync(fileOf(ID, 'ts')), 'nothing may stay at the old place');
+            assert.ok(fs.existsSync(fileOf(NEW_ID, 'ts')));
+        });
+
+        it('becomes a .ts file when the script becomes TypeScript', async () => {
+            mirror.onObjectChange(ID, script(ID, 'Javascript/js'));
+            assert.ok(fs.existsSync(fileOf(ID, 'js')));
+
+            // e.g. a ZIP import puts a TypeScript script with the same ID and source in its place
+            mirror.onObjectChange(ID, script(ID, 'TypeScript/ts'));
+
+            assert.ok(fs.existsSync(fileOf(ID, 'ts')), 'the script must be in a .ts file');
+            assert.ok(!fs.existsSync(fileOf(ID, 'js')), 'the .js file must be gone');
+
+            // the watcher then reports the .js file as gone: that is not the deletion of the script
+            mirror.onFileChange('rename', fileOf(ID, 'js'));
+            await afterDebounce();
+
+            assert.deepEqual(deleted, []);
+            assert.ok(mirror.dbList[ID]);
+        });
+
+        it('becomes a .js file when the script becomes JavaScript', () => {
+            mirror.onObjectChange(ID, script(ID, 'TypeScript/ts'));
+            mirror.onObjectChange(ID, script(ID, 'Javascript/js'));
+
+            assert.ok(fs.existsSync(fileOf(ID, 'js')));
+            assert.ok(!fs.existsSync(fileOf(ID, 'ts')));
+        });
+    });
+
     describe('Folder names with RegExp metacharacters', () => {
         /**
          * Every metacharacter, including the ones Windows does not allow in a file name. These are

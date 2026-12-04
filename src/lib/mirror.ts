@@ -15,7 +15,7 @@ import {
     type Stats,
     type FSWatcher,
 } from 'node:fs';
-import { join, normalize, dirname } from 'node:path';
+import { join, normalize, dirname, extname } from 'node:path';
 import type { ScriptType } from '../types';
 import { isFbdSource } from './fb/graph';
 import { escapeRegExp } from './tools';
@@ -592,7 +592,7 @@ export class Mirror {
         }
         if (!content) {
             // gone for good, not only for a moment
-            this._processFileDelete(id);
+            this._processFileDelete(id, file);
             this.adapter.setForeignState(this.lastSyncID, Date.now(), true);
             return;
         }
@@ -651,14 +651,22 @@ export class Mirror {
      * Deletes the script of a file that is gone.
      *
      * @param id the ID of the script
+     * @param file the file that is gone
      */
-    private _processFileDelete(id: string): void {
+    private _processFileDelete(id: string, file: string): void {
         // As in removeScriptsInFolder(): a file that only *looks* gone because the whole mirror directory became
         // unreachable (an unmounted share, a changed permission) must not take its script with it.
         if (!existsSync(this.diskRoot)) {
             this.log.warn(
                 `Mirror directory ${this.diskRoot} is not accessible - the script ${id} is kept in the database`,
             );
+            return;
+        }
+        // <name>.js and <name>.ts are files of the same script: when the script changes its type, the file with
+        // the other extension replaces the old one, and the old one being gone is no deletion of the script
+        const scriptFile = this.diskList[id]?.name;
+        if (scriptFile && extname(scriptFile) !== extname(file) && existsSync(scriptFile)) {
+            this.log.debug(`${file} was replaced by ${scriptFile}`);
             return;
         }
         if (this.dbList[id]) {
@@ -692,11 +700,18 @@ export class Mirror {
             return;
         }
 
-        const file = this._scriptId2FileName(id, obj?.common?.engineType as ScriptType);
-
         if (!obj?.common) {
             // File was deleted
             if (this.dbList[id]) {
+                /*
+                 * A deleted object comes without its type, so the file name is taken from what the mirror knows:
+                 * the file it wrote or found, else the type of the script it had. Built from the deleted object
+                 * it always ended in .js and the .ts file of a TypeScript script stayed on disk, also when the
+                 * script was only renamed or moved.
+                 */
+                const file =
+                    this.diskList[id]?.name ||
+                    this._scriptId2FileName(id, this.dbList[id].common?.engineType as ScriptType);
                 delete this.dbList[id];
                 const folderId = Mirror.getDBFolder(id);
                 if (this.dbList[folderId]) {
@@ -716,6 +731,7 @@ export class Mirror {
                 }
             }
         } else if (obj.type === 'script' && id.startsWith('script.js.')) {
+            const file = this._scriptId2FileName(id, obj.common.engineType);
             const known = this.dbList[id];
             /*
              * The cache follows *every* change of the object, not only one that touched the source.
@@ -726,10 +742,20 @@ export class Mirror {
              */
             this.dbList[id] = obj;
             const sourceChanged = !known || known.common.source !== obj.common.source;
-            if (sourceChanged || !this.diskList[id] || this.diskList[id].source !== obj.common.source) {
+            // A script that became TypeScript or JavaScript (e.g. by a ZIP import) gets a file with the other extension
+            const previousFile = this.diskList[id]?.name;
+            const typeChanged = !!previousFile && extname(previousFile) !== extname(file);
+            if (sourceChanged || typeChanged || !this.diskList[id] || this.diskList[id].source !== obj.common.source) {
                 this.log.debug(`${known ? 'Update' : 'Create'} ${file} on disk`);
                 this.diskList[id] = { ts: 0, source: obj.common.source, name: file };
-                this._writeFile(id);
+                if (this._writeFile(id) && typeChanged && existsSync(previousFile)) {
+                    try {
+                        this.log.debug(`Delete ${previousFile} on disk`);
+                        unlinkSync(previousFile);
+                    } catch (err: unknown) {
+                        this.log.error(`Cannot delete ${previousFile}: ${err as Error}`);
+                    }
+                }
             }
             this.dbList[id].ts = Date.now();
         }
