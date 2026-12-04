@@ -36,7 +36,7 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.7.0 (2026-12-04)
 * (@GermanBluefox) Recipes in JavaScript and TypeScript: the editor applies, updates and exports them like Blockly recipes; a placeholder in code becomes a complete value, e.g. `"hm-rpc.0.ABC.1.STATE"` ([docs](docs/en/recipes.md))
 * (@GermanBluefox) Fixed: "Export as recipe" named a state input after the device, when a state was chosen instead of its device
 
@@ -59,9 +59,6 @@ Executes JavaScript, TypeScript Scripts.
 * (@GermanBluefox) Version 10.6.0 was not published on npm, this release contains its changes
 * (@GermanBluefox) Editor: recipes, ready-made automations from the catalog ioBroker.recipes: apply one with your own devices, update it to a new version with a comparison and a warning about local changes, detach it, or export a Blockly script as a recipe ([docs](docs/en/recipes.md))
 * (@GermanBluefox) Fixed: a variable in the time field of the Blockly blocks "pause", "timeout" and "interval" became `NaN` since 10.1.0. The adapter warns about scripts saved that way (#2471)
-
-### 10.6.0 (2026-11-19)
-* (@GermanBluefox) Added the message "help": a description of all messages for AI agents (e.g. pi-agent), and common.supportedMessages.help
 
 ## License
 The MIT License (MIT)
