@@ -1,5 +1,6 @@
 import type { AdminConnection } from '@iobroker/gui-components';
 
+import { recipeKind } from './logic';
 import type { RecipeCatalogAnswer } from './types';
 
 let loading: Promise<RecipeCatalogAnswer> | null = null;
@@ -20,7 +21,13 @@ export function loadCatalog(
     if (!loading || force) {
         loading = socket
             .sendTo(instanceId.replace(/^system\.adapter\./, ''), 'getRecipes', { force: !!force })
-            .then((answer: RecipeCatalogAnswer | null) => answer || { recipes: [], error: 'no answer' })
+            .then((answer: RecipeCatalogAnswer | null) => {
+                if (!answer) {
+                    return { recipes: [], error: 'no answer' };
+                }
+                // a kind of script this editor does not know yet is left out, as minJavascript would do it
+                return { ...answer, recipes: (answer.recipes || []).filter(recipe => recipeKind(recipe)) };
+            })
             .catch((error: unknown): RecipeCatalogAnswer => {
                 // the next try asks again
                 loading = null;

@@ -71,6 +71,9 @@ export interface SelectInput extends InputBase {
 export type RecipeInput =
     DeviceInput | StateInput | NumberInput | BooleanInput | StringInput | DurationInput | TimeInput | SelectInput;
 
+/** What a recipe is written in: the property that holds its template */
+export type RecipeKind = 'blockly' | 'javascript' | 'typescript';
+
 export interface Recipe {
     id: string;
     version: string;
@@ -81,8 +84,12 @@ export interface Recipe {
     tags?: string[];
     minJavascript: string;
     inputs: Record<string, RecipeInput>;
-    /** The Blockly XML with placeholders */
-    blockly: string;
+    /** The Blockly XML with placeholders. A recipe has exactly one of blockly, javascript and typescript */
+    blockly?: string;
+    /** The JavaScript with placeholders */
+    javascript?: string;
+    /** The TypeScript with placeholders */
+    typescript?: string;
 }
 
 /** recipes.json */
@@ -131,6 +138,6 @@ export interface ScriptRecipe {
     id: string;
     version: string;
     params: Record<string, RecipeParam>;
-    /** SHA-256 of the generated JavaScript, without the line with the Blockly XML */
+    /** SHA-256 of the generated source; of a Blockly script without the line with the Blockly XML */
     hash: string;
 }

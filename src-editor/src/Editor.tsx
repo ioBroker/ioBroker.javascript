@@ -97,7 +97,7 @@ import Connecting from './Components/Connecting';
 import { decryptText, encryptText } from './Components/crypto';
 import { loadFbEditor } from './FbEditor/preload';
 import { getScriptName } from './scriptNames';
-import type { ScriptRecipe } from './Recipes/types';
+import type { RecipeKind, ScriptRecipe } from './Recipes/types';
 
 import type BlocklyEditorImport from './Components/BlocklyEditor';
 import type { FbEditorApi } from './FbEditor';
@@ -340,8 +340,8 @@ interface EditorState {
     showHistory: boolean;
     /** The dialog to update the script to the newest version of its recipe */
     showRecipeUpdate: boolean;
-    /** The XML of the script for "Export as recipe" */
-    recipeExportXml: string | null;
+    /** The script for "Export as recipe": its Blockly XML, or its code */
+    recipeExport: { kind: RecipeKind; text: string } | null;
     showScript: boolean;
     showAstro: boolean;
     /** The API documentation is open; `word` is the identifier that was under the cursor */
@@ -511,7 +511,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
             showDiff: false,
             showHistory: false,
             showRecipeUpdate: false,
-            recipeExportXml: null,
+            recipeExport: null,
             showDebugMenu: false,
             showScript: false,
             showSelectId: false,
@@ -2044,7 +2044,9 @@ class Editor extends React.Component<EditorProps, EditorState> {
                             aria-label="Export as recipe"
                             title={I18n.t('recipe_export_button')}
                             style={styles.toolbarButtons}
-                            onClick={() => this.setState({ recipeExportXml: this.getBlocklyXml() })}
+                            onClick={() =>
+                                this.setState({ recipeExport: { kind: 'blockly', text: this.getBlocklyXml() } })
+                            }
                             size="medium"
                         >
                             <IconRecipe />
@@ -2078,6 +2080,26 @@ class Editor extends React.Component<EditorProps, EditorState> {
                             size="medium"
                         >
                             <IconCron />
+                        </IconButton>
+                    ) : null}
+                    {!this.props.debugMode && this.isCodeScript() && !this.state.showCompiledCode ? (
+                        <IconButton
+                            key="recipeExportCode"
+                            aria-label="Export as recipe"
+                            title={I18n.t('recipe_export_button')}
+                            style={styles.toolbarButtons}
+                            onClick={() => {
+                                const script = this.scripts[this.state.selected];
+                                this.setState({
+                                    recipeExport: {
+                                        kind: script.engineType === 'TypeScript/ts' ? 'typescript' : 'javascript',
+                                        text: script.source || '',
+                                    },
+                                });
+                            }}
+                            size="medium"
+                        >
+                            <IconRecipe />
                         </IconButton>
                     ) : null}
                     {this.scripts[this.state.selected] &&
@@ -2448,19 +2470,28 @@ class Editor extends React.Component<EditorProps, EditorState> {
                     </Suspense>
                 );
 
-                return this.renderWithAiChat(editor, chat, 'Editor.aiChatSizes', 'scriptEditorDiv');
+                return this.withCodeRecipeBanner(
+                    this.renderWithAiChat(editor, chat, 'Editor.aiChatSizes', 'scriptEditorDiv'),
+                );
             }
 
-            return (
+            return this.withCodeRecipeBanner(
                 <Box
                     sx={styles.editorDiv}
                     key="scriptEditorDiv"
                 >
                     {editor}
-                </Box>
+                </Box>,
             );
         }
         return null;
+    }
+
+    /** The banner of a recipe over a JavaScript or TypeScript script; not over the compiled code of Blockly or Rules */
+    withCodeRecipeBanner(editor: React.JSX.Element): React.JSX.Element {
+        return this.isCodeScript() && !this.state.showCompiledCode
+            ? this.withRecipeBanner(editor, 'scriptWithRecipe')
+            : editor;
     }
 
     getBlocklyEditor(): React.JSX.Element | null {
@@ -2568,8 +2599,19 @@ class Editor extends React.Component<EditorProps, EditorState> {
         return code.slice(code.indexOf(marker) + marker.length);
     }
 
+    /** The open script is a JavaScript or TypeScript script, shown in the code editor */
+    isCodeScript(): boolean {
+        const engineType = this.scripts[this.state.selected]?.engineType;
+        return (
+            (engineType === 'Javascript/js' || engineType === 'TypeScript/ts') &&
+            !this.state.blockly &&
+            !this.state.rules &&
+            !this.state.fbd
+        );
+    }
+
     /** A script made from a recipe gets a line over the editor: which recipe, update, detach */
-    withRecipeBanner(editor: React.JSX.Element): React.JSX.Element {
+    withRecipeBanner(editor: React.JSX.Element, key = 'blocklyWithRecipe'): React.JSX.Element {
         const id = this.state.selected;
         const info = (this.props.objects[id]?.common as ioBroker.ScriptCommon & { recipe?: ScriptRecipe })?.recipe;
         const instanceId = this.getRecipeInstance();
@@ -2577,7 +2619,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
             return editor;
         }
         return (
-            <React.Fragment key="blocklyWithRecipe">
+            <React.Fragment key={key}>
                 <Suspense fallback={null}>
                     <RecipeBanner
                         socket={this.props.socket}
@@ -2596,7 +2638,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
     getRecipeDialogs(): React.JSX.Element | null {
         const id = this.state.selected;
         const instanceId = this.getRecipeInstance();
-        if (this.state.recipeExportXml !== null && instanceId) {
+        if (this.state.recipeExport && instanceId) {
             return (
                 <Suspense
                     key="recipeExport"
@@ -2605,9 +2647,10 @@ class Editor extends React.Component<EditorProps, EditorState> {
                     <RecipeExportDialog
                         socket={this.props.socket}
                         instanceId={instanceId}
-                        xml={this.state.recipeExportXml}
+                        kind={this.state.recipeExport.kind}
+                        text={this.state.recipeExport.text}
                         scriptName={getScriptName(id, this.props.objects[id], I18n.getLanguage())}
-                        onClose={() => this.setState({ recipeExportXml: null })}
+                        onClose={() => this.setState({ recipeExport: null })}
                     />
                 </Suspense>
             );

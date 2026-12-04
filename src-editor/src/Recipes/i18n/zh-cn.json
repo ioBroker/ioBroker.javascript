@@ -70,5 +70,6 @@
     "recipe_export_texts": "标题和描述需要提供英文和德文版本",
     "recipe_export_author": "请输入您的 GitHub 用户名",
     "recipe_export_download": "下载",
+    "recipe_export_code_info": "JavaScript 或 TypeScript 配方由两个文件组成：包含文本和输入的 JSON，以及代码 %s。两者都放入目录的 recipes/ 文件夹。",
     "recipe_no_instance": "javascript 适配器未运行。请启动一个实例以使用配方。"
 }

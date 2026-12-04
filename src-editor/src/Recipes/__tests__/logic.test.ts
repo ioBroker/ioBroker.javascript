@@ -149,13 +149,13 @@ describe('recipes: inputs', () => {
 
 describe('recipes: what the devices must have', () => {
     it('knows the states each device type needs', () => {
-        expect(neededStates(parseTemplate(light.blockly), light.inputs)).toEqual({
+        expect(neededStates(parseTemplate(light.blockly!), light.inputs)).toEqual({
             motion: { motion: ['ACTUAL'] },
             // ON_SET only inside {{#if light.ON_SET}}
             light: { light: ['SET'], dimmer: ['SET'] },
         });
         const heating = windowHeating as unknown as Recipe;
-        expect(neededStates(parseTemplate(heating.blockly), heating.inputs)).toEqual({
+        expect(neededStates(parseTemplate(heating.blockly!), heating.inputs)).toEqual({
             window: { window: ['ACTUAL'], windowTilt: ['ACTUAL'], door: ['ACTUAL'] },
             thermostat: { thermostat: ['SET'] },
         });
@@ -181,9 +181,9 @@ describe('recipes: what the devices must have', () => {
 
     it('every recipe of the catalog uses all its inputs and renders with sample values', () => {
         for (const recipe of recipes) {
-            const used = usedInputs(parseTemplate(recipe.blockly));
+            const used = usedInputs(parseTemplate(recipe.blockly!));
             expect([...used].sort()).toEqual(Object.keys(recipe.inputs).sort());
-            const xml = renderTemplate(recipe.blockly, recipe.inputs, sampleValues(recipe, 'en'));
+            const xml = renderTemplate(recipe.blockly!, recipe.inputs, sampleValues(recipe, 'en'));
             expect(xml).toMatch(/^<xml/);
             expect(xml).not.toContain('{{');
         }

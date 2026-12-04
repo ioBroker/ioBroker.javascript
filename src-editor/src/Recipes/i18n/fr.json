@@ -70,5 +70,6 @@
     "recipe_export_texts": "Le titre et la description sont nécessaires en anglais et en allemand",
     "recipe_export_author": "Saisissez votre nom d'utilisateur GitHub",
     "recipe_export_download": "Télécharger",
+    "recipe_export_code_info": "Une recette JavaScript ou TypeScript comporte deux fichiers : le JSON avec les textes et les entrées, et le code %s. Les deux vont dans le dossier recipes/ du catalogue.",
     "recipe_no_instance": "L'adaptateur javascript ne fonctionne pas. Démarrez une instance pour utiliser les recettes."
 }

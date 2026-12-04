@@ -70,5 +70,6 @@
     "recipe_export_texts": "Название и описание нужны на английском и немецком",
     "recipe_export_author": "Введите Ваше имя пользователя на GitHub",
     "recipe_export_download": "Скачать",
+    "recipe_export_code_info": "Рецепт на JavaScript или TypeScript состоит из двух файлов: JSON с текстами и входными данными и код %s. Оба кладутся в папку recipes/ каталога.",
     "recipe_no_instance": "Адаптер javascript не запущен. Запустите экземпляр, чтобы использовать рецепты."
 }

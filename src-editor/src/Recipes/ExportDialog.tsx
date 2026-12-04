@@ -1,5 +1,6 @@
 /**
- * "Export as recipe": choose which IDs of a Blockly script become inputs and download the recipe.
+ * "Export as recipe": choose which IDs of a script become inputs and download the recipe. A JavaScript or
+ * TypeScript recipe is two files: the JSON and the code.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 
@@ -31,21 +32,40 @@ import './i18n';
 import { loadCatalog } from './catalog';
 import { loadObjects } from './devices';
 import { buildRecipe, checkItems, hasBraces, recipeId, suggestItems, type ExportItem } from './exportRecipe';
+import { compareVersions } from './logic';
+import type { RecipeKind } from './types';
+
+/** The first version of the adapter that applies JavaScript and TypeScript recipes */
+const MIN_JAVASCRIPT_FOR_CODE = '10.7.0';
 
 interface ExportDialogProps {
     socket: AdminConnection;
     instanceId: string;
-    /** The Blockly XML of the script */
-    xml: string;
+    kind: RecipeKind;
+    /** The Blockly XML of the script, or its code */
+    text: string;
     scriptName: string;
     onClose: () => void;
 }
 
+/** Lets the browser save a file */
+function saveFile(name: string, text: string, type: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function ExportDialog(props: ExportDialogProps): React.JSX.Element {
     const lang = I18n.getLanguage();
+    const isCode = props.kind !== 'blockly';
     const [items, setItems] = useState<ExportItem[] | null>(null);
     const [error, setError] = useState('');
-    const [version, setVersion] = useState('8.0.0');
+    const [version, setVersion] = useState(isCode ? MIN_JAVASCRIPT_FOR_CODE : '8.0.0');
     const [titleEn, setTitleEn] = useState(props.scriptName);
     const [titleDe, setTitleDe] = useState(props.scriptName);
     const [id, setId] = useState('');
@@ -55,10 +75,16 @@ export default function ExportDialog(props: ExportDialogProps): React.JSX.Elemen
 
     useEffect(() => {
         loadObjects(props.socket)
-            .then(objects => setItems(suggestItems(props.xml, objects, lang)))
+            .then(objects => setItems(suggestItems(props.text, objects, lang, props.kind)))
             .catch((e: unknown) => setError(String(e)));
-        void loadCatalog(props.socket, props.instanceId).then(answer => answer.version && setVersion(answer.version));
-    }, [props.socket, props.instanceId, props.xml, lang]);
+        void loadCatalog(props.socket, props.instanceId).then(answer => {
+            if (answer.version) {
+                // a JavaScript or TypeScript recipe needs a version that applies them, also from a development version
+                const own = answer.version.replace(/-.*$/, '');
+                setVersion(isCode && compareVersions(own, MIN_JAVASCRIPT_FOR_CODE) < 0 ? MIN_JAVASCRIPT_FOR_CODE : own);
+            }
+        });
+    }, [props.socket, props.instanceId, props.text, props.kind, isCode, lang]);
 
     const recipeIdValue = id || recipeId(titleEn);
     const problems = useMemo(() => {
@@ -78,24 +104,31 @@ export default function ExportDialog(props: ExportDialogProps): React.JSX.Elemen
     const change = (index: number, patch: Partial<ExportItem>): void =>
         setItems(items!.map((item, i) => (i === index ? { ...item, ...patch } : item)));
 
-    const download = (): void => {
-        const recipe = buildRecipe(props.xml, items || [], {
-            id: recipeIdValue,
-            title: { en: titleEn.trim(), de: titleDe.trim() },
-            description: { en: descriptionEn.trim(), de: descriptionDe.trim() },
-            author,
-            minJavascript: version.replace(/-.*$/, ''),
-        });
-        const blob = new Blob([`${JSON.stringify(recipe, null, 4)}\n`], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${recipeIdValue}.json`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const exported = (): ReturnType<typeof buildRecipe> =>
+        buildRecipe(
+            props.text,
+            items || [],
+            {
+                id: recipeIdValue,
+                title: { en: titleEn.trim(), de: titleDe.trim() },
+                description: { en: descriptionEn.trim(), de: descriptionDe.trim() },
+                author,
+                minJavascript: version.replace(/-.*$/, ''),
+            },
+            props.kind,
+        );
+    const codeFile = `${recipeIdValue}${props.kind === 'typescript' ? '.ts' : '.js'}`;
+
+    const downloadJson = (): void =>
+        saveFile(`${recipeIdValue}.json`, `${JSON.stringify(exported().recipe, null, 4)}\n`, 'application/json');
+
+    const downloadCode = (): void => {
+        const { code } = exported();
+        if (code) {
+            saveFile(code.file, code.text, 'text/plain');
+        }
     };
+    const blocked = !items || !!problems.length || hasBraces(props.text);
 
     return (
         <Dialog
@@ -116,7 +149,8 @@ export default function ExportDialog(props: ExportDialogProps): React.JSX.Elemen
                         CONTRIBUTING.md
                     </Link>
                 </Typography>
-                {hasBraces(props.xml) ? <Alert severity="error">{I18n.t('recipe_export_braces')}</Alert> : null}
+                {isCode ? <Alert severity="info">{I18n.t('recipe_export_code_info', codeFile)}</Alert> : null}
+                {hasBraces(props.text) ? <Alert severity="error">{I18n.t('recipe_export_braces')}</Alert> : null}
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
                     <TextField
                         variant="standard"
@@ -149,7 +183,11 @@ export default function ExportDialog(props: ExportDialogProps): React.JSX.Elemen
                         label={I18n.t('recipe_export_id')}
                         value={recipeIdValue}
                         onChange={e => setId(e.target.value)}
-                        helperText={`recipes/${recipeIdValue}.json`}
+                        helperText={
+                            isCode
+                                ? `recipes/${recipeIdValue}.json, recipes/${codeFile}`
+                                : `recipes/${recipeIdValue}.json`
+                        }
                     />
                     <TextField
                         variant="standard"
@@ -248,11 +286,22 @@ export default function ExportDialog(props: ExportDialogProps): React.JSX.Elemen
                     variant="contained"
                     color="primary"
                     startIcon={<IconDownload />}
-                    disabled={!items || !!problems.length || hasBraces(props.xml)}
-                    onClick={download}
+                    disabled={blocked}
+                    onClick={downloadJson}
                 >
-                    {I18n.t('recipe_export_download')}
+                    {isCode ? `${recipeIdValue}.json` : I18n.t('recipe_export_download')}
                 </Button>
+                {isCode ? (
+                    <Button
+                        variant="contained"
+                        color="primary"
+                        startIcon={<IconDownload />}
+                        disabled={blocked}
+                        onClick={downloadCode}
+                    >
+                        {codeFile}
+                    </Button>
+                ) : null}
                 <Button
                     color="grey"
                     startIcon={<IconCancel />}

@@ -1,8 +1,9 @@
 /**
- * "Export as recipe": the IDs a Blockly script uses become inputs, the rest stays as it is.
+ * "Export as recipe": the IDs a script uses become inputs, the rest stays as it is. In Blockly the IDs
+ * are in the fields of the blocks, in JavaScript and TypeScript in string literals.
  */
 import { deviceOfState, type ObjectMap } from './devices';
-import type { I18nText, Recipe, RecipeInput } from './types';
+import type { I18nText, Recipe, RecipeInput, RecipeKind } from './types';
 
 /** One ID the script uses, and what it would become */
 export interface ExportItem {
@@ -31,13 +32,168 @@ function unescapeXml(text: string): string {
         .replace(/&amp;/g, '&');
 }
 
-/** The IDs of objects that the Blockly XML names in its fields, in order of appearance */
-export function usedIds(xml: string, objects: ObjectMap): string[] {
+/** A string literal in code: where it is, quotes included, and what it means */
+export interface CodeString {
+    start: number;
+    end: number;
+    text: string;
+}
+
+const STRING_ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' };
+
+/** Words after which a "/" starts a regular expression, not a division */
+const BEFORE_EXPRESSION = new Set([
+    'return',
+    'typeof',
+    'case',
+    'do',
+    'else',
+    'in',
+    'of',
+    'instanceof',
+    'new',
+    'delete',
+    'void',
+    'throw',
+    'yield',
+    'await',
+]);
+
+/**
+ * The string literals in '...' and "..." of JavaScript or TypeScript, without those in comments,
+ * template literals (their `${...}` parts are code again) and regular expressions. A light scanner,
+ * no parser: good for finding IDs, not for every corner of the language.
+ */
+export function codeStrings(code: string): CodeString[] {
+    const result: CodeString[] = [];
+    const length = code.length;
+    /** Open `{` of code and `${` of template literals */
+    const stack: ('brace' | 'template')[] = [];
+    let i = 0;
+    let regexAllowed = true;
+
+    // from inside a template literal to its end, or to the next `${`
+    const scanTemplate = (): void => {
+        while (i < length) {
+            const char = code[i];
+            if (char === '\\') {
+                i += 2;
+            } else if (char === '`') {
+                i++;
+                regexAllowed = false;
+                return;
+            } else if (char === '$' && code[i + 1] === '{') {
+                i += 2;
+                stack.push('template');
+                regexAllowed = true;
+                return;
+            } else {
+                i++;
+            }
+        }
+    };
+
+    while (i < length) {
+        const char = code[i];
+        const next = code[i + 1];
+        if (/\s/.test(char)) {
+            i++;
+        } else if (char === '/' && next === '/') {
+            const end = code.indexOf('\n', i);
+            i = end < 0 ? length : end;
+        } else if (char === '/' && next === '*') {
+            const end = code.indexOf('*/', i + 2);
+            i = end < 0 ? length : end + 2;
+        } else if (char === '"' || char === "'") {
+            let j = i + 1;
+            let text = '';
+            let closed = false;
+            while (j < length && code[j] !== '\n') {
+                const c = code[j];
+                if (c === char) {
+                    closed = true;
+                    break;
+                }
+                if (c === '\\') {
+                    const escaped = code[j + 1];
+                    text += STRING_ESCAPES[escaped] ?? escaped;
+                    j += 2;
+                } else {
+                    text += c;
+                    j++;
+                }
+            }
+            if (closed) {
+                result.push({ start: i, end: j + 1, text });
+            }
+            i = j + 1;
+            regexAllowed = false;
+        } else if (char === '`') {
+            i++;
+            scanTemplate();
+        } else if (char === '{') {
+            stack.push('brace');
+            i++;
+            regexAllowed = true;
+        } else if (char === '}') {
+            i++;
+            if (stack.pop() === 'template') {
+                scanTemplate();
+            } else {
+                regexAllowed = true;
+            }
+        } else if (char === '/') {
+            i++;
+            if (regexAllowed) {
+                let inClass = false;
+                while (i < length && code[i] !== '\n') {
+                    const c = code[i];
+                    if (c === '\\') {
+                        i += 2;
+                        continue;
+                    }
+                    i++;
+                    if (c === '[') {
+                        inClass = true;
+                    } else if (c === ']') {
+                        inClass = false;
+                    } else if (c === '/' && !inClass) {
+                        break;
+                    }
+                }
+                while (i < length && /[A-Za-z]/.test(code[i])) {
+                    i++;
+                }
+                regexAllowed = false;
+            } else {
+                regexAllowed = true;
+            }
+        } else if (/[\w$]/.test(char)) {
+            let j = i;
+            while (j < length && /[\w$]/.test(code[j])) {
+                j++;
+            }
+            regexAllowed = BEFORE_EXPRESSION.has(code.slice(i, j));
+            i = j;
+        } else {
+            // `)` and `]` end an expression, after other punctuation one begins
+            regexAllowed = char !== ')' && char !== ']';
+            i++;
+        }
+    }
+    return result;
+}
+
+/** The IDs of states the script names, in order of appearance: in the fields of the blocks, or in string literals */
+export function usedIds(text: string, objects: ObjectMap, kind: RecipeKind = 'blockly'): string[] {
+    const found =
+        kind === 'blockly'
+            ? [...text.matchAll(FIELD_RE)].map(match => unescapeXml(match[1]).trim())
+            : codeStrings(text).map(item => item.text);
     const ids: string[] = [];
-    for (const match of xml.matchAll(FIELD_RE)) {
-        const text = unescapeXml(match[1]).trim();
-        if (text && objects[text]?.type === 'state' && !ids.includes(text)) {
-            ids.push(text);
+    for (const id of found) {
+        if (id && objects[id]?.type === 'state' && !ids.includes(id)) {
+            ids.push(id);
         }
     }
     return ids;
@@ -71,11 +227,16 @@ function objectName(objects: ObjectMap, id: string, lang: ioBroker.Languages): s
 }
 
 /** What each used ID would become: states of one device share one device input */
-export function suggestItems(xml: string, objects: ObjectMap, lang: ioBroker.Languages): ExportItem[] {
+export function suggestItems(
+    text: string,
+    objects: ObjectMap,
+    lang: ioBroker.Languages,
+    kind: RecipeKind = 'blockly',
+): ExportItem[] {
     const items: ExportItem[] = [];
     const deviceInputs = new Map<string, string>();
     const taken: string[] = [];
-    for (const id of usedIds(xml, objects)) {
+    for (const id of usedIds(text, objects, kind)) {
         const common = objects[id].common as ioBroker.StateCommon;
         const found = deviceOfState(objects, id, lang);
         let input: string;
@@ -134,12 +295,30 @@ export interface ExportMeta {
     minJavascript: string;
 }
 
-/** The recipe: the chosen IDs replaced by placeholders, one input per device or state */
-export function buildRecipe(xml: string, items: ExportItem[], meta: ExportMeta): Recipe & { $schema: string } {
+/** An exported recipe: the JSON, and the code of a JavaScript or TypeScript recipe for its own file */
+export interface ExportedRecipe {
+    recipe: Recipe & { $schema: string };
+    /** recipes/<id>.js or recipes/<id>.ts; not for Blockly */
+    code?: { file: string; text: string };
+}
+
+/**
+ * The recipe: the chosen IDs replaced by placeholders, one input per device or state. In Blockly the
+ * placeholder replaces the text of the field; in code the string literal with its quotes, as a
+ * placeholder becomes a complete value.
+ */
+export function buildRecipe(
+    text: string,
+    items: ExportItem[],
+    meta: ExportMeta,
+    kind: RecipeKind = 'blockly',
+): ExportedRecipe {
     const inputs: Record<string, RecipeInput> = {};
     const replace = new Map<string, string>();
     for (const item of items.filter(i => i.use)) {
-        const title: I18nText = { en: item.device?.name || item.name, de: item.device?.name || item.name };
+        // a state the user chose instead of its device is named after the state
+        const name = item.kind === 'device' && item.device ? item.device.name : item.name;
+        const title: I18nText = { en: name, de: name };
         if (item.kind === 'device' && item.device) {
             const existing = inputs[item.input];
             if (!existing) {
@@ -156,11 +335,7 @@ export function buildRecipe(xml: string, items: ExportItem[], meta: ExportMeta):
             replace.set(item.id, `{{${item.input}}}`);
         }
     }
-    const blockly = xml.replace(FIELD_RE, (field, text: string) => {
-        const placeholder = replace.get(unescapeXml(text).trim());
-        return placeholder ? field.replace(`>${text}<`, `>${placeholder}<`) : field;
-    });
-    return {
+    const recipe: Recipe & { $schema: string } = {
         $schema: 'https://iobroker.github.io/ioBroker.recipes/schema/recipe.schema.json',
         id: meta.id,
         version: '1.0.0',
@@ -169,8 +344,23 @@ export function buildRecipe(xml: string, items: ExportItem[], meta: ExportMeta):
         author: meta.author,
         minJavascript: meta.minJavascript,
         inputs,
-        blockly,
     };
+    if (kind === 'blockly') {
+        recipe.blockly = text.replace(FIELD_RE, (field, inner: string) => {
+            const placeholder = replace.get(unescapeXml(inner).trim());
+            return placeholder ? field.replace(`>${inner}<`, `>${placeholder}<`) : field;
+        });
+        return { recipe };
+    }
+    let code = text;
+    // from the end, so that the places before stay where they are
+    for (const literal of codeStrings(text).reverse()) {
+        const placeholder = replace.get(literal.text);
+        if (placeholder) {
+            code = `${code.slice(0, literal.start)}${placeholder}${code.slice(literal.end)}`;
+        }
+    }
+    return { recipe, code: { file: `${meta.id}${kind === 'typescript' ? '.ts' : '.js'}`, text: code } };
 }
 
 /** A recipe ID from a title: "Light on motion" becomes light-on-motion */

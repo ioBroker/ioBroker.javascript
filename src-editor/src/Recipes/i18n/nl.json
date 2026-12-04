@@ -70,5 +70,6 @@
     "recipe_export_texts": "Titel en beschrijving zijn nodig in het Engels en het Duits",
     "recipe_export_author": "Voer uw GitHub-gebruikersnaam in",
     "recipe_export_download": "Downloaden",
+    "recipe_export_code_info": "Een JavaScript- of TypeScript-recept bestaat uit twee bestanden: de JSON met de teksten en invoer, en de code %s. Beide horen in de map recipes/ van de catalogus.",
     "recipe_no_instance": "De javascript-adapter draait niet. Start een instantie om de recepten te gebruiken."
 }
