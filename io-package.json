@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "javascript",
-    "version": "10.6.4",
+    "version": "10.7.0",
     "blockedVersions": [
       "8.0.0",
       "8.0.1"
@@ -40,6 +40,19 @@
       "Matthias Kleine <info@haus-automatisierung.com>"
     ],
     "news": {
+      "10.7.0": {
+        "en": "Recipes in JavaScript and TypeScript: the editor applies, updates and exports them like Blockly recipes; a placeholder in code becomes a complete value, e.g. `\"hm-rpc.0.ABC.1.STATE\"` ([docs](docs/en/recipes.md))\nFixed: \"Export as recipe\" named a state input after the device, when a state was chosen instead of its device",
+        "de": "Rezepte in JavaScript und TypeScript: Der Editor wendet, aktualisiert und exportiert sie wie Blockly-Rezepte; ein Platzhalter im Code wird zum Gesamtwert, z. B. `\"hm-rpc.0.abc.1.state\"` ([docs] (docs/en/recipes.md))\nBehoben: „Als Rezept exportieren“ benannte eine Statuseingabe nach dem Gerät",
+        "ru": "Рецепты на JavaScript и TypeScript: редактор применяет, обновляет и экспортирует их, как рецепты Blockly; заполнитель в коде становится полным значением, например `\"HM-RPC.0.abc.1.state\"` ([docs] (docs/en/recipes.md))\nИсправлено: «Экспорт в виде рецепта» присвоил входу состояния имя устройства, когда вместо устройства было выбрано состояние",
+        "pt": "Receitas em JavaScript e TypeScript: o editor as aplica, atualiza e exporta como receitas Blockly; um espaço no código se torna um valor completo, ex: `\"hm-rpc.0.abc.1.state\"` ([docs] (docs/en/recipes.md))\nCorrigido: “Exportar como receita” deu o nome do dispositivo ao escolher um estado em vez de seu",
+        "nl": "Recepten in JavaScript en TypeScript: de editor past ze toe, actualiseert en exporteert ze zoals Blockly-recepten; een tijdelijke aanduiding in de code wordt een volledige waarde, bijvoorbeeld `\"hm-rpc.0.abc.1.state\"` ([docs] (docs/en/recipes.md))\nOpgelost: „Exporteren als recept” noemde een statusinvoer naar het apparaat, toen een staat werd gekozen in plaats van het apparaat",
+        "fr": "Recettes en JavaScript et TypeScript : l'éditeur les applique, les met à jour et les exporte comme les recettes Blockly ; un espace dans le code devient une valeur complète, par exemple « hm-rpc.0.abc.1.state » ([docs] (docs/en/recipes.md))\nCorrigé : « Exporter en tant que recette » attribuait le nom de l'appareil à une entrée d'état",
+        "it": "Ricette in JavaScript e TypeScript: l'editor le applica, le aggiorna ed esporta come ricette Blockly; un segnaposto nel codice diventa un valore completo, ad esempio «HM-RPC.0.abc.1.state»\nRisolto: «Esporta come ricetta» indicava lo stato del dispositivo anziché il dispositivo",
+        "es": "Recetas en JavaScript y TypeScript: el editor las aplica, actualiza y exporta como las recetas de Blockly; un marcador de posición en el código se convierte en un valor completo, por ejemplo, `\"HM-RPC.0.abc.1.state\"` ([docs] (docs/en/recipes.md))\nCorregido: «Exportar como receta» ponía el nombre del dispositivo a una entrada de estado cuando se elegía un estado en lugar de su",
+        "pl": "Przepisy w JavaScript i TypeScript: edytor stosuje, aktualizuje i eksportuje je jak przepisy Blockly; symbol zastępczy w kodzie staje się wartością kompletną, np. `\"HM-RPC.0.abc.1.state\"` ([docs] (docs/en/recipes.md))\nNaprawiono: „Eksportuj jako receptę” nazwał dane wejściowe stanu po urządzeniu, gdy zamiast jego urządzenia wybrano stan",
+        "uk": "Рецепти в JavaScript та TypeScript: редактор застосовує, оновлює та експортує їх, як рецепти Blockly; заповнювач у коді стає повним значенням, наприклад `\"hm-rpc.0.abc.1.state\"` ([docs] (docs/en/recipes.md))\nВиправлено: «Експорт як рецепт» назвав вхід стану після пристрою, коли замість пристрою був обраний стан",
+        "zh-cn": "JavaScript 和 TypeScript 中的配方：编辑器像 Blockly 配方一样应用、更新和导出它们；代码中的占位符变为完整值，例如 ``hm-rpc.0.abc.1.state \"（[docs/en/recipes.md)）\n修复：当选择状态而不是设备时，“导出为配方” 以设备命名状态输入"
+      },
       "10.6.4": {
         "en": "Updated packages",
         "de": "Neue Pakete",
@@ -117,19 +130,6 @@
         "pl": "Edytor: wiersze dziennika są przechowywane, gdy lista skryptów lub dziennik jest ukryty/wyświetlany (#2462)",
         "uk": "Редактор: рядки журналу зберігаються, коли список скриптів або журнал прихований/показаний (#2462)",
         "zh-cn": "编辑器：隐藏/显示脚本列表或日志时会保留日志行 (#2462)"
-      },
-      "10.5.4": {
-        "en": "Function block diagrams: a STATE_OUT is no longer shown as deviating when the state holds the value with float precision only (#2461)",
-        "de": "Funktionsblockdiagramme: Ein STATE_OUT wird nicht mehr als abweichend angezeigt, wenn der Status nur float ist (#2461)",
-        "ru": "Блок-схемы функций: STATE_OUT больше не отображается как отклоняющееся, если состояние содержит значение только с точностью до числа с плавающей запятой (#2461)",
-        "pt": "Diagramas de blocos de funções: um STATE_OUT não se desvia mais quando o estado detém o valor com precisão flutuante (#2461)",
-        "nl": "Diagrammen van de functieblokken: een STATE_OUT wordt niet langer als afwijkend weergegeven wanneer de toestand de waarde alleen met zwevende precisie bevat (#2461)",
-        "fr": "Schémas fonctionnels : un STATE_OUT n'est plus affiché comme déviant lorsque l'état contient la valeur en précision flottante (#2461)",
-        "it": "Diagrammi a blocchi funzionali: uno STATE_OUT non è più deviante quando lo stato contiene il valore solo in float (#2461)",
-        "es": "Diagramas de bloques de funciones: un STATE_OUT ya no se muestra desviado cuando el estado mantiene el valor solo con precisión flotante (#2461)",
-        "pl": "Diagramy blokowe funkcji: STATE_OUT nie jest już pokazywany jako odchylający, gdy stan utrzymuje wartość tylko z dokładnością zmiennoprzecinkową (#2461)",
-        "uk": "Функціональні блокові діаграми: STATE_OUT більше не відображається як відхилення, коли стан містить значення лише з поплавковою точністю (#2461)",
-        "zh-cn": "函数方框图：当状态仅以浮点精度保存值时，STATE_OUT 不再显示为偏差 (#2461)"
       }
     },
     "platform": "Javascript/Node.js",

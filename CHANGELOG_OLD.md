@@ -1,4 +1,7 @@
 The newest change log is in README.md
+## 10.6.0 (2026-11-19)
+* (@GermanBluefox) Added the message "help": a description of all messages for AI agents (e.g. pi-agent), and common.supportedMessages.help
+
 ## 10.5.5 (2026-11-17)
 * (@GermanBluefox) Editor: log lines are kept when the script list or the log is hidden/shown (#2462)
 
