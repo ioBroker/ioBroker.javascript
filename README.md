@@ -38,6 +38,7 @@ Executes JavaScript, TypeScript Scripts.
 ## Changelog
 ### **WORK IN PROGRESS**
 * (@GermanBluefox) Fixed: the mirror directory kept the `.ts` file of a TypeScript script that was deleted, renamed or moved; a script that changes between JavaScript and TypeScript now gets a file with the matching extension
+* (GermanBluefox) FBD: blocks AVG and PLAUS (#2523)
 
 ### 10.7.0 (2026-12-04)
 * (@GermanBluefox) Recipes in JavaScript and TypeScript: the editor applies, updates and exports them like Blockly recipes; a placeholder in code becomes a complete value, e.g. `"hm-rpc.0.ABC.1.STATE"` ([docs](docs/en/recipes.md))

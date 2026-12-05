@@ -71,6 +71,8 @@
     "fbd_desc_DIV": "Division (durch 0 ergibt 0)",
     "fbd_desc_MIN": "Kleinster Eingang",
     "fbd_desc_MAX": "Größter Eingang",
+    "fbd_desc_AVG": "Mittelwert der Eingänge",
+    "fbd_desc_PLAUS": "Plausibilitätsprüfung: MIN, MAX und AVG der Eingänge, die weniger als DELTA von einem anderen Eingang abweichen; trifft das auf keinen zu, aus allen Eingängen und ERR ist true",
     "fbd_desc_STATE_IN": "Liest einen ioBroker-Datenpunkt",
     "fbd_desc_STATE_OUT": "Schreibt einen ioBroker-Datenpunkt, wenn sich der Wert ändert",
     "fbd_desc_CONST": "Ein fester Wert",

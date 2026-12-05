@@ -71,6 +71,8 @@
     "fbd_desc_DIV": "Delen (door 0 geeft 0)",
     "fbd_desc_MIN": "Kleinste ingang",
     "fbd_desc_MAX": "Grootste ingang",
+    "fbd_desc_AVG": "Gemiddelde van de ingangen",
+    "fbd_desc_PLAUS": "Plausibiliteitscontrole: MIN, MAX en AVG van de ingangen die minder dan DELTA van een andere ingang afwijken; zo niet, van alle ingangen en ERR is true",
     "fbd_desc_STATE_IN": "Leest een ioBroker-state",
     "fbd_desc_STATE_OUT": "Schrijft een ioBroker-state als de waarde verandert",
     "fbd_desc_CONST": "Een vaste waarde",

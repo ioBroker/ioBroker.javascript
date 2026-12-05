@@ -71,6 +71,8 @@
     "fbd_desc_DIV": "Divisão (por 0 dá 0)",
     "fbd_desc_MIN": "Menor entrada",
     "fbd_desc_MAX": "Maior entrada",
+    "fbd_desc_AVG": "Média das entradas",
+    "fbd_desc_PLAUS": "Verificação de plausibilidade: MIN, MAX e AVG das entradas que diferem menos de DELTA de outra entrada; se nenhuma, de todas as entradas e ERR é true",
     "fbd_desc_STATE_IN": "Lê um estado do ioBroker",
     "fbd_desc_STATE_OUT": "Escreve um estado do ioBroker quando o valor muda",
     "fbd_desc_CONST": "Um valor constante",

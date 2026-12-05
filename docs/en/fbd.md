@@ -123,15 +123,30 @@ diagram saved with this version; a diagram saved before can already be forced an
 | Counters   | `CTU`, `CTD`, `CTUD`                                             |
 | Comparison | `GT`, `GE`, `LT`, `LE`, `EQ`, `NE`                               |
 | Selection  | `SEL`, `MUX`, `LIMIT`                                            |
-| Arithmetic | `ADD`, `SUB`, `MUL`, `DIV`, `MIN`, `MAX`, `ROUND`                |
+| Arithmetic | `ADD`, `SUB`, `MUL`, `DIV`, `MIN`, `MAX`, `AVG`, `PLAUS`, `ROUND` |
 | Conversion | `TO_BOOL`, `TO_INT`, `TO_REAL`, `TO_TIME`, `TO_STRING`, `CONCAT` |
 | Control    | `HYST`, `RAMP`, `PT1`, `PID`, `CHARCURVE`                        |
 | Calendar   | `CLOCK`, `TIMEWINDOW`, `SCHEDULE`, `ASTRO`                       |
 | Messages   | `LOG`, `NOTIFY`, `SENDTO`                                         |
 | Expert     | `JS`                                                             |
 
-The names and the behavior follow IEC 61131-3. `AND`, `OR`, `XOR`, `ADD`, `MUL`, `MIN`, `MAX` and `CONCAT` can
-have 2 to 16 inputs. Times are entered like `500ms`, `2s`, `1m30s` or `T#2s`, times of day like `08:30`.
+The names and the behavior follow IEC 61131-3. `AND`, `OR`, `XOR`, `ADD`, `MUL`, `MIN`, `MAX`, `AVG`, `PLAUS` and
+`CONCAT` can have 2 to 16 inputs. Times are entered like `500ms`, `2s`, `1m30s` or `T#2s`, times of day like `08:30`.
+
+Mean and plausibility check:
+
+- `AVG` - `OUT` is the arithmetic mean of the inputs.
+- `PLAUS` - plausibility check, e.g. for several temperature sensors of which one may have a broken wire: the outputs
+  `MIN`, `MAX` and `AVG` are formed only from the inputs that are less than `DELTA` away from at least one other
+  input. If no input is, all inputs are used and `ERR` is `TRUE`. A `DELTA` of `0` uses all inputs.
+
+| `IN1` | `IN2` | `IN3` | `DELTA` | used        | `MIN` | `MAX` | `AVG` | `ERR`   |
+|-------|-------|-------|---------|-------------|-------|-------|-------|---------|
+| -1.4  | 2.8   | 2.2   | 5       | all         | -1.4  | 2.8   | 1.2   | `FALSE` |
+| -1.4  | 2.8   | 2.2   | 3       | `IN2`,`IN3` | 2.2   | 2.8   | 2.5   | `FALSE` |
+| -5    | 5     | 15    | 5       | all         | -5    | 15    | 5     | `TRUE`  |
+
+With 2 inputs that are `DELTA` or more apart, both are used and `ERR` is `TRUE`.
 
 The selection blocks:
 

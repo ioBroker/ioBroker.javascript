@@ -71,6 +71,8 @@
     "fbd_desc_DIV": "Division (by 0 gives 0)",
     "fbd_desc_MIN": "Smallest input",
     "fbd_desc_MAX": "Largest input",
+    "fbd_desc_AVG": "Mean of the inputs",
+    "fbd_desc_PLAUS": "Plausibility check: MIN, MAX and AVG of the inputs that are less than DELTA away from another input; if none is, of all inputs and ERR is true",
     "fbd_desc_STATE_IN": "Reads an ioBroker state",
     "fbd_desc_STATE_OUT": "Writes an ioBroker state when the value changes",
     "fbd_desc_CONST": "A constant value",

@@ -51,6 +51,8 @@ const GLYPHS: Record<string, string> = {
     DIV: '÷',
     MIN: 'min',
     MAX: 'max',
+    AVG: 'Ø',
+    PLAUS: '±Δ',
     ROUND: '≈',
     SEL: 'sel',
     MUX: 'mux',

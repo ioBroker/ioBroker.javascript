@@ -1561,6 +1561,68 @@ describe('FBD: characteristic curve', () => {
     });
 });
 
+describe('FBD: AVG and PLAUS', () => {
+    const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
+
+    it('gives the mean with AVG', () => {
+        near(runtime.avg(-1.4, 2.8, 2.2), 1.2);
+        assert.equal(runtime.avg(2, 4), 3);
+        assert.equal(runtime.avg(2, NaN, 4), 3, 'what is no number is left out');
+        assert.equal(runtime.avg(), 0);
+    });
+
+    it('takes all inputs that are close enough to another one with PLAUS', () => {
+        // example 1 of the issue: all three are less than DELTA from another one
+        let r = runtime.plaus(5, [-1.4, 2.8, 2.2]);
+        assert.deepEqual([r.min, r.max, r.err], [-1.4, 2.8, false]);
+        near(r.avg, 1.2);
+
+        // example 2: -1.4 is 3.6 away from the next one, so only 2.8 and 2.2 count
+        r = runtime.plaus(3, [-1.4, 2.8, 2.2]);
+        assert.deepEqual([r.min, r.max, r.err], [2.2, 2.8, false]);
+        near(r.avg, 2.5);
+
+        // example 3: none is close enough to another one - all of them, but ERR
+        r = runtime.plaus(5, [-5, 5, 15]);
+        assert.deepEqual(r, { min: -5, max: 15, avg: 5, err: true });
+
+        // two inputs further apart than DELTA: both, and ERR
+        r = runtime.plaus(1, [10, 20]);
+        assert.deepEqual(r, { min: 10, max: 20, avg: 15, err: true });
+    });
+
+    it('takes all inputs for a DELTA of 0, and leaves out what is no number', () => {
+        assert.deepEqual(runtime.plaus(0, [10, 20]), { min: 10, max: 20, avg: 15, err: false });
+        assert.deepEqual(runtime.plaus(-1, [10, 20]), { min: 10, max: 20, avg: 15, err: false });
+        assert.deepEqual(runtime.plaus(3, [20, NaN, 21, 50]), { min: 20, max: 21, avg: 20.5, err: false });
+        assert.deepEqual(runtime.plaus(3, [7, 'x', 50]), { min: 7, max: 50, avg: 28.5, err: true });
+    });
+
+    it('runs two PLAUS blocks in one diagram', async () => {
+        const d = diagram();
+        const a = d.add('STATE_IN', 0, 0, { oid: 'x.0.a', type: 'REAL' });
+        const first = d.add('PLAUS', 200, 0, { inputs: 3, DELTA: 3, IN2: 2.8, IN3: 2.2 });
+        const second = d.add('PLAUS', 200, 200, { inputs: 2, DELTA: 1, IN1: 10, IN2: 20 });
+        const avg = d.add('AVG', 400, 0);
+        const err = d.add('STATE_OUT', 600, 200, { oid: 'x.0.err' });
+        const out = d.add('STATE_OUT', 600, 0, { oid: 'x.0.avg' });
+        d.link(a, 'Q', first, 'IN1');
+        d.link(first, 'AVG', avg, 'IN1');
+        d.link(second, 'AVG', avg, 'IN2');
+        d.link(avg, 'OUT', out, 'IN');
+        d.link(second, 'ERR', err, 'IN');
+        const { source, analysis } = fb.generateSource(d.graph);
+        assert.deepEqual(errors(analysis), []);
+
+        const last = writes => Object.fromEntries(writes.map(write => [write.id, write.val]));
+        const sandbox = runInSandbox(source, { 'x.0.a': -1.4 });
+        await wait(50);
+        // (2.5 + 15) / 2
+        assert.deepEqual(last(sandbox.writes), { 'x.0.avg': 8.75, 'x.0.err': true });
+        sandbox.stop();
+    });
+});
+
 describe('FBD: LOG', () => {
     it('writes a line on a rising edge, or when the value changes', () => {
         const edge = runtime.LOG();
