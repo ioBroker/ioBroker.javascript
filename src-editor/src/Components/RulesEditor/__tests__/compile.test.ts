@@ -5,6 +5,7 @@ import type { RuleBlockConfig, RuleContext, RuleUserRules } from '@iobroker/java
 import { compile } from '../helpers/Compile';
 import StandardBlocks from '../components/StandardBlocks';
 import ActionSetStateChanged from '../components/Blocks/ActionSetStateChanged';
+import ActionOperateStates from '../components/Blocks/ActionOperateStates';
 import { GenericBlock } from '../components/GenericBlock';
 
 /**
@@ -622,6 +623,55 @@ describe('rule compilation', () => {
             const ids = blocks.map(block => block.getStaticData().id);
             expect(ids).toContain('ActionSetStateChanged');
             expect(ids).toContain('ActionSetState');
+        });
+    });
+
+    describe('ActionOperateStates', () => {
+        /**
+         * The block reads ID1 and ID2 and stores "ID1 <operation> ID2". The two variables were crossed,
+         * so "A - B" stored B - A and "A / B" stored B / A (#1291). Only running the code shows that.
+         */
+        async function run(operation: string, a: number, b: number): Promise<{ id: string; val: number }> {
+            const code = ActionOperateStates.compile({
+                id: 'ActionOperateStates',
+                acceptedBy: 'actions',
+                _id: 4,
+                oid1: 'test.0.a',
+                oid2: 'test.0.b',
+                oidResult: 'test.0.result',
+                operation,
+                tagCard: 'control',
+            } as BlockConfig as any);
+            const states: Record<string, number> = { 'test.0.a': a, 'test.0.b': b };
+            let written = { id: '', val: NaN };
+            const script = new Function(
+                'getStateAsync',
+                'setStateAsync',
+                '_sendToFrontEnd',
+                `return (async () => {\n${code}\n})();`,
+            );
+            await script(
+                (id: string) => Promise.resolve({ val: states[id] }),
+                (id: string, val: number) => {
+                    written = { id, val };
+                    return Promise.resolve();
+                },
+                () => {},
+            );
+            return written;
+        }
+
+        it('subtracts ID2 from ID1', async () => {
+            expect(await run('-', 10, 3)).toEqual({ id: 'test.0.result', val: 7 });
+        });
+
+        it('divides ID1 by ID2', async () => {
+            expect(await run('/', 10, 4)).toEqual({ id: 'test.0.result', val: 2.5 });
+        });
+
+        it('adds and multiplies', async () => {
+            expect((await run('+', 10, 3)).val).toBe(13);
+            expect((await run('*', 10, 3)).val).toBe(30);
         });
     });
 });
