@@ -823,7 +823,11 @@
                     "type": "staticText",
                     "text": "ai_system_hint",
                     "hidden": "!(data.credentialType === 'system' || !(data.credentialType === 'manager' ? (data.credentialIdGptKey || data.credentialIdClaudeKey || data.credentialIdGeminiKey || data.credentialIdDeepseekKey || data.gptBaseUrl) : (data.gptKey || data.claudeKey || data.geminiKey || data.deepseekKey || data.gptBaseUrl)))",
-                    "xs": 12
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 },
                 "_aiSystemLink": {
                     "newLine": true,
@@ -836,7 +840,10 @@
                     "icon": "info",
                     "hidden": "!(data.credentialType === 'system' || !(data.credentialType === 'manager' ? (data.credentialIdGptKey || data.credentialIdClaudeKey || data.credentialIdGeminiKey || data.credentialIdDeepseekKey || data.gptBaseUrl) : (data.gptKey || data.claudeKey || data.geminiKey || data.deepseekKey || data.gptBaseUrl)))",
                     "xs": 12,
-                    "sm": 6
+                    "sm": 6,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "gptKey": {
                     "newLine": true,

@@ -105,19 +105,6 @@
         "uk": "Виправлено `setStateChanged () `, що записує реальну зміну з `lc` від часу виклику та `ts` від часу запису, яка відрізнялася до секунд під навантаженням, тому наприклад, influxdb з `changesOnly` не зберігав значення. Тепер `lc` = `ts` при реальній зміні, як у `setState () `(#2503)\nВерсія 10.6.0 не була опублікована на npm, цей випуск містить його зміни\nРедактор: рецепти, готові автоматизації з каталогу ioBroker.Recipes: застосуйте один на власні пристрої, оновіть його до нової версії з порівнянням і попередженням про локальні зміни, від'єднайте його або експортуйте скрипт Blockly як рецепт ([docs] (docs/en/recipes.md))\nВиправлено: змінна в полі часу блоків Blockly «пауза», «тайм-аут» та «інтервал» стала `NaN` з 10.1.0. Адаптер попереджає про скрипти, збережені таким чином (#2471)",
         "zh-cn": "修复了 `setStateChanged () `从调用时起用 `lc` 写入实际变更的问题，从写入时起用 `ts` 写入一个真正的变化，这两个变更在负载下最多相差几秒钟，因此，例如，带有 `ChangesOnly`的influxdb不存储该值。现在 `lc` = `ts` 发生了真正的变化，就像 `setState () `(#2503) 一样\n版本 10.6.0 未在 npm 上发布，此版本包含其更改\n编辑器：食谱、目录中的现成自动化 iobroker.recipes：将一个应用到自己的设备上，通过比较和本地更改警告将其更新到新版本，将其分离，或者将 Blockly 脚本作为配方导出（[docs] (docs/en/recipes.md)）\n修复：自10.1.0版本起，Blockly方块的时间字段中的 “暂停”、“超时” 和 “间隔” 变为`NaN`。适配器会警告以这种方式保存的脚本 (#2471)"
       },
-      "10.6.0": {
-        "en": "Added the message \"help\": a description of all messages for AI agents (e.g. pi-agent), and common.supportedMessages.help",
-        "de": "Nachricht „help“ hinzugefügt: Beschreibung aller Nachrichten für KI-Agenten (z. B. pi-agent) und common.supportedMessages.Help",
-        "ru": "Добавлено сообщение «help»: описание всех сообщений для агентов искусственного интеллекта (например, pi-agent) и common.supportedMessages.help",
-        "pt": "Adicionou a mensagem “help”: uma descrição de todas as mensagens dos agentes de IA (p. ex. pi-agent) e common.supportedMessages.help",
-        "nl": "Het bericht „help” toegevoegd: een beschrijving van alle berichten voor AI-agenten (bijv. pi-agent) en Common.SupportedMessages.help",
-        "fr": "Ajout du message « help » : description de tous les messages des agents IA (p.ex. pi-agent) et common.supportedMessages.help",
-        "it": "Aggiunto «help»: una descrizione di tutti i messaggi per gli agenti AI (ad es. pi-agent) e common.supportedmessages.help",
-        "es": "Añadió el mensaje «help»: una descripción de todos los mensajes de los agentes de IA (p. ej. pi-agent) y common.SupportedMessages.Help",
-        "pl": "Dodano komunikat „help”: opis wszystkich wiadomości dla agentów AI (np. pi-agent) oraz common.supportedMessages.help",
-        "uk": "Додано повідомлення «help»: опис всіх повідомлень для агентів AI (наприклад, pi-agent) та common.supportedMessages.help",
-        "zh-cn": "添加了 “帮助” 消息：对 AI 代理（例如 pi-agent）的所有消息的描述，以及 common.supportedMessages.Help"
-      },
       "10.5.5": {
         "en": "Editor: log lines are kept when the script list or the log is hidden/shown (#2462)",
         "de": "Editor: Wird die Skriptliste oder das Log ein- oder ausgeblendet (#2462)",
