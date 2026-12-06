@@ -2014,8 +2014,13 @@ class JavaScript extends adapter_core_1.Adapter {
         }
         // The process started for debugging of one script must not synchronize the scripts with the disk
         if (this.config.mirrorPath?.trim() && !this.context.debugMode) {
-            this.config.mirrorInstance = parseInt(this.config.mirrorInstance, 10) || 0;
-            if (this.instance === this.config.mirrorInstance) {
+            this.config.mirrorInstance = (0, mirror_1.mirrorInstanceNumber)(this.config.mirrorInstance);
+            if (this.instance !== this.config.mirrorInstance) {
+                // Up to 10.7.0 javascript.0 mirrored whatever instance was chosen here, and no other
+                // instance ever did (#902): say why the directory stays as it is now
+                this.log.warn(`The scripts are not mirrored to "${this.config.mirrorPath}" by this instance: the setting "Instance, that do mirroring" selects javascript.${this.config.mirrorInstance}`);
+            }
+            else {
                 const ioBDataDir = (0, adapter_core_1.getAbsoluteDefaultDataDir)() + node_path_1.sep;
                 this.config.mirrorPath = (0, node_path_1.normalize)(this.config.mirrorPath);
                 let mirrorForbidden = false;
@@ -2275,24 +2280,24 @@ class JavaScript extends adapter_core_1.Adapter {
         }
         return Promise.all(promises).then(() => { });
     }
+    /**
+     * The state as a script gets it: a copy, with the value of an array or object state parsed from its JSON
+     * (see `copyStateForScript`). The cached state is never changed and never handed out itself (#1758).
+     *
+     * @param id the full ID of the state
+     * @param state the state, e.g. from the cache
+     */
     convertBackStringifiedValues(id, state) {
-        if (state &&
-            typeof state.val === 'string' &&
-            this.objects[id]?.common &&
-            (this.objects[id].common.type === 'array' || this.objects[id].common.type === 'object')) {
-            try {
-                state.val = JSON.parse(state.val);
+        const type = this.objects[id]?.common?.type;
+        return (0, tools_1.copyStateForScript)(state, type, err => {
+            const text = `Could not parse value for id "${id}" into ${type}: ${err.toString()}`;
+            if (id.startsWith('javascript.') || id.startsWith('0_userdata.0')) {
+                this.log.info(text);
             }
-            catch (err) {
-                if (id.startsWith('javascript.') || id.startsWith('0_userdata.0')) {
-                    this.log.info(`Could not parse value for id "${id}" into ${this.objects[id].common.type}: ${err.toString()}`);
-                }
-                else {
-                    this.log.debug(`Could not parse value for id "${id}" into ${this.objects[id].common.type}: ${err.toString()}`);
-                }
+            else {
+                this.log.debug(text);
             }
-        }
-        return state;
+        });
     }
     prepareStateObjectSimple(id, state, isAck) {
         // otherwise, assume that the given state is the value to be set
