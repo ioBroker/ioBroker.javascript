@@ -37,6 +37,8 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: `getState()` returned the cached state itself. Sorting the array of `getState(id).val` sorted the cached value, and every later `getState()` returned it sorted until the instance restarted. Now every call returns a copy. This also fixes `setStateChanged()` writing an unchanged array or object again (#1758)
+* (@GermanBluefox) Fixed: `getState()` with the short ID of an array or object state (without `javascript.0.`) mostly returned its JSON text; now it returns the array or object, as with the full ID
 * (@GermanBluefox) Fixed: only `javascript.0` mirrored the scripts to the file system, whatever "Instance, that do mirroring" selected. Now the selected instance mirrors; an instance that has a mirror directory but is not the selected one says so in the log (#902)
 * (@GermanBluefox) Fixed: the mirror directory kept the `.ts` file of a TypeScript script that was deleted, renamed or moved; a script that changes between JavaScript and TypeScript now gets a file with the matching extension
 * (@GermanBluefox) FBD: blocks AVG and PLAUS (#2523)

@@ -1307,6 +1307,59 @@ describe('Test JS', function () {
         objects.setObject(script._id, script);
     });
 
+    // getState() handed out the cached state itself: sorting its array sorted the cache (#1758)
+    it('Test JS: sorting the array of getState() does not change the next getState()', function (done) {
+        this.timeout(10000);
+        const script = {
+            _id: 'script.js.test_getStateCopy',
+            type: 'script',
+            common: {
+                name: 'test getState copy',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `await createStateAsync('test_getStateCopy', { type: 'array', read: true, write: true });\n` +
+                    `await createStateAsync('test_getStateCopy_result', '');\n` +
+                    `await setStateAsync('test_getStateCopy', [9, 5, 1, 7, 0], true);\n` +
+                    `const results = [];\n` +
+                    `// the value setState() keeps until the states DB reports it back\n` +
+                    `getState('test_getStateCopy').val.sort();\n` +
+                    `results.push(JSON.stringify(getState('test_getStateCopy').val));\n` +
+                    `// and the value from the states DB in the cache\n` +
+                    `await wait(1000);\n` +
+                    `const val = getState('test_getStateCopy').val;\n` +
+                    `val.sort();\n` +
+                    `results.push(JSON.stringify(val));\n` +
+                    `results.push(JSON.stringify(getState('test_getStateCopy').val));\n` +
+                    `// the short ID gets the array as well, not its JSON\n` +
+                    `results.push(Array.isArray(getState('javascript.0.test_getStateCopy').val) && Array.isArray(getState('test_getStateCopy').val));\n` +
+                    `setState('test_getStateCopy_result', results.join('|'), true);\n`,
+            },
+            native: {},
+        };
+
+        // the result state starts empty: wait until the script wrote it
+        const waitForResult = (tries = 0) =>
+            states.getState('javascript.0.test_getStateCopy_result', (err, state) => {
+                assert.equal(err, null);
+                if (state?.val) {
+                    assert.equal(state.val, '[9,5,1,7,0]|[0,1,5,7,9]|[9,5,1,7,0]|true');
+                    done();
+                } else if (tries < 30) {
+                    setTimeout(() => waitForResult(tries + 1), 250);
+                } else {
+                    done(new Error('The script did not write its result'));
+                }
+            });
+
+        objects.setObject(script._id, script, err => {
+            assert.equal(err, null);
+            waitForResult();
+        });
+    });
+
     it('Test JS: test $().toArray()', function (done) {
         this.timeout(1000);
         // add a script

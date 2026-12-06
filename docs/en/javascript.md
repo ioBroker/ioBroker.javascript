@@ -863,6 +863,8 @@ Returns state with the given id in the following form:
 If state does not exist, a warning will be printed in the logs and the object `{ val: null, notExist: true }` will be returned.
 To suppress the warning, check if the state exists before calling getState (see [existsState](#existsState)).
 
+The value of a state of type `array` or `object` is the array or object itself, not its JSON. Every call returns a copy: sorting the array or changing the object does not change the state, write it back with `setState()`.
+
 ### getStateAsync
 ```js
 const stateObject = await getStateAsync(id);
