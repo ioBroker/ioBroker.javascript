@@ -292,24 +292,10 @@ export function resolveTypings(pkg: string, adapterScopedPackageName: string): R
             .forEach(file => definitionQueue.push(file));
     }
 
-    /**
-     * The directory that becomes `node_modules/<pkg>` in the virtual file system.
-     *
-     * `virtual-tsc` resolves with `moduleResolution: node10`, which looks the entry point up next to
-     * the package - so laying the files out around the entry point rather than around the
-     * package.json is what makes a package work whose declarations sit in a subdirectory. For a
-     * package whose entry point is at its root - the usual case - this is the package root and
-     * nothing changes.
-     */
-    let virtualRoot = dirname(rootTypings);
-    if ([...collected.keys()].some(file => relative(virtualRoot, file).startsWith('..'))) {
-        // Declarations reach above the entry point. Moving them would break the relative imports
-        // between them, so the layout of the package is kept as it is.
-        virtualRoot = packageRoot;
-    }
-
+    // Preserve the on-disk layout relative to each manifest. If the root and a subpath
+    // reference the same declaration, both must give it the same virtual path.
     const toVirtualPath = (filename: string): string =>
-        normalize(`${virtualPackageDir}/${relative(virtualRoot, filename)}`).replace(/\\/g, '/');
+        normalize(`${virtualPackageDir}/${relative(packageRoot, filename)}`).replace(/\\/g, '/');
 
     const ret: Record<string, string> = {};
     for (const [filename, fileContent] of collected) {
@@ -317,14 +303,12 @@ export function resolveTypings(pkg: string, adapterScopedPackageName: string): R
             filename === rootTypings ? wrapRootTypingsIfNeeded(pkg, fileContent) : fileContent;
     }
 
-    // Include a package.json, so TypeScript can look up the entry point. It describes the layout
-    // above, not the one the package has on disk - and it is deliberately minimal: the original
-    // `exports` map refers to paths that do not exist here, and TypeScript refuses to resolve the
-    // package at all when it finds one it cannot follow under `moduleResolution: node10`.
+    // Give node10 resolution a direct path to the selected declaration entry point. The original
+    // manifest may only identify that file through its exports map.
     ret[`${virtualPackageDir}/package.json`] = JSON.stringify({
         name: pkg,
         version: packageJson?.version,
-        types: `./${relative(virtualRoot, rootTypings).replace(/\\/g, '/')}`,
+        types: `./${relative(packageRoot, rootTypings).replace(/\\/g, '/')}`,
     });
 
     // Avoid returning empty declarations
