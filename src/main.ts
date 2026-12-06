@@ -44,7 +44,7 @@ import type { GetTimesResult } from 'suncalc';
 import type { CompileResult } from 'virtual-tsc/build/util';
 import { LazyTsServer } from './lib/lazyTsServer';
 
-import { Mirror } from './lib/mirror';
+import { Mirror, mirrorInstanceNumber } from './lib/mirror';
 import ProtectFs from './lib/protectFs';
 import { setLanguage, getLanguage } from './lib/words';
 import { sandBox, removeFromDispatchIndex } from './lib/sandbox';
@@ -2411,8 +2411,14 @@ class JavaScript extends Adapter {
 
         // The process started for debugging of one script must not synchronize the scripts with the disk
         if (this.config.mirrorPath?.trim() && !this.context.debugMode) {
-            this.config.mirrorInstance = parseInt(this.config.mirrorInstance as unknown as string, 10) || 0;
-            if (this.instance === this.config.mirrorInstance) {
+            this.config.mirrorInstance = mirrorInstanceNumber(this.config.mirrorInstance);
+            if (this.instance !== this.config.mirrorInstance) {
+                // Up to 10.7.0 javascript.0 mirrored whatever instance was chosen here, and no other
+                // instance ever did (#902): say why the directory stays as it is now
+                this.log.warn(
+                    `The scripts are not mirrored to "${this.config.mirrorPath}" by this instance: the setting "Instance, that do mirroring" selects javascript.${this.config.mirrorInstance}`,
+                );
+            } else {
                 const ioBDataDir = getAbsoluteDefaultDataDir() + sep;
                 this.config.mirrorPath = normalize(this.config.mirrorPath);
                 let mirrorForbidden = false;
