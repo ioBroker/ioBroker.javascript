@@ -649,6 +649,8 @@ export function install(): void {
                 paraV = `, !!${vValue}`;
             } else if (fType === 'string') {
                 paraV = `, String(${vValue})`;
+            } else if (fType === 'json') {
+                paraV = `, (v => (typeof v === 'string' ? v : JSON.stringify(v)))(${vValue})`;
             } else {
                 paraV = `, ${vValue}`;
             }
@@ -658,7 +660,10 @@ export function install(): void {
         const fWriteable = isTrue(block.getFieldValue('WRITEABLE'));
         const statement = javascriptGenerator.statementToCode(block, 'STATEMENT');
 
-        return `createState(${quote(fName)}${paraV}, { type: '${fType}', read: ${fReadable}, write: ${fWriteable} }, async () => {\n${statement}});\n`;
+        // There is no state type "json": a JSON value is a string with the role "json" (#2129)
+        const typeAndRole = fType === 'json' ? `type: 'string', role: 'json'` : `type: '${fType}'`;
+
+        return `createState(${quote(fName)}${paraV}, { ${typeAndRole}, read: ${fReadable}, write: ${fWriteable} }, async () => {\n${statement}});\n`;
     };
 
     // --- get value --------------------------------------------------

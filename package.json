@@ -37,9 +37,6 @@
   "engines": {
     "node": ">=22.19.0"
   },
-  "depsComment": {
-    "@types/node": "should match the lowest MAJOR version of Node.js we support."
-  },
   "dependencies": {
     "@iobroker/adapter-core": "^3.4.3",
     "@iobroker/ai-core": "^0.0.6",
