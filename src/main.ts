@@ -78,7 +78,7 @@ import {
     tsCompilerOptions,
     jsDeclarationCompilerOptions,
 } from './lib/typescriptSettings';
-import { getHttpRequestConfig, hashSource, hasNaNDelay } from './lib/tools';
+import { getHttpRequestConfig, getMirrorInstance, hashSource, hasNaNDelay } from './lib/tools';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     resolveTypescriptLibs,
@@ -2411,8 +2411,12 @@ class JavaScript extends Adapter {
 
         // The process started for debugging of one script must not synchronize the scripts with the disk
         if (this.config.mirrorPath?.trim() && !this.context.debugMode) {
-            this.config.mirrorInstance = parseInt(this.config.mirrorInstance as unknown as string, 10) || 0;
-            if (this.instance === this.config.mirrorInstance) {
+            this.config.mirrorInstance = getMirrorInstance(this.config.mirrorInstance);
+            if (this.instance !== this.config.mirrorInstance) {
+                this.log.info(
+                    `Mirroring is done by instance javascript.${this.config.mirrorInstance}, not by this instance`,
+                );
+            } else {
                 const ioBDataDir = getAbsoluteDefaultDataDir() + sep;
                 this.config.mirrorPath = normalize(this.config.mirrorPath);
                 let mirrorForbidden = false;

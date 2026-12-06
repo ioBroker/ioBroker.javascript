@@ -37,6 +37,7 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@GermanBluefox) Script mirroring works on any instance selected as mirror instance, not only on instance 0 (#902)
 * (@GermanBluefox) Fixed: the mirror directory kept the `.ts` file of a TypeScript script that was deleted, renamed or moved; a script that changes between JavaScript and TypeScript now gets a file with the matching extension
 * (@GermanBluefox) FBD: blocks AVG and PLAUS (#2523)
 * (@GermanBluefox) Fixed: the Blockly block "create state" with the type "json" created a state of the type `json`, which does not exist. It now creates a string with the role `json` (#2129)

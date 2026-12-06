@@ -160,6 +160,22 @@ export function hasNaNDelay(source: string): boolean {
     return /\bawait wait\(NaN\);|\}, NaN\);/.test(source);
 }
 
+/**
+ * The number of the instance that mirrors the scripts, from the setting `mirrorInstance`.
+ *
+ * Older configurations hold a number, a string (`'1'`), `'javascript.1'` or `'system.adapter.javascript.1'`.
+ * An empty or unreadable value means instance 0, as it was before (#902).
+ *
+ * @param mirrorInstance the value of the setting
+ */
+export function getMirrorInstance(mirrorInstance: number | string | null | undefined): number {
+    if (typeof mirrorInstance === 'number') {
+        return Number.isInteger(mirrorInstance) && mirrorInstance >= 0 ? mirrorInstance : 0;
+    }
+    const match = (mirrorInstance || '').toString().trim().match(/(\d+)$/);
+    return match ? parseInt(match[1], 10) : 0;
+}
+
 export function getHttpRequestConfig(
     url: string,
     options?: {

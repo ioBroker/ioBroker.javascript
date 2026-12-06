@@ -599,6 +599,69 @@ describe('Mirror', () => {
         });
     });
 
+    /**
+     * Only `javascript.0` was allowed to mirror, also when another instance was selected as mirror instance.
+     */
+    describe('Mirroring on another instance than 0 (#902)', () => {
+        let root = null;
+        let mirror = null;
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-902-'));
+        });
+
+        afterEach(() => {
+            mirror && mirror.destroy();
+            mirror = null;
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('syncs the scripts on javascript.1', () => {
+            fs.writeFileSync(path.join(root, 'Test.js'), 'log("disk");');
+            const written = {};
+
+            mirror = new (Mirror.Mirror || Mirror)({
+                diskRoot: root,
+                adapter: {
+                    namespace: 'javascript.1',
+                    getObjectView: (_design, _search, _params, cb) => cb(null, { rows: [] }),
+                    getForeignObject: (_id, cb) => cb(null, null),
+                    getForeignState: (_id, cb) => cb(null, { val: 0 }),
+                    setForeignObject: (id, obj, cb) => {
+                        written[id] = obj;
+                        cb && cb(null);
+                    },
+                    setForeignState: (_id, _val, _ack, cb) => cb && cb(null),
+                },
+                log: { log: () => {}, silly: () => {}, debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+            });
+
+            assert.ok(mirror.ready, 'the mirror must start on javascript.1');
+            assert.equal(written['script.js.Test']?.common.source, 'log("disk");');
+            assert.equal(written['script.js.Test']?.common.engine, 'system.adapter.javascript.1');
+        });
+    });
+
+    describe('getMirrorInstance (#902)', () => {
+        const { getMirrorInstance } = require('../build/lib/tools');
+
+        it('reads every form of the setting', () => {
+            assert.equal(getMirrorInstance(1), 1);
+            assert.equal(getMirrorInstance('1'), 1);
+            assert.equal(getMirrorInstance('javascript.2'), 2);
+            assert.equal(getMirrorInstance('system.adapter.javascript.3'), 3);
+            assert.equal(getMirrorInstance(' 12 '), 12);
+        });
+
+        it('falls back to instance 0', () => {
+            assert.equal(getMirrorInstance(undefined), 0);
+            assert.equal(getMirrorInstance(null), 0);
+            assert.equal(getMirrorInstance(''), 0);
+            assert.equal(getMirrorInstance('abc'), 0);
+            assert.equal(getMirrorInstance(-1), 0);
+        });
+    });
+
     describe('Folder names with RegExp metacharacters', () => {
         /**
          * Every metacharacter, including the ones Windows does not allow in a file name. These are
