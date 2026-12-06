@@ -331,6 +331,31 @@ exports.FB_LIBRARY = [
         code: '{OUT} = Math.max({IN*:, });',
     },
     {
+        // arithmetic mean of the inputs
+        type: 'AVG',
+        category: 'arithmetic',
+        inputs: [],
+        outputs: [{ id: 'OUT', type: 'REAL' }],
+        extensible: { prefix: 'IN', type: 'REAL', default: 0, min: 2, max: 16 },
+        code: '{OUT} = fb.avg({IN*:, });',
+    },
+    {
+        // plausibility check: MIN, MAX and AVG only of the inputs that are less than DELTA away from
+        // another input; if none is, of all of them and ERR is true. DELTA 0 takes all inputs.
+        type: 'PLAUS',
+        category: 'arithmetic',
+        inputs: [{ id: 'DELTA', type: 'REAL', param: true, default: 0 }],
+        outputs: [
+            { id: 'MIN', type: 'REAL' },
+            { id: 'MAX', type: 'REAL' },
+            { id: 'AVG', type: 'REAL' },
+            { id: 'ERR', type: 'BOOL' },
+        ],
+        extensible: { prefix: 'IN', type: 'REAL', default: 0, min: 2, max: 16 },
+        // one assignment, so no helper variable can clash with the one of another PLAUS
+        code: '({ min: {MIN}, max: {MAX}, avg: {AVG}, err: {ERR} } = fb.plaus({DELTA}, [{IN*:, }]));',
+    },
+    {
         type: 'ROUND',
         category: 'arithmetic',
         inputs: [
