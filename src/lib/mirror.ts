@@ -28,6 +28,23 @@ const MODE_0777 = 511;
  */
 export const FILE_CHANGE_DEBOUNCE_MS = 300;
 
+/**
+ * The number of the instance that mirrors, from the setting `mirrorInstance`.
+ *
+ * The instance selector of the admin stores "javascript.1", older configurations a number or "1".
+ * `parseInt("javascript.1")` is NaN, which made every choice instance 0 (#902).
+ *
+ * @param value the setting as it is stored
+ * @returns the instance number, 0 if none can be read
+ */
+export function mirrorInstanceNumber(value: unknown): number {
+    if (typeof value === 'number') {
+        return Number.isInteger(value) && value >= 0 ? value : 0;
+    }
+    const match = typeof value === 'string' ? value.trim().match(/(?:^|\.)(\d+)$/) : null;
+    return match ? parseInt(match[1], 10) : 0;
+}
+
 export class Mirror {
     private adapter: ioBroker.Adapter;
     private readonly diskRoot: string;
@@ -78,8 +95,9 @@ export class Mirror {
                 error: text => console.error(text),
             };
         }
-        if (!options.diskRoot?.trim() || this.adapter.namespace !== 'javascript.0') {
-            // only instance 0 can sync objects
+        // Which instance mirrors is decided by the setting `mirrorInstance` (see main.ts), not here:
+        // this used to allow only javascript.0, whatever was chosen (#902)
+        if (!options.diskRoot?.trim()) {
             return;
         }
 
