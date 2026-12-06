@@ -18,6 +18,8 @@ When enabling the script files system mirroring, please make sure to create a **
 Please also make sure that no other script or process changes files in the provided directory to prevent access issues.
 Any location needs to be writable by the "iobroker" user!
 
+An instance mirrors when its own settings have a mirror directory and "Instance, that do mirroring" selects this instance. All instances share the same scripts, so let only one instance mirror; with several hosts this decides on which host the files are. Up to v10.7.0 only `javascript.0` mirrored, whatever was selected there.
+
 The sync goes both ways, and that includes deletions: **when a folder disappears from the mirror directory, the scripts in it are deleted from the ioBroker database.**
 So anything else that writes there - a backup job, a cleanup task, a deployment - can remove your scripts. Only if the mirror directory as a whole becomes unreachable, e.g. because a share is not mounted, the scripts are kept and the directory is written again on the next start.
 
