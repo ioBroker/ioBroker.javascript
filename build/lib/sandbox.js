@@ -2803,10 +2803,12 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                         if (sandbox.verbose) {
                             sandbox.log(`getState(id=${id}, timerId=${JSON.stringify(timers[id])}) => ${JSON.stringify(states[`${adapter.namespace}.${id}`])}`, 'info');
                         }
-                        if (context.interimStateValues[`${adapter.namespace}.${id}`] !== undefined) {
-                            return context.convertBackStringifiedValues(id, context.interimStateValues[`${adapter.namespace}.${id}`]);
+                        // the full ID: the type of the state is looked up by it
+                        const fullId = `${adapter.namespace}.${id}`;
+                        if (context.interimStateValues[fullId] !== undefined) {
+                            return context.convertBackStringifiedValues(fullId, context.interimStateValues[fullId]);
                         }
-                        return context.convertBackStringifiedValues(id, states[`${adapter.namespace}.${id}`]);
+                        return context.convertBackStringifiedValues(fullId, states[fullId]);
                     }
                     if (sandbox.verbose) {
                         sandbox.log(`getState(id=${id}, timerId=${JSON.stringify(timers[id])}) => not found`, 'info');

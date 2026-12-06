@@ -36,12 +36,16 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.7.1 (2026-12-06)
+* (@GermanBluefox) Fixed: `getState()` returned the cached state itself. Sorting the array of `getState(id).val` sorted the cached value, and every later `getState()` returned it sorted until the instance restarted. Now every call returns a copy. This also fixes `setStateChanged()` writing an unchanged array or object again (#1758)
+* (@GermanBluefox) Fixed: `getState()` with the short ID of an array or object state (without `javascript.0.`) mostly returned its JSON text; now it returns the array or object, as with the full ID
+* (@GermanBluefox) Fixed: the Rules block "Operate two states" swapped the two states, so "A - B" stored B - A and "A / B" stored B / A. A rule takes the fix when it is saved again in the editor; a rule built around the swapped order then has to swap its states back (#1291)
 * (@GermanBluefox) Fixed: only `javascript.0` mirrored the scripts to the file system, whatever "Instance, that do mirroring" selected. Now the selected instance mirrors; an instance that has a mirror directory but is not the selected one says so in the log (#902)
 * (@GermanBluefox) Fixed: the mirror directory kept the `.ts` file of a TypeScript script that was deleted, renamed or moved; a script that changes between JavaScript and TypeScript now gets a file with the matching extension
 * (@GermanBluefox) FBD: blocks AVG and PLAUS (#2523)
 * (@GermanBluefox) Fixed: the Blockly block "create state" with the type "json" created a state of the type `json`, which does not exist. It now creates a string with the role `json` (#2129)
 * (@GermanBluefox) Fixed findings of the repository checker: translations and sizes in the instance settings, an entry in `common.news` for the unpublished version 10.6.0 (#2393)
+* (@GermanBluefox) Fixed: an object ID added with the gear of the Blockly block "Trigger on" showed no text but only the "=" of the value display, so a click often toggled it instead of opening the ID dialog. The "=" is now shown only for the ID of an existing object
 
 ### 10.7.0 (2026-12-04)
 * (@GermanBluefox) Recipes in JavaScript and TypeScript: the editor applies, updates and exports them like Blockly recipes; a placeholder in code becomes a complete value, e.g. `"hm-rpc.0.ABC.1.STATE"` ([docs](docs/en/recipes.md))
@@ -60,12 +64,6 @@ Executes JavaScript, TypeScript Scripts.
 * (@GermanBluefox) Fixed multiple script restarts when a mirrored file is saved (#2467)
 * (@GermanBluefox) Fixed: a mirrored file saved by an editor through a temporary file no longer deletes its script
 * (@GermanBluefox) Fixed the translations of the AI credential settings: the names Anthropic and Gemini were translated (e.g. "anthropological qualification", "twins"), and "Manual" became "handbook" in Russian, Polish and Ukrainian
-
-### 10.6.1 (2026-11-28)
-* (@GermanBluefox) Fixed `setStateChanged()` writing a real change with `lc` from the time of the call and `ts` from the time of the write, which differed by up to seconds under load, so e.g. influxdb with `changesOnly` did not store the value. Now `lc` = `ts` on a real change, as with `setState()` (#2503)
-* (@GermanBluefox) Version 10.6.0 was not published on npm, this release contains its changes
-* (@GermanBluefox) Editor: recipes, ready-made automations from the catalog ioBroker.recipes: apply one with your own devices, update it to a new version with a comparison and a warning about local changes, detach it, or export a Blockly script as a recipe ([docs](docs/en/recipes.md))
-* (@GermanBluefox) Fixed: a variable in the time field of the Blockly blocks "pause", "timeout" and "interval" became `NaN` since 10.1.0. The adapter warns about scripts saved that way (#2471)
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)

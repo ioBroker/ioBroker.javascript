@@ -23,8 +23,10 @@ class ActionOperateStates extends GenericBlock<RuleBlockConfigActionOperationSta
     }
 
     static compile(config: RuleBlockConfigActionOperationState): string {
-        const oid1 = `const val2_${config._id} = (await getStateAsync("${config.oid1}")).val;`;
-        const oid2 = `const val1_${config._id} = (await getStateAsync("${config.oid2}")).val;`;
+        // ID1 is the left operand and ID2 the right one, as the block and its summary show them:
+        // "A - B" and "A / B" were calculated as "B - A" and "B / A" (#1291)
+        const oid1 = `const val1_${config._id} = (await getStateAsync("${config.oid1}")).val;`;
+        const oid2 = `const val2_${config._id} = (await getStateAsync("${config.oid2}")).val;`;
 
         return `// ${config.oid1} ${config.operation} ${config.oid2} => ${config.oidResult}
 \t\t ${oid1}

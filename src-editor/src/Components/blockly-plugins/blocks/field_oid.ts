@@ -58,6 +58,12 @@ export class FieldOID extends Field<string> {
         this.SERIALIZABLE = true;
         this.spellcheck_ = false;
         this.maxDisplayLength = 200;
+
+        // Blockly's Field constructor has already called setValue(), which set the text, but the
+        // class fields above are initialized only after super() returns and reset it to null. A
+        // field made by code, e.g. the second object ID the gear of "Trigger on" adds, then showed
+        // no text at all until the block was loaded again.
+        this._idName = value ? FieldOID.computeDisplayText(value, this.maxDisplayLength) : null;
     }
 
     override dispose(): void {
@@ -393,9 +399,19 @@ export class FieldOID extends Field<string> {
         return this._valueBadge ? 18 : 0;
     }
 
-    /** Create the clickable "=" badge for state fields (once, lazily). */
+    /**
+     * Create the clickable "=" badge for state fields (once, lazily).
+     *
+     * Only for the ID of an existing object: the placeholder "Select ID" has no value to show, and
+     * the badge took most of the room to click on. An ID that is not cached yet gets the badge when
+     * `setValue()` has fetched its object.
+     */
     private _ensureValueBadge(): void {
-        if (this._type !== 'state' || this._valueBadge || !this.fieldGroup_ || !this.getValue()) {
+        if (this._disposed || this._type !== 'state' || this._valueBadge || !this.fieldGroup_) {
+            return;
+        }
+        const id = this.getValue();
+        if (!id || !FieldOID._objects()?.[id]) {
             return;
         }
         const badge = document.createElementNS(SVG_NS, 'text');
@@ -463,6 +479,9 @@ export class FieldOID extends Field<string> {
                     if (text) {
                         this._idName = text;
                         this.forceRerender();
+                    }
+                    if (this.getValue() === id) {
+                        this._ensureValueBadge();
                     }
                     // Resolve parent names for path mode
                     if (FieldOID.displayMode === 1) {

@@ -6,6 +6,7 @@ exports.matchAll = matchAll;
 exports.promisify = promisify;
 exports.hashSource = hashSource;
 exports.escapeRegExp = escapeRegExp;
+exports.copyStateForScript = copyStateForScript;
 exports.hasNaNDelay = hasNaNDelay;
 exports.getHttpRequestConfig = getHttpRequestConfig;
 // import { readdirSync, statSync } from 'node:fs';
@@ -146,6 +147,44 @@ function hashSource(source) {
  */
 function escapeRegExp(text) {
     return text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
+}
+/**
+ * The state as a script gets it: a copy, with the value of an array or object state parsed from its JSON.
+ *
+ * `state` is usually a cached one, so it is never changed and never handed out itself. The parsed value used to
+ * be written into the cache: an array a script sorted stayed sorted for every later `getState()`, until the
+ * instance restarted (#1758), and `setStateChanged()` compared the JSON it writes with that array, so it always
+ * wrote.
+ *
+ * @param state the state, e.g. from the cache
+ * @param commonType `common.type` of the object of the state
+ * @param onParseError called if the value of an array or object state is no valid JSON; the copy keeps the text
+ * @returns a copy of the state, or `state` if it is null or undefined
+ */
+function copyStateForScript(state, commonType, onParseError) {
+    if (!state) {
+        return state;
+    }
+    const copy = { ...state };
+    if (copy.val !== null && typeof copy.val === 'object') {
+        // a value that was never stringified (setState() of a script stringifies arrays and objects):
+        // the copy must not share it either
+        try {
+            copy.val = structuredClone(copy.val);
+        }
+        catch {
+            // e.g. a function in it: as it is
+        }
+    }
+    else if (typeof copy.val === 'string' && (commonType === 'array' || commonType === 'object')) {
+        try {
+            copy.val = JSON.parse(copy.val);
+        }
+        catch (err) {
+            onParseError?.(err);
+        }
+    }
+    return copy;
 }
 /**
  * Whether the code of a Blockly script waits `NaN` ms: in a "pause", "execute in" or "interval" block.
