@@ -148,6 +148,46 @@ export function escapeRegExp(text: string): string {
 }
 
 /**
+ * The state as a script gets it: a copy, with the value of an array or object state parsed from its JSON.
+ *
+ * `state` is usually a cached one, so it is never changed and never handed out itself. The parsed value used to
+ * be written into the cache: an array a script sorted stayed sorted for every later `getState()`, until the
+ * instance restarted (#1758), and `setStateChanged()` compared the JSON it writes with that array, so it always
+ * wrote.
+ *
+ * @param state the state, e.g. from the cache
+ * @param commonType `common.type` of the object of the state
+ * @param onParseError called if the value of an array or object state is no valid JSON; the copy keeps the text
+ * @returns a copy of the state, or `state` if it is null or undefined
+ */
+export function copyStateForScript<S extends ioBroker.State | null | undefined>(
+    state: S,
+    commonType: string | undefined,
+    onParseError?: (err: Error) => void,
+): S {
+    if (!state) {
+        return state;
+    }
+    const copy: ioBroker.State = { ...state };
+    if (copy.val !== null && typeof copy.val === 'object') {
+        // a value that was never stringified (setState() of a script stringifies arrays and objects):
+        // the copy must not share it either
+        try {
+            copy.val = structuredClone(copy.val);
+        } catch {
+            // e.g. a function in it: as it is
+        }
+    } else if (typeof copy.val === 'string' && (commonType === 'array' || commonType === 'object')) {
+        try {
+            copy.val = JSON.parse(copy.val);
+        } catch (err: unknown) {
+            onParseError?.(err as Error);
+        }
+    }
+    return copy as S;
+}
+
+/**
  * Whether the code of a Blockly script waits `NaN` ms: in a "pause", "execute in" or "interval" block.
  *
  * The editor since 10.1.0 generated that for the name of a variable typed into the time field (#2471). The

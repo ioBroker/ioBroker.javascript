@@ -862,6 +862,8 @@ Liefert den State mit der angegebenen ID in folgender Form:
 Existiert der State nicht, wird eine Warnung ins Log geschrieben und das Objekt `{ val: null, notExist: true }` zurückgegeben.
 Um die Warnung zu vermeiden, sollte man vor dem Aufruf von getState prüfen, ob der State existiert (siehe [existsState](#existsstate)).
 
+Der Wert eines States vom Typ `array` oder `object` ist das Array bzw. Objekt selbst, nicht sein JSON. Jeder Aufruf liefert eine Kopie: Sortieren des Arrays oder Ändern des Objekts ändert den State nicht, zurückschreiben geht mit `setState()`.
+
 ### getStateAsync
 ```js
 const stateObject = await getStateAsync(id);
