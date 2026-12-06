@@ -78,8 +78,8 @@ export class Mirror {
                 error: text => console.error(text),
             };
         }
-        if (!options.diskRoot?.trim() || this.adapter.namespace !== 'javascript.0') {
-            // only instance 0 can sync objects
+        // Which instance mirrors is decided by the adapter (setting "mirrorInstance"), not here (#902)
+        if (!options.diskRoot?.trim()) {
             return;
         }
 
