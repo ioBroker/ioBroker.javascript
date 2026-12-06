@@ -30,6 +30,35 @@ export function div(a: number, b: number): number {
     return b ? a / b : 0;
 }
 
+/** AVG: the arithmetic mean of the values that are numbers, 0 without one */
+export function avg(...values: unknown[]): number {
+    const numbers = values.map(toNum).filter(Number.isFinite);
+    return numbers.length ? numbers.reduce((sum, value) => sum + value, 0) / numbers.length : 0;
+}
+
+/**
+ * PLAUS: minimum, maximum and mean of the plausible values - those that are less than `delta` away
+ * from at least one other value. Without a plausible value all of them count and `err` is true.
+ * A `delta` of 0 or below takes all values. Values that are no numbers are left out.
+ */
+export function plaus(delta: unknown, values: unknown[]): { min: number; max: number; avg: number; err: boolean } {
+    const numbers = values.map(toNum).filter(Number.isFinite);
+    const limit = toNum(delta);
+    let valid = numbers;
+    let err = false;
+    if (limit > 0) {
+        valid = numbers.filter((a, i) => numbers.some((b, j) => i !== j && Math.abs(a - b) < limit));
+        if (!valid.length) {
+            valid = numbers;
+            err = true;
+        }
+    }
+    if (!valid.length) {
+        return { min: 0, max: 0, avg: 0, err: true };
+    }
+    return { min: Math.min(...valid), max: Math.max(...valid), avg: avg(...valid), err };
+}
+
 /** MUX: the value number `k` of `values`, counted from 0 - the first one below 0, the last one beyond */
 export function mux(k: number, ...values: unknown[]): unknown {
     const index = Math.round(toNum(k));

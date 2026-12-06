@@ -135,15 +135,31 @@ wurde; ein älterer lässt sich schon erzwingen und anhalten.
 | Zähler     | `CTU`, `CTD`, `CTUD`                                             |
 | Vergleich  | `GT`, `GE`, `LT`, `LE`, `EQ`, `NE`                               |
 | Auswahl    | `SEL`, `MUX`, `LIMIT`                                            |
-| Arithmetik | `ADD`, `SUB`, `MUL`, `DIV`, `MIN`, `MAX`, `ROUND`                |
+| Arithmetik | `ADD`, `SUB`, `MUL`, `DIV`, `MIN`, `MAX`, `AVG`, `PLAUS`, `ROUND` |
 | Umwandlung | `TO_BOOL`, `TO_INT`, `TO_REAL`, `TO_TIME`, `TO_STRING`, `CONCAT` |
 | Regelung   | `HYST`, `RAMP`, `PT1`, `PID`, `CHARCURVE`                        |
 | Kalender   | `CLOCK`, `TIMEWINDOW`, `SCHEDULE`, `ASTRO`                       |
 | Meldungen  | `LOG`, `NOTIFY`, `SENDTO`                                         |
 | Experte    | `JS`                                                             |
 
-Namen und Verhalten folgen IEC 61131-3. `AND`, `OR`, `XOR`, `ADD`, `MUL`, `MIN`, `MAX` und `CONCAT` haben 2 bis 16
-Eingänge. Zeiten werden wie `500ms`, `2s`, `1m30s` oder `T#2s` eingegeben, Uhrzeiten wie `08:30`.
+Namen und Verhalten folgen IEC 61131-3. `AND`, `OR`, `XOR`, `ADD`, `MUL`, `MIN`, `MAX`, `AVG`, `PLAUS` und `CONCAT`
+haben 2 bis 16 Eingänge. Zeiten werden wie `500ms`, `2s`, `1m30s` oder `T#2s` eingegeben, Uhrzeiten wie `08:30`.
+
+Mittelwert und Plausibilitätsprüfung:
+
+- `AVG` - `OUT` ist der arithmetische Mittelwert der Eingänge.
+- `PLAUS` - Plausibilitätsprüfung, z. B. für mehrere Temperaturfühler, von denen einer einen Drahtbruch haben kann:
+  Die Ausgänge `MIN`, `MAX` und `AVG` werden nur aus den Eingängen gebildet, die weniger als `DELTA` von mindestens
+  einem anderen Eingang abweichen. Trifft das auf keinen Eingang zu, werden alle genommen und `ERR` ist `TRUE`. Ein
+  `DELTA` von `0` nimmt alle Eingänge.
+
+| `IN1` | `IN2` | `IN3` | `DELTA` | verwendet   | `MIN` | `MAX` | `AVG` | `ERR`   |
+|-------|-------|-------|---------|-------------|-------|-------|-------|---------|
+| -1.4  | 2.8   | 2.2   | 5       | alle        | -1.4  | 2.8   | 1.2   | `FALSE` |
+| -1.4  | 2.8   | 2.2   | 3       | `IN2`,`IN3` | 2.2   | 2.8   | 2.5   | `FALSE` |
+| -5    | 5     | 15    | 5       | alle        | -5    | 15    | 5     | `TRUE`  |
+
+Bei 2 Eingängen, die `DELTA` oder mehr auseinander liegen, werden beide verwendet und `ERR` ist `TRUE`.
 
 Die Auswahlbausteine:
 

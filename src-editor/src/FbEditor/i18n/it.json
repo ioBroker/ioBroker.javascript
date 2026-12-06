@@ -71,6 +71,8 @@
     "fbd_desc_DIV": "Divisione (per 0 dà 0)",
     "fbd_desc_MIN": "Ingresso minimo",
     "fbd_desc_MAX": "Ingresso massimo",
+    "fbd_desc_AVG": "Media degli ingressi",
+    "fbd_desc_PLAUS": "Controllo di plausibilità: MIN, MAX e AVG degli ingressi che differiscono meno di DELTA da un altro ingresso; se nessuno, di tutti gli ingressi ed ERR è true",
     "fbd_desc_STATE_IN": "Legge uno stato di ioBroker",
     "fbd_desc_STATE_OUT": "Scrive uno stato di ioBroker quando il valore cambia",
     "fbd_desc_CONST": "Un valore costante",

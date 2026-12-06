@@ -71,6 +71,8 @@
     "fbd_desc_DIV": "除法（除以 0 得 0）",
     "fbd_desc_MIN": "最小输入",
     "fbd_desc_MAX": "最大输入",
+    "fbd_desc_AVG": "输入的平均值",
+    "fbd_desc_PLAUS": "合理性检查：由与另一个输入相差小于 DELTA 的输入计算 MIN、MAX 和 AVG；若没有这样的输入，则使用全部输入且 ERR 为 true",
     "fbd_desc_STATE_IN": "读取 ioBroker 状态",
     "fbd_desc_STATE_OUT": "值变化时写入 ioBroker 状态",
     "fbd_desc_CONST": "常量值",
