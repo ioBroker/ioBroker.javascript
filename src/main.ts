@@ -78,7 +78,7 @@ import {
     tsCompilerOptions,
     jsDeclarationCompilerOptions,
 } from './lib/typescriptSettings';
-import { getHttpRequestConfig, hashSource, hasNaNDelay } from './lib/tools';
+import { copyStateForScript, getHttpRequestConfig, hashSource, hasNaNDelay } from './lib/tools';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     resolveTypescriptLibs,
@@ -2700,31 +2700,26 @@ class JavaScript extends Adapter {
         return Promise.all(promises).then(() => {});
     }
 
+    /**
+     * The state as a script gets it: a copy, with the value of an array or object state parsed from its JSON
+     * (see `copyStateForScript`). The cached state is never changed and never handed out itself (#1758).
+     *
+     * @param id the full ID of the state
+     * @param state the state, e.g. from the cache
+     */
     convertBackStringifiedValues(
         id: string,
         state: ioBroker.State | null | undefined,
     ): ioBroker.State | null | undefined {
-        if (
-            state &&
-            typeof state.val === 'string' &&
-            this.objects[id]?.common &&
-            (this.objects[id].common.type === 'array' || this.objects[id].common.type === 'object')
-        ) {
-            try {
-                state.val = JSON.parse(state.val);
-            } catch (err: any) {
-                if (id.startsWith('javascript.') || id.startsWith('0_userdata.0')) {
-                    this.log.info(
-                        `Could not parse value for id "${id}" into ${this.objects[id].common.type}: ${err.toString()}`,
-                    );
-                } else {
-                    this.log.debug(
-                        `Could not parse value for id "${id}" into ${this.objects[id].common.type}: ${err.toString()}`,
-                    );
-                }
+        const type = this.objects[id]?.common?.type;
+        return copyStateForScript(state, type, err => {
+            const text = `Could not parse value for id "${id}" into ${type}: ${err.toString()}`;
+            if (id.startsWith('javascript.') || id.startsWith('0_userdata.0')) {
+                this.log.info(text);
+            } else {
+                this.log.debug(text);
             }
-        }
-        return state;
+        });
     }
 
     prepareStateObjectSimple(id: string, state: ioBroker.StateValue, isAck: boolean): ioBroker.State {
