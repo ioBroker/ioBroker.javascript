@@ -37,6 +37,7 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@GermanBluefox) getState returns a copy of the cached state, so changing the returned value does not affect the cache anymore (#1758)
 * (@GermanBluefox) Fixed: the mirror directory kept the `.ts` file of a TypeScript script that was deleted, renamed or moved; a script that changes between JavaScript and TypeScript now gets a file with the matching extension
 * (@GermanBluefox) FBD: blocks AVG and PLAUS (#2523)
 * (@GermanBluefox) Fixed: the Blockly block "create state" with the type "json" created a state of the type `json`, which does not exist. It now creates a string with the role `json` (#2129)

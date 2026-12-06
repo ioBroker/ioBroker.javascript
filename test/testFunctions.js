@@ -324,6 +324,51 @@ describe('Test JS', function () {
         });
     });
 
+    it('Test JS: getState returns a copy of the cached state (#1758)', function (done) {
+        this.timeout(5000);
+        // add a script
+        const script = {
+            _id: 'script.js.test_getState_copy',
+            type: 'script',
+            common: {
+                name: 'test getState copy',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `await createStateAsync('test_getState_copy_array', [9, 5, 1, 7, 0], { type: 'array' });\n` +
+                    `await createStateAsync('test_getState_copy_value', 'original', { type: 'string' });\n` +
+                    `await createStateAsync('test_getState_copy_result', '', { type: 'string' });\n` +
+                    `await wait(500);\n` +
+                    `const arr = getState('test_getState_copy_array').val;\n` +
+                    `arr.sort();\n` +
+                    `arr.push(100);\n` +
+                    `getState('test_getState_copy_value').val = 'x';\n` +
+                    `setState('test_getState_copy_result', JSON.stringify({\n` +
+                    `    arr: getState('test_getState_copy_array').val,\n` +
+                    `    value: getState('test_getState_copy_value').val,\n` +
+                    `}), true);\n`,
+            },
+            native: {},
+        };
+
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_getState_copy_result' && state.val) {
+                removeStateChangedHandler(onStateChanged);
+                const result = JSON.parse(state.val);
+                assert.deepStrictEqual(result.arr, [9, 5, 1, 7, 0]);
+                assert.strictEqual(result.value, 'original');
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+
+        objects.setObject(script._id, script, err => {
+            assert.equal(err, null);
+        });
+    });
+
     it('Test JS: test creation of state', function (done) {
         this.timeout(3000);
 

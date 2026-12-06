@@ -3,7 +3,7 @@ import * as jsonataMod from 'jsonata';
 import type { SendMailOptions } from 'nodemailer';
 import type { AxiosError, AxiosHeaderValue, AxiosResponse, ResponseType } from 'axios';
 
-import { isObject, isArray, promisify, getHttpRequestConfig, escapeRegExp } from './tools';
+import { isObject, isArray, promisify, getHttpRequestConfig, escapeRegExp, cloneState } from './tools';
 import type {
     JavaScriptAdapterConfig,
     AstroRule,
@@ -1461,10 +1461,12 @@ export function sandBox(
                         return null;
                     }
                     if (context.interimStateValues[this[0]] !== undefined) {
-                        return context.convertBackStringifiedValues(this[0], context.interimStateValues[this[0]]) as
-                            iobJS.TypedState<T> | iobJS.AbsentState;
+                        return context.convertBackStringifiedValues(
+                            this[0],
+                            cloneState(context.interimStateValues[this[0]]),
+                        ) as iobJS.TypedState<T> | iobJS.AbsentState;
                     }
-                    return context.convertBackStringifiedValues(this[0], states[this[0]]) as
+                    return context.convertBackStringifiedValues(this[0], cloneState(states[this[0]])) as
                         iobJS.TypedState<T> | iobJS.AbsentState;
                 }
             };
@@ -1480,10 +1482,12 @@ export function sandBox(
                     return null;
                 }
                 if (context.interimStateValues[this[0]] !== undefined) {
-                    return context.convertBackStringifiedValues(this[0], context.interimStateValues[this[0]]) as
-                        iobJS.TypedState<T> | iobJS.AbsentState | null;
+                    return context.convertBackStringifiedValues(
+                        this[0],
+                        cloneState(context.interimStateValues[this[0]]),
+                    ) as iobJS.TypedState<T> | iobJS.AbsentState | null;
                 }
-                return context.convertBackStringifiedValues(this[0], states[this[0]]) as
+                return context.convertBackStringifiedValues(this[0], cloneState(states[this[0]])) as
                     iobJS.TypedState<T> | iobJS.AbsentState | null;
             };
             result.setState = function (
@@ -3452,9 +3456,9 @@ export function sandBox(
                             );
                         }
                         if (context.interimStateValues[id] !== undefined) {
-                            return context.convertBackStringifiedValues(id, context.interimStateValues[id]);
+                            return context.convertBackStringifiedValues(id, cloneState(context.interimStateValues[id]));
                         }
-                        return context.convertBackStringifiedValues(id, states[id]);
+                        return context.convertBackStringifiedValues(id, cloneState(states[id]));
                     } else if (states[`${adapter.namespace}.${id}`]) {
                         if (sandbox.verbose) {
                             sandbox.log(
@@ -3465,10 +3469,13 @@ export function sandBox(
                         if (context.interimStateValues[`${adapter.namespace}.${id}`] !== undefined) {
                             return context.convertBackStringifiedValues(
                                 id,
-                                context.interimStateValues[`${adapter.namespace}.${id}`],
+                                cloneState(context.interimStateValues[`${adapter.namespace}.${id}`]),
                             );
                         }
-                        return context.convertBackStringifiedValues(id, states[`${adapter.namespace}.${id}`]);
+                        return context.convertBackStringifiedValues(
+                            id,
+                            cloneState(states[`${adapter.namespace}.${id}`]),
+                        );
                     }
 
                     if (sandbox.verbose) {

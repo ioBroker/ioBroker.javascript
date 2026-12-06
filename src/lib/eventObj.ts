@@ -1,4 +1,5 @@
 import type { JavascriptContext } from '../types';
+import { cloneState } from './tools';
 
 let gContext: JavascriptContext;
 
@@ -111,6 +112,8 @@ export class EventObj {
         if (!state) {
             this.newState = { q: undefined, c: undefined, user: undefined } as ioBroker.State;
         } else {
+            // state is the cached object, so copy the value to keep the cache unchanged
+            state = cloneState(state);
             this.newState = {
                 val: state.val,
                 ts: state.ts,
@@ -130,6 +133,7 @@ export class EventObj {
                 user: undefined,
             } as ioBroker.State;
         } else {
+            oldState = cloneState(oldState);
             this.oldState = {
                 val: oldState.val,
                 ts: oldState.ts,

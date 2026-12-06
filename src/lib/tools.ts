@@ -27,6 +27,27 @@ export function isArray(it: any): boolean {
 }
 
 /**
+ * Returns a copy of the given state, so that changes made by a script do not affect the state cache.
+ * Only the value is copied deeply, and only if it is an object or an array.
+ *
+ * @param state The state to copy
+ */
+export function cloneState<T extends ioBroker.State | null | undefined>(state: T): T {
+    if (!state) {
+        return state;
+    }
+    const copy: ioBroker.State = { ...state };
+    if (typeof copy.val === 'object' && copy.val !== null) {
+        try {
+            copy.val = structuredClone(copy.val);
+        } catch {
+            copy.val = JSON.parse(JSON.stringify(copy.val));
+        }
+    }
+    return copy as T;
+}
+
+/**
  * Finds all matches of a regular expression and returns the matched groups
  *
  * @param regex The regular expression to match against the string
