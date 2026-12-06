@@ -753,4 +753,78 @@ describe('Mirror', () => {
             }
         });
     });
+
+    describe('The instance that mirrors (#902)', () => {
+        /**
+         * The setting "Instance, that do mirroring" is an instance selector, which stores
+         * "javascript.1". It was read with parseInt(), which gives NaN for that, so every choice
+         * became instance 0 - and the mirror itself refused every instance but javascript.0.
+         */
+        describe('mirrorInstanceNumber', () => {
+            const cases = [
+                ['javascript.1', 1],
+                ['javascript.0', 0],
+                ['javascript.12', 12],
+                ['system.adapter.javascript.2', 2],
+                ['3', 3],
+                [' javascript.1 ', 1],
+                [1, 1],
+                [0, 0],
+                ['', 0],
+                [undefined, 0],
+                [null, 0],
+                [-1, 0],
+                [1.5, 0],
+                ['javascript', 0],
+            ];
+            for (const [value, expected] of cases) {
+                it(`reads ${JSON.stringify(value)} as ${expected}`, () => {
+                    assert.equal(Mirror.mirrorInstanceNumber(value), expected);
+                });
+            }
+        });
+
+        let root = null;
+        let mirror = null;
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-instance-'));
+        });
+
+        afterEach(() => {
+            Object.values(mirror?.watchedFolder || {}).forEach(watcher => watcher.close());
+            mirror = null;
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('lets javascript.1 sync a file into the DB', () => {
+            fs.writeFileSync(path.join(root, 'fromDisk.js'), 'log("disk");');
+            const written = {};
+            const adapter = {
+                namespace: 'javascript.1',
+                getObjectView: (_design, _search, _params, cb) => cb(null, { rows: [] }),
+                getForeignObject: (_id, cb) => cb(null, null),
+                getForeignState: (_id, cb) => cb(null, { val: 0 }),
+                setForeignObject: (id, obj, cb) => {
+                    written[id] = obj;
+                    cb && cb(null);
+                },
+                setForeignState: (_id, _val, _ack, cb) => cb && cb(null),
+            };
+            const silent = () => {};
+            mirror = new Mirror.Mirror({
+                diskRoot: root,
+                adapter,
+                log: { log: silent, silly: silent, debug: silent, info: silent, warn: silent, error: silent },
+            });
+
+            const script = written['script.js.fromDisk'];
+            assert.ok(script, `nothing was synced, written: ${Object.keys(written).join(', ') || '(nothing)'}`);
+            assert.equal(script.common.source, 'log("disk");');
+            // the script runs in the instance that created it from the file
+            assert.equal(script.common.engine, 'system.adapter.javascript.1');
+            // and the time of the last sync is kept per instance
+            assert.ok(written['system.adapter.javascript.1.lastSync'], 'no lastSync object of javascript.1');
+        });
+    });
 });
