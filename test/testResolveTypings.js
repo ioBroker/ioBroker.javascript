@@ -148,18 +148,17 @@ describe('resolveTypings', () => {
         // The legacy `types` field of such a package is a stub pointing at a file that is not there.
         // Following it and giving up is what left every modern package untyped (#928).
         assert.ok(typings, 'no typings were resolved');
-        assert.ok(typings[`node_modules/${MODERN_PKG}/index.d.ts`], 'the entry point is not where node10 looks');
-        assert.match(typings[`node_modules/${MODERN_PKG}/index.d.ts`], /export \{ Emitter \}/);
+        const entryPoint = typings[`node_modules/${MODERN_PKG}/dist/types/index.d.ts`];
+        assert.ok(entryPoint, 'the declaration entry point is missing');
+        assert.match(entryPoint, /export \{ Emitter \}/);
     });
 
     it('gives a modern package a manifest that describes the layout it got', () => {
         const typings = resolveTypings(MODERN_PKG, MODERN_PKG);
         const manifest = JSON.parse(typings[`node_modules/${MODERN_PKG}/package.json`]);
 
-        // The declarations were laid out around the entry point, so the original `types` no longer
-        // applies - and the original `exports` map refers to paths that do not exist here at all.
-        // TypeScript refuses to resolve a package whose `exports` it cannot follow under node10.
-        assert.equal(manifest.types, './index.d.ts');
+        // TypeScript's node10 resolver needs a direct declaration path in the manifest.
+        assert.equal(manifest.types, './dist/types/index.d.ts');
         assert.equal(manifest.exports, undefined);
     });
 
@@ -268,6 +267,23 @@ export {};
         const result = compile(`import { Emitter } from '${MODERN_PKG}';
 new Emitter<string>(handler => { handler.next('a'); });
 export {};
+`);
+        assert.equal(result.success, true, result.errors);
+    }).timeout(20000);
+
+    it('compiles mixed imports from rxjs and rxjs/operators', () => {
+        tsServer.provideAmbientDeclarations(resolveTypings('rxjs', 'rxjs'));
+        tsServer.provideAmbientDeclarations(resolveTypings('rxjs/operators', 'rxjs/operators'));
+
+        const result = compile(`import { interval } from 'rxjs';
+import { take } from 'rxjs/operators';
+
+const numbers = interval(1000);
+const takeFourNumbers = numbers.pipe(take(4));
+takeFourNumbers.subscribe(value => value.toFixed());
+
+// @ts-expect-error take requires a number
+take('4');
 `);
         assert.equal(result.success, true, result.errors);
     }).timeout(20000);
