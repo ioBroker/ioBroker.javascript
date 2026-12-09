@@ -1360,6 +1360,78 @@ describe('Test JS', function () {
         });
     });
 
+    it('Test JS: a callback that still runs when its script stops leaves no timer running (#1756)', function (done) {
+        this.timeout(15000);
+        const script = {
+            _id: 'script.js.test_stoppedScript',
+            type: 'script',
+            common: {
+                name: 'test stopped script',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `// a wait that is no timer of the script, like a slow request\n` +
+                    `const { setTimeout: slow } = require('node:timers/promises');\n` +
+                    `await createStateAsync('test_stoppedScript_ticks', 0);\n` +
+                    `await setStateAsync('test_stoppedScript_ticks', 0, true);\n` +
+                    `await createStateAsync('test_stoppedScript_done', false);\n` +
+                    `await setStateAsync('test_stoppedScript_done', false, true);\n` +
+                    `let ticks = 0;\n` +
+                    `const tick = () => setState('test_stoppedScript_ticks', ++ticks, true);\n` +
+                    `// the stop takes two seconds\n` +
+                    `onStop(cb => setTimeout(cb, 2000), 3000);\n` +
+                    `setTimeout(async () => {\n` +
+                    `    await slow(500);\n` +
+                    `    // the script is stopping, onStop() runs: released after onStop()\n` +
+                    `    setInterval(tick, 100);\n` +
+                    `    await slow(2500);\n` +
+                    `    // the script is stopped: refused\n` +
+                    `    setInterval(tick, 100);\n` +
+                    `    schedule('* * * * * *', tick);\n` +
+                    `    setState('test_stoppedScript_done', true, true);\n` +
+                    `}, 0);\n` +
+                    `stopScript();\n`,
+            },
+            native: {},
+        };
+
+        const getValue = (id, cb) =>
+            states.getState(`javascript.0.${id}`, (err, state) => {
+                assert.equal(err, null);
+                cb(state?.val);
+            });
+
+        // the stopped script says when it tried to start the last timers: then it is over
+        const waitForDone = (tries = 0) =>
+            getValue('test_stoppedScript_done', isDone => {
+                if (isDone) {
+                    getValue('test_stoppedScript_ticks', ticks => {
+                        // the interval started while onStop() ran did tick, until the stop was over
+                        assert.ok(ticks > 0, `the interval did not tick while onStop() ran: ${ticks}`);
+                        setTimeout(
+                            () =>
+                                getValue('test_stoppedScript_ticks', later => {
+                                    assert.equal(later, ticks, 'a timer of the stopped script is still running');
+                                    done();
+                                }),
+                            1000,
+                        );
+                    });
+                } else if (tries < 40) {
+                    setTimeout(() => waitForDone(tries + 1), 250);
+                } else {
+                    done(new Error('The stopped script did not report back'));
+                }
+            });
+
+        objects.setObject(script._id, script, err => {
+            assert.equal(err, null);
+            waitForDone();
+        });
+    });
+
     it('Test JS: test $().toArray()', function (done) {
         this.timeout(1000);
         // add a script

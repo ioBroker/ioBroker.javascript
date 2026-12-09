@@ -287,6 +287,28 @@ export function sandBox(
         context.debugMode && console.log(`error$$${name}$$Exception in callback: ${e}`, Date.now());
     }
 
+    let stoppedWarned = false;
+    /**
+     * True when the script was stopped: then code of the script that still runs (e.g. a callback that
+     * waited in an `await` while the script was stopped or restarted) may not start timers, schedules or
+     * subscriptions anymore, because nobody would ever stop them (#1756). The first refusal is a warning.
+     *
+     * @param what The function that was called, for the log
+     */
+    function refusedAfterStop(what: string): boolean {
+        if (!script.stopped) {
+            return false;
+        }
+        const text = `${what} ignored: the script was stopped. Code of the script that still ran after the stop (e.g. after an await) cannot start timers, schedules or subscriptions`;
+        if (!stoppedWarned) {
+            stoppedWarned = true;
+            adapter.log.warn(`${name}: ${text}`);
+        } else {
+            adapter.log.debug(`${name}: ${text}`);
+        }
+        return true;
+    }
+
     /** Calls a callback of the script; an exception thrown there is reported as an error of the script */
     function callScriptCallback(callback: ((...args: any[]) => void) | undefined, ...args: any[]): void {
         if (typeof callback === 'function') {
@@ -1612,6 +1634,9 @@ export function sandBox(
                 sandbox.log(`Invalid callback for onLog`, 'warn');
                 return 0;
             }
+            if (refusedAfterStop('onLog()')) {
+                return 0;
+            }
 
             const handler = { id: _handlerIdCounter++, cb: callback, sandbox, severity };
             context.logSubscriptions[sandbox.scriptName] = context.logSubscriptions[sandbox.scriptName] || [];
@@ -2021,6 +2046,9 @@ export function sandBox(
             | null
             | undefined
             | (SubscriptionResult | IobSchedule | string | null | undefined)[] {
+            if (refusedAfterStop('on()')) {
+                return null;
+            }
             // If a schedule object is given
             if (
                 (typeof pattern === 'string' && pattern[0] === '{') ||
@@ -2362,6 +2390,9 @@ export function sandBox(
                 mimeType?: string,
             ) => void,
         ): undefined | FileSubscriptionResult | (undefined | FileSubscriptionResult)[] {
+            if (refusedAfterStop('onFile()')) {
+                return undefined;
+            }
             if (typeof withFileOrCallback === 'function') {
                 callback = withFileOrCallback as (
                     id: string,
@@ -2586,6 +2617,9 @@ export function sandBox(
         ): IobSchedule | string | null | undefined {
             if (typeof callback !== 'function') {
                 sandbox.log(`schedule callback missing`, 'error');
+                return null;
+            }
+            if (refusedAfterStop('schedule()')) {
                 return null;
             }
 
@@ -3111,6 +3145,9 @@ export function sandBox(
             clearRunning?: boolean | ((err?: Error | null) => void),
             callback?: (err?: Error | null) => void,
         ): number | null {
+            if (refusedAfterStop('setStateDelayed()')) {
+                return null;
+            }
             // find arguments
             if (typeof isAck !== 'boolean') {
                 callback = clearRunning as (err?: Error | null) => void;
@@ -4577,6 +4614,9 @@ export function sandBox(
             void adapter.registerNotification('javascript', category, msg);
         },
         setInterval: function (callback: (...args: any[]) => void, ms: number, ...args: any[]): NodeJS.Timeout | null {
+            if (refusedAfterStop('setInterval()')) {
+                return null;
+            }
             if (typeof callback === 'function') {
                 const int: NodeJS.Timeout = setInterval(() => {
                     try {
@@ -4611,6 +4651,10 @@ export function sandBox(
             }
         },
         setTimeout: function (callback: (args?: any[]) => void, ms: number, ...args: any[]): NodeJS.Timeout | null {
+            // also wait() and sleep(): in code that runs after the stop they never resolve, so that code ends there
+            if (refusedAfterStop('setTimeout()')) {
+                return null;
+            }
             if (typeof callback === 'function') {
                 const to = setTimeout(() => {
                     // IO-10: Set.delete – O(1) instead of Array.indexOf+splice O(n)
@@ -5962,6 +6006,9 @@ export function sandBox(
 
                 return null;
             }
+            if (refusedAfterStop('onMessage()')) {
+                return null;
+            }
             context.messageBusHandlers[sandbox.scriptName] = context.messageBusHandlers[sandbox.scriptName] || {};
             context.messageBusHandlers[sandbox.scriptName][messageName] =
                 context.messageBusHandlers[sandbox.scriptName][messageName] || [];
@@ -6048,6 +6095,9 @@ export function sandBox(
             pattern: string | string[],
             callback: (id: string, obj?: ioBroker.Object | null) => void,
         ): SubscribeObject | SubscribeObject[] | null {
+            if (refusedAfterStop('subscribeObject()')) {
+                return null;
+            }
             if (Array.isArray(pattern)) {
                 const result: {
                     name: string;

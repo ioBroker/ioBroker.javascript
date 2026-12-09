@@ -273,6 +273,28 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
         context.logError(name, 'Error in callback:', e);
         context.debugMode && console.log(`error$$${name}$$Exception in callback: ${e}`, Date.now());
     }
+    let stoppedWarned = false;
+    /**
+     * True when the script was stopped: then code of the script that still runs (e.g. a callback that
+     * waited in an `await` while the script was stopped or restarted) may not start timers, schedules or
+     * subscriptions anymore, because nobody would ever stop them (#1756). The first refusal is a warning.
+     *
+     * @param what The function that was called, for the log
+     */
+    function refusedAfterStop(what) {
+        if (!script.stopped) {
+            return false;
+        }
+        const text = `${what} ignored: the script was stopped. Code of the script that still ran after the stop (e.g. after an await) cannot start timers, schedules or subscriptions`;
+        if (!stoppedWarned) {
+            stoppedWarned = true;
+            adapter.log.warn(`${name}: ${text}`);
+        }
+        else {
+            adapter.log.debug(`${name}: ${text}`);
+        }
+        return true;
+    }
     /** Calls a callback of the script; an exception thrown there is reported as an error of the script */
     function callScriptCallback(callback, ...args) {
         if (typeof callback === 'function') {
@@ -1460,6 +1482,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 sandbox.log(`Invalid callback for onLog`, 'warn');
                 return 0;
             }
+            if (refusedAfterStop('onLog()')) {
+                return 0;
+            }
             const handler = { id: _handlerIdCounter++, cb: callback, sandbox, severity };
             context.logSubscriptions[sandbox.scriptName] = context.logSubscriptions[sandbox.scriptName] || [];
             context.logSubscriptions[sandbox.scriptName].push(handler);
@@ -1713,6 +1738,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
         subscribe: function (pattern, 
         // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
         callbackOrChangeTypeOrId, value) {
+            if (refusedAfterStop('on()')) {
+                return null;
+            }
             // If a schedule object is given
             if ((typeof pattern === 'string' && pattern[0] === '{') ||
                 (typeof pattern === 'object' && pattern.period)) {
@@ -1980,6 +2008,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             }
         },
         onFile: function (id, fileNamePattern, withFileOrCallback, callback) {
+            if (refusedAfterStop('onFile()')) {
+                return undefined;
+            }
             if (typeof withFileOrCallback === 'function') {
                 callback = withFileOrCallback;
                 withFileOrCallback = false;
@@ -2127,6 +2158,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
         schedule: function (pattern, callback) {
             if (typeof callback !== 'function') {
                 sandbox.log(`schedule callback missing`, 'error');
+                return null;
+            }
+            if (refusedAfterStop('schedule()')) {
                 return null;
             }
             if ((typeof pattern === 'string' && pattern[0] === '{') ||
@@ -2517,6 +2551,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             return setStateHelper(sandbox, false, true, id, state, isAck, callback);
         },
         setStateDelayed: function (id, state, isAck, delay, clearRunning, callback) {
+            if (refusedAfterStop('setStateDelayed()')) {
+                return null;
+            }
             // find arguments
             if (typeof isAck !== 'boolean') {
                 callback = clearRunning;
@@ -3785,6 +3822,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             void adapter.registerNotification('javascript', category, msg);
         },
         setInterval: function (callback, ms, ...args) {
+            if (refusedAfterStop('setInterval()')) {
+                return null;
+            }
             if (typeof callback === 'function') {
                 const int = setInterval(() => {
                     try {
@@ -3820,6 +3860,10 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             }
         },
         setTimeout: function (callback, ms, ...args) {
+            // also wait() and sleep(): in code that runs after the stop they never resolve, so that code ends there
+            if (refusedAfterStop('setTimeout()')) {
+                return null;
+            }
             if (typeof callback === 'function') {
                 const to = setTimeout(() => {
                     // IO-10: Set.delete – O(1) instead of Array.indexOf+splice O(n)
@@ -4948,6 +4992,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 sandbox.log('onMessage callback is not a function', 'error');
                 return null;
             }
+            if (refusedAfterStop('onMessage()')) {
+                return null;
+            }
             context.messageBusHandlers[sandbox.scriptName] = context.messageBusHandlers[sandbox.scriptName] || {};
             context.messageBusHandlers[sandbox.scriptName][messageName] =
                 context.messageBusHandlers[sandbox.scriptName][messageName] || [];
@@ -5020,6 +5067,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             return sandbox.subscribeObject(pattern, callback);
         },
         subscribeObject: function (pattern, callback) {
+            if (refusedAfterStop('subscribeObject()')) {
+                return null;
+            }
             if (Array.isArray(pattern)) {
                 const result = [];
                 for (let p = 0; p < pattern.length; p++) {
