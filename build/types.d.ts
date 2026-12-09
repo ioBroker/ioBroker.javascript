@@ -223,6 +223,12 @@ export interface JsScript {
     subscribesFile: { [key: string]: number };
     setStatePerMinuteCounter: number;
     setStatePerMinuteProblemCounter: number;
+    /**
+     * Set by stopScript() when the script is stopped. Code of the script that still runs then (e.g. a
+     * callback that waited in an `await` while the script was stopped or restarted) may not start
+     * timers, schedules or subscriptions anymore: nobody would stop them (#1756).
+     */
+    stopped?: boolean;
 }
 
 export type AstroRule = {
