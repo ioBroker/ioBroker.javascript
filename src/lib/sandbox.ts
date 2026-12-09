@@ -287,6 +287,15 @@ export function sandBox(
         context.debugMode && console.log(`error$$${name}$$Exception in callback: ${e}`, Date.now());
     }
 
+    /** A stopped script (e.g. a still running async callback) must not create new timers, schedules or subscriptions */
+    function isScriptStopped(funcName: string): boolean {
+        if (script.stopped) {
+            sandbox.log(`${funcName} called after script was stopped, ignored`, 'warn');
+            return true;
+        }
+        return false;
+    }
+
     /** Calls a callback of the script; an exception thrown there is reported as an error of the script */
     function callScriptCallback(callback: ((...args: any[]) => void) | undefined, ...args: any[]): void {
         if (typeof callback === 'function') {
@@ -2021,6 +2030,9 @@ export function sandBox(
             | null
             | undefined
             | (SubscriptionResult | IobSchedule | string | null | undefined)[] {
+            if (isScriptStopped('subscribe()')) {
+                return null;
+            }
             // If a schedule object is given
             if (
                 (typeof pattern === 'string' && pattern[0] === '{') ||
@@ -2588,6 +2600,9 @@ export function sandBox(
                 sandbox.log(`schedule callback missing`, 'error');
                 return null;
             }
+            if (isScriptStopped('schedule()')) {
+                return null;
+            }
 
             if (
                 (typeof pattern === 'string' && pattern[0] === '{') ||
@@ -2611,7 +2626,13 @@ export function sandBox(
                 const schedule: string | null = context.scheduler.add(
                     pattern as SchedulerRule | string,
                     sandbox.scriptName,
-                    callback,
+                    (id: string): void => {
+                        if (script.stopped) {
+                            context.scheduler?.remove(id);
+                            return;
+                        }
+                        (callback as (id: string) => void)(id);
+                    },
                 );
                 if (schedule) {
                     script.wizards.push(schedule);
@@ -2776,6 +2797,10 @@ export function sandBox(
                 }
 
                 const schedule: IobSchedule = mods.nodeSchedule.scheduleJob(pattern, (): void => {
+                    if (script.stopped) {
+                        mods.nodeSchedule.cancelJob(schedule);
+                        return;
+                    }
                     try {
                         callback.call(sandbox);
                     } catch (err: unknown) {
@@ -2816,6 +2841,9 @@ export function sandBox(
             }
         },
         scheduleById: function (id: string, ack: boolean | (() => void) | undefined, callback?: () => void): void {
+            if (isScriptStopped('scheduleById()')) {
+                return;
+            }
             let scheduleId: IobSchedule | string | null | undefined = null;
             let currentExp: string | null = null; // current cron expression
 
@@ -4578,7 +4606,14 @@ export function sandBox(
         },
         setInterval: function (callback: (...args: any[]) => void, ms: number, ...args: any[]): NodeJS.Timeout | null {
             if (typeof callback === 'function') {
+                if (isScriptStopped('setInterval()')) {
+                    return null;
+                }
                 const int: NodeJS.Timeout = setInterval(() => {
+                    if (script.stopped) {
+                        clearInterval(int);
+                        return;
+                    }
                     try {
                         callback.call(sandbox, ...args);
                     } catch (err: unknown) {
@@ -4612,9 +4647,15 @@ export function sandBox(
         },
         setTimeout: function (callback: (args?: any[]) => void, ms: number, ...args: any[]): NodeJS.Timeout | null {
             if (typeof callback === 'function') {
+                if (isScriptStopped('setTimeout()')) {
+                    return null;
+                }
                 const to = setTimeout(() => {
                     // IO-10: Set.delete – O(1) instead of Array.indexOf+splice O(n)
                     script.timeouts.delete(to);
+                    if (script.stopped) {
+                        return;
+                    }
 
                     try {
                         callback.call(sandbox, ...args);
@@ -4648,6 +4689,9 @@ export function sandBox(
         },
         setImmediate: function (callback: (..._args: any[]) => void, ...args: any[]): void {
             if (typeof callback === 'function') {
+                if (isScriptStopped('setImmediate()')) {
+                    return;
+                }
                 setImmediate(() => {
                     try {
                         callback.apply(sandbox, args);
@@ -6031,6 +6075,11 @@ export function sandBox(
             return jsonata(expression).evaluate(data);
         },
         wait: function (ms: number): Promise<void> {
+            if (isScriptStopped('wait()')) {
+                return new Promise(() => {
+                    // never resolves: the code of the stopped script after "await wait()" must not run anymore
+                });
+            }
             return new Promise((resolve: () => void): void => {
                 sandbox.setTimeout(resolve, ms);
             });

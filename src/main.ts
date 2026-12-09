@@ -3544,6 +3544,10 @@ class JavaScript extends Adapter {
             return false;
         }
 
+        // A still running (async) callback of this script must not create new timers, schedules or subscriptions,
+        // as they would not be cleaned up anymore. On restart, a new script object is created.
+        this.scripts[name].stopped = true;
+
         // `silent` is used for ephemeral scripts started via the "execute" message – they have no
         // `scriptEnabled` state and should not appear in the adapter log.
         if (!silent) {

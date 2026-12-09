@@ -223,6 +223,8 @@ export interface JsScript {
     subscribesFile: { [key: string]: number };
     setStatePerMinuteCounter: number;
     setStatePerMinuteProblemCounter: number;
+    /** Set as soon as the script is being stopped – it must not create new timers, schedules or subscriptions */
+    stopped?: boolean;
 }
 
 export type AstroRule = {

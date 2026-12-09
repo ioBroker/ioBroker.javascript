@@ -213,3 +213,71 @@ describe('clearSchedule() / getSchedules()', function () {
         assert.equal(sandbox.clearSchedule({ type: 'cron', id: 'cron_1_1' }), false);
     });
 });
+
+/** Does the same cleanup as stopScript() in main.ts */
+function stopScript(context, script) {
+    script.stopped = true;
+    script.timeouts.forEach(t => clearTimeout(t));
+    script.intervals.forEach(t => clearInterval(t));
+    script.schedules.forEach(s => nodeSchedule.cancelJob(s));
+    script.schedules = [];
+    script.wizards.forEach(id => context.scheduler.remove(id));
+    script.wizards = [];
+    delete context.scripts[script.name];
+}
+
+// https://github.com/ioBroker/ioBroker.javascript/issues/1756
+describe('Stopped script', function () {
+    it('cannot create new schedules or timers from a still running async callback', async function () {
+        this.timeout(10000);
+        const context = makeContext();
+        const { script, sandbox } = addScript(context, 'script.js.A');
+        const warnings = [];
+        sandbox.log = (msg, level) => level === 'warn' && warnings.push(msg);
+
+        let fired = 0;
+        let created = null;
+        let callbackStarted;
+        const started = new Promise(resolve => (callbackStarted = resolve));
+        let callbackDone;
+        const done = new Promise(resolve => (callbackDone = resolve));
+
+        sandbox.schedule('* * * * * *', async () => {
+            if (created) {
+                return;
+            }
+            created = {};
+            callbackStarted();
+            // e.g. an awaited request, which is not cleared by stopping the script
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            created.schedule = sandbox.schedule('* * * * * *', () => fired++);
+            created.wizard = sandbox.schedule(WIZARD, () => fired++);
+            created.timeout = sandbox.setTimeout(() => fired++, 10);
+            created.interval = sandbox.setInterval(() => fired++, 10);
+            callbackDone();
+        });
+
+        await started;
+        stopScript(context, script);
+        await done;
+        // let a second pass, the new schedule would fire in this time
+        await new Promise(resolve => setTimeout(resolve, 1500));
+
+        assert.equal(created.schedule, null);
+        assert.equal(created.wizard, null);
+        assert.equal(created.timeout, null);
+        assert.equal(created.interval, null);
+        assert.equal(fired, 0, 'nothing created after the stop may fire');
+        assert.deepEqual(script.schedules, []);
+        assert.deepEqual(script.wizards, []);
+        assert.equal(script.timeouts.size, 0);
+        assert.equal(script.intervals.size, 0);
+        assert.deepEqual(
+            sandbox.getSchedules(true).filter(s => s.scriptName === 'script.js.A'),
+            [],
+            'no schedule of the stopped script may be left over',
+        );
+        assert.equal(warnings.length, 4);
+        assert.ok(warnings[0].includes('called after script was stopped, ignored'));
+    });
+});
