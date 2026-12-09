@@ -80,13 +80,7 @@ export default class ProtectFs {
         truncate: (path: PathLike, len?: number) => Promise<void>;
         stat: (path: PathLike, opts?: StatOptions) => Promise<Stats>;
         utimes: (path: PathLike, atime: TimeLike, mtime: TimeLike) => Promise<void>;
-        readdir: (
-            path: PathLike,
-            options?: ObjectEncodingOptions & {
-                withFileTypes: true;
-                recursive?: boolean | undefined;
-            },
-        ) => Promise<Dirent[]>;
+        readdir: typeof nodeFS.promises.readdir;
         lchmod: (path: PathLike, mode: Mode) => Promise<void>;
         lchown: (path: PathLike, uid: number, gid: number) => Promise<void>;
         link: (existingPath: PathLike, newPath: PathLike) => Promise<void>;
@@ -216,17 +210,11 @@ export default class ProtectFs {
                 ProtectFs.checkProtected(path, false);
                 return nodeFS.promises.utimes.call(this, path, atime, mtime); // async function utimes(path, atime, mtime) {
             },
-            readdir: async (
-                path: PathLike,
-                options?: ObjectEncodingOptions & {
-                    withFileTypes: true;
-                    recursive?: boolean | undefined;
-                },
-            ): Promise<Dirent[]> => {
+            readdir: (async (path: PathLike, options?: unknown): Promise<unknown> => {
                 ProtectFs.checkProtected(path, true);
-                // @ts-expect-error fix later
-                return nodeFS.promises.readdir.call(this, path, options || { encoding: null, withFileTypes: true }); // async function readdir(path, options) {
-            },
+                // The options as the script gave them: without options Node returns the names, not Dirent objects
+                return nodeFS.promises.readdir(path, options as Parameters<typeof nodeFS.promises.readdir>[1]);
+            }) as typeof nodeFS.promises.readdir,
             lchmod: async (path: PathLike, mode: Mode): Promise<void> => {
                 ProtectFs.checkProtected(path, false);
                 return nodeFS.promises.lchmod.call(this, path, mode); // async function lchmod(path, mode) {
