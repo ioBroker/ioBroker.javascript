@@ -120,11 +120,11 @@ class ProtectFs {
                 ProtectFs.checkProtected(path, false);
                 return nodeFS.promises.utimes.call(this, path, atime, mtime); // async function utimes(path, atime, mtime) {
             },
-            readdir: async (path, options) => {
+            readdir: (async (path, options) => {
                 ProtectFs.checkProtected(path, true);
-                // @ts-expect-error fix later
-                return nodeFS.promises.readdir.call(this, path, options || { encoding: null, withFileTypes: true }); // async function readdir(path, options) {
-            },
+                // The options as the script gave them: without options Node returns the names, not Dirent objects
+                return nodeFS.promises.readdir(path, options);
+            }),
             lchmod: async (path, mode) => {
                 ProtectFs.checkProtected(path, false);
                 return nodeFS.promises.lchmod.call(this, path, mode); // async function lchmod(path, mode) {
