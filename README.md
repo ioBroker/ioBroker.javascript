@@ -36,7 +36,7 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.7.2 (2026-12-09)
 * (@GermanBluefox) Fixed: a callback that was still running when its script was stopped or restarted (e.g. waiting in an `await` for a slow request) could start timers, intervals, schedules and subscriptions afterwards, which ran until the instance restarted. They are now released as well, and code of a stopped script cannot start new ones; the log says so once (#1756)
 * (@GermanBluefox) Fixed: `fs.promises.readdir(dir)` and `require('fs/promises').readdir(dir)` in a script returned `Dirent` objects instead of the file names, unlike Node.js
 * (@agross) Fixed: a TypeScript script that imports from both `rxjs` and `rxjs/operators` did not compile, because the declarations of the package were loaded twice under different paths (#2532)
@@ -61,14 +61,6 @@ Executes JavaScript, TypeScript Scripts.
 
 ### 10.6.3 (2026-12-03)
 * (@GermanBluefox) Fixed: the AI chat stopped with "toLowerCase is not a function" when an object in the installation has a name or role that is not a text (e.g. a number)
-
-### 10.6.2 (2026-11-30)
-* (@GermanBluefox) Fixed: the editor asked "Some blocks were updated. Reload admin?" whenever an instance was started or stopped (#2469)
-* (@GermanBluefox) FBD: PID starts at YMIN and its integral part does not run beyond YMIN/YMAX (#2470)
-* (@GermanBluefox) FBD: PID has the outputs QMIN and QMAX, true while Y is at YMIN or YMAX, e.g. to switch on a second stage. At a limit it puts out the limit itself instead of a value a rounding error off it (#2470)
-* (@GermanBluefox) Fixed multiple script restarts when a mirrored file is saved (#2467)
-* (@GermanBluefox) Fixed: a mirrored file saved by an editor through a temporary file no longer deletes its script
-* (@GermanBluefox) Fixed the translations of the AI credential settings: the names Anthropic and Gemini were translated (e.g. "anthropological qualification", "twins"), and "Manual" became "handbook" in Russian, Polish and Ukrainian
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
