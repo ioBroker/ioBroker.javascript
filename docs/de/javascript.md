@@ -1691,6 +1691,8 @@ onStop((callback) => {
 ```
 `timeout` beträgt standardmäßig 1000 ms.
 
+Wird das Skript gestoppt, werden seine Abonnements, Timer, Intervalle, verzögerten States und Zeitpläne beendet. Code des Skripts, der nach dem Stopp noch läuft, z. B. ein Callback, der mit `await` auf eine langsame Anfrage gewartet hat, kann keine neuen mehr anlegen: `setTimeout()`, `setInterval()`, `schedule()`, `on()` und Ähnliches werden mit einer Warnung im Log ignoriert, und `await wait()` kehrt nicht mehr zurück.
+
 ### getHistory
 ```js
 getHistory(instance, options, (error, result, options, instance) => {});

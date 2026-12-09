@@ -1693,6 +1693,8 @@ onStop((callback) => {
 ```
 `timeout` is 1000ms by default.
 
+When the script stops, its subscriptions, timers, intervals, delayed states and schedules are cleared. Code of the script that still runs after the stop, e.g. a callback that waited in an `await` for a slow request, cannot start new ones: `setTimeout()`, `setInterval()`, `schedule()`, `on()` and the like are ignored with a warning in the log, and `await wait()` does not return anymore.
+
 ### getHistory
 ```js
 getHistory(instance, options, (error, result, options, instance) => {});

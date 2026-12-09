@@ -3555,156 +3555,10 @@ class JavaScript extends Adapter {
             }
         }
 
-        if (this.messageBusHandlers[name]) {
-            delete this.messageBusHandlers[name];
-        }
+        this.releaseScriptResources(name);
 
-        if (this.tempDirectories[name]) {
-            try {
-                this.mods.fs.rmSync(this.tempDirectories[name], { recursive: true });
-
-                this.log.debug(`${name}: Removed temp directory: ${this.tempDirectories[name]}`);
-            } catch {
-                this.log.warn(`${name}: Unable to remove temp directory: ${this.tempDirectories[name]}`);
-            }
-
-            delete this.tempDirectories[name];
-        }
-
-        if (this.logSubscriptions[name]) {
-            delete this.logSubscriptions[name];
-            this.updateLogSubscriptions();
-        }
-
-        if (this.scripts[name]) {
-            // Remove from subscriptions
-            this.context.isEnums = false;
-            if (this.config.subscribe) {
-                // check all subscribed IDs
-                Object.keys(this.scripts[name].subscribes).forEach(id => {
-                    if (this.subscribedPatterns[id]) {
-                        this.subscribedPatterns[id] -= this.scripts[name].subscribes[id];
-                        if (this.subscribedPatterns[id] <= 0) {
-                            this.unsubscribeForeignStates(id);
-                            delete this.subscribedPatterns[id];
-                            if (this.states[id]) {
-                                delete this.states[id];
-                            }
-                        }
-                    }
-                });
-            }
-
-            for (let i = this.subscriptions.length - 1; i >= 0; i--) {
-                if (this.subscriptions[i].name === name) {
-                    const sub = this.subscriptions.splice(i, 1)[0];
-                    // Also remove from the O(1) dispatch structures – shared helper to keep the
-                    // exact-id classification identical to the subscribe side in sandbox.ts
-                    if (sub) {
-                        removeFromDispatchIndex(this.context, sub);
-                    }
-                    if (sub?.pattern.id) {
-                        this.unsubscribe(sub.pattern.id);
-                    }
-                } else {
-                    if (
-                        (!this.context.isEnums && this.subscriptions[i].pattern.enumName) ||
-                        this.subscriptions[i].pattern.enumId
-                    ) {
-                        this.context.isEnums = true;
-                    }
-                }
-            }
-
-            // check all subscribed files
-            Object.keys(this.scripts[name].subscribesFile).forEach(key => {
-                if (this.subscribedPatternsFile[key]) {
-                    this.subscribedPatternsFile[key] -= this.scripts[name].subscribesFile[key];
-                    if (this.subscribedPatternsFile[key] <= 0) {
-                        const [id, file] = key.split('$%$');
-                        void this.unsubscribeForeignFiles(id, file);
-                        delete this.subscribedPatternsFile[key];
-                    }
-                }
-            });
-            for (let i = this.subscriptionsFile.length - 1; i >= 0; i--) {
-                if (this.subscriptionsFile[i].name === name) {
-                    this.subscriptionsFile.splice(i, 1);
-                }
-            }
-
-            for (let i = this.subscriptionsObject.length - 1; i >= 0; i--) {
-                if (this.subscriptionsObject[i].name === name) {
-                    const sub = this.subscriptionsObject.splice(i, 1)[0];
-                    if (sub) {
-                        // Remove from O(1) dispatch map
-                        const mapSubs = this.subscriptionsObjectMap.get(sub.pattern);
-                        if (mapSubs) {
-                            const pos = mapSubs.indexOf(sub);
-                            if (pos !== -1) {
-                                mapSubs.splice(pos, 1);
-                            }
-                            if (!mapSubs.length) {
-                                this.subscriptionsObjectMap.delete(sub.pattern);
-                            }
-                        }
-                        const wildcardPos = this.subscriptionsObjectWildcard.indexOf(sub);
-                        if (wildcardPos !== -1) {
-                            this.subscriptionsObjectWildcard.splice(wildcardPos, 1);
-                        }
-                        this.unsubscribeForeignObjects(sub.pattern);
-                    }
-                }
-            }
-
-            // Stop all timeouts
-            for (const t of this.scripts[name].timeouts) {
-                clearTimeout(t);
-            }
-            // Stop all intervals
-            for (const t of this.scripts[name].intervals) {
-                clearInterval(t);
-            }
-            // Stop all delayed states (setStateDelayed timers) – O(1) via reverse-index
-            const scriptStateIds = this.timersByScript.get(name);
-            if (scriptStateIds) {
-                for (const stateId of scriptStateIds) {
-                    if (this.timers[stateId]) {
-                        for (let i = this.timers[stateId].length - 1; i >= 0; i--) {
-                            if (this.timers[stateId][i].scriptName === name) {
-                                clearTimeout(this.timers[stateId][i].t);
-                                this.timers[stateId].splice(i, 1);
-                            }
-                        }
-                        if (!this.timers[stateId].length) {
-                            delete this.timers[stateId];
-                        }
-                    }
-                }
-                this.timersByScript.delete(name);
-            }
-            // Stop all scheduled jobs
-            for (let i = 0; i < this.scripts[name].schedules.length; i++) {
-                if (this.scripts[name].schedules[i]) {
-                    const _name = this.scripts[name].schedules[i].name;
-                    if (!this.mods.nodeSchedule.cancelJob(this.scripts[name].schedules[i])) {
-                        this.log.error(`${name}: Error by canceling scheduled job "${_name}"`);
-                    }
-                }
-            }
-            // The jobs are canceled => an onStop callback must not see them anymore via getSchedules()
-            this.scripts[name].schedules = [];
-
-            // Stop all time wizards jobs
-            if (this.context.scheduler) {
-                for (let i = 0; i < this.scripts[name].wizards.length; i++) {
-                    if (this.scripts[name].wizards[i]) {
-                        this.context.scheduler.remove(this.scripts[name].wizards[i]);
-                    }
-                }
-            }
-            this.scripts[name].wizards = [];
-
+        const script = this.scripts[name];
+        if (script) {
             // if callback for on stop
             if (typeof this.scripts[name].onStopCb === 'function') {
                 this.scripts[name].onStopTimeout =
@@ -3732,10 +3586,185 @@ class JavaScript extends Adapter {
                 });
             }
 
-            delete this.scripts[name];
+            // A callback of the script that still runs (e.g. it waited in an `await` while the script was
+            // stopped) may have started timers, schedules or subscriptions during the waits above: release
+            // them too. From now on the sandbox refuses to start new ones for this script (#1756).
+            script.stopped = true;
+            if (this.scripts[name] === script) {
+                this.releaseScriptResources(name);
+                delete this.scripts[name];
+            }
             return true;
         }
         return false;
+    }
+
+    /**
+     * Releases what a script holds: its subscriptions, timers, intervals, delayed states, schedules, log
+     * and message handlers and its temp directory. stopScript() calls it twice, before and after onStop(),
+     * so it may be called again for what was added in between.
+     *
+     * @param name The ID of the script
+     */
+    private releaseScriptResources(name: string): void {
+        if (this.messageBusHandlers[name]) {
+            delete this.messageBusHandlers[name];
+        }
+
+        if (this.tempDirectories[name]) {
+            try {
+                this.mods.fs.rmSync(this.tempDirectories[name], { recursive: true });
+
+                this.log.debug(`${name}: Removed temp directory: ${this.tempDirectories[name]}`);
+            } catch {
+                this.log.warn(`${name}: Unable to remove temp directory: ${this.tempDirectories[name]}`);
+            }
+
+            delete this.tempDirectories[name];
+        }
+
+        if (this.logSubscriptions[name]) {
+            delete this.logSubscriptions[name];
+            this.updateLogSubscriptions();
+        }
+
+        if (!this.scripts[name]) {
+            return;
+        }
+
+        // Remove from subscriptions
+        this.context.isEnums = false;
+        if (this.config.subscribe) {
+            // check all subscribed IDs
+            Object.keys(this.scripts[name].subscribes).forEach(id => {
+                if (this.subscribedPatterns[id]) {
+                    this.subscribedPatterns[id] -= this.scripts[name].subscribes[id];
+                    if (this.subscribedPatterns[id] <= 0) {
+                        this.unsubscribeForeignStates(id);
+                        delete this.subscribedPatterns[id];
+                        if (this.states[id]) {
+                            delete this.states[id];
+                        }
+                    }
+                }
+            });
+        }
+
+        for (let i = this.subscriptions.length - 1; i >= 0; i--) {
+            if (this.subscriptions[i].name === name) {
+                const sub = this.subscriptions.splice(i, 1)[0];
+                // Also remove from the O(1) dispatch structures – shared helper to keep the
+                // exact-id classification identical to the subscribe side in sandbox.ts
+                if (sub) {
+                    removeFromDispatchIndex(this.context, sub);
+                }
+                if (sub?.pattern.id) {
+                    this.unsubscribe(sub.pattern.id);
+                }
+            } else {
+                if (
+                    (!this.context.isEnums && this.subscriptions[i].pattern.enumName) ||
+                    this.subscriptions[i].pattern.enumId
+                ) {
+                    this.context.isEnums = true;
+                }
+            }
+        }
+
+        // check all subscribed files
+        Object.keys(this.scripts[name].subscribesFile).forEach(key => {
+            if (this.subscribedPatternsFile[key]) {
+                this.subscribedPatternsFile[key] -= this.scripts[name].subscribesFile[key];
+                if (this.subscribedPatternsFile[key] <= 0) {
+                    const [id, file] = key.split('$%$');
+                    void this.unsubscribeForeignFiles(id, file);
+                    delete this.subscribedPatternsFile[key];
+                }
+            }
+        });
+        for (let i = this.subscriptionsFile.length - 1; i >= 0; i--) {
+            if (this.subscriptionsFile[i].name === name) {
+                this.subscriptionsFile.splice(i, 1);
+            }
+        }
+
+        for (let i = this.subscriptionsObject.length - 1; i >= 0; i--) {
+            if (this.subscriptionsObject[i].name === name) {
+                const sub = this.subscriptionsObject.splice(i, 1)[0];
+                if (sub) {
+                    // Remove from O(1) dispatch map
+                    const mapSubs = this.subscriptionsObjectMap.get(sub.pattern);
+                    if (mapSubs) {
+                        const pos = mapSubs.indexOf(sub);
+                        if (pos !== -1) {
+                            mapSubs.splice(pos, 1);
+                        }
+                        if (!mapSubs.length) {
+                            this.subscriptionsObjectMap.delete(sub.pattern);
+                        }
+                    }
+                    const wildcardPos = this.subscriptionsObjectWildcard.indexOf(sub);
+                    if (wildcardPos !== -1) {
+                        this.subscriptionsObjectWildcard.splice(wildcardPos, 1);
+                    }
+                    this.unsubscribeForeignObjects(sub.pattern);
+                }
+            }
+        }
+
+        // Stop all timeouts
+        for (const t of this.scripts[name].timeouts) {
+            clearTimeout(t);
+        }
+        // Stop all intervals
+        for (const t of this.scripts[name].intervals) {
+            clearInterval(t);
+        }
+        // Stop all delayed states (setStateDelayed timers) – O(1) via reverse-index
+        const scriptStateIds = this.timersByScript.get(name);
+        if (scriptStateIds) {
+            for (const stateId of scriptStateIds) {
+                if (this.timers[stateId]) {
+                    for (let i = this.timers[stateId].length - 1; i >= 0; i--) {
+                        if (this.timers[stateId][i].scriptName === name) {
+                            clearTimeout(this.timers[stateId][i].t);
+                            this.timers[stateId].splice(i, 1);
+                        }
+                    }
+                    if (!this.timers[stateId].length) {
+                        delete this.timers[stateId];
+                    }
+                }
+            }
+            this.timersByScript.delete(name);
+        }
+        // Stop all scheduled jobs
+        for (let i = 0; i < this.scripts[name].schedules.length; i++) {
+            if (this.scripts[name].schedules[i]) {
+                const _name = this.scripts[name].schedules[i].name;
+                if (!this.mods.nodeSchedule.cancelJob(this.scripts[name].schedules[i])) {
+                    this.log.error(`${name}: Error by canceling scheduled job "${_name}"`);
+                }
+            }
+        }
+        // The jobs are canceled => an onStop callback must not see them anymore via getSchedules()
+        this.scripts[name].schedules = [];
+
+        // Stop all time wizards jobs
+        if (this.context.scheduler) {
+            for (let i = 0; i < this.scripts[name].wizards.length; i++) {
+                if (this.scripts[name].wizards[i]) {
+                    this.context.scheduler.remove(this.scripts[name].wizards[i]);
+                }
+            }
+        }
+        this.scripts[name].wizards = [];
+
+        // released: a second call must not count them again
+        this.scripts[name].subscribes = {};
+        this.scripts[name].subscribesFile = {};
+        this.scripts[name].timeouts.clear();
+        this.scripts[name].intervals.clear();
     }
 
     async prepareScript(obj: ioBroker.ScriptObject): Promise<boolean> {
