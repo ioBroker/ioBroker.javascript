@@ -317,6 +317,10 @@ interface EditorProps {
     onNewRuleHandled: () => void;
     resizing: boolean;
     onChangedChanged: (changed: { [id: string]: boolean }) => void;
+    /** The line to show as soon as this script is open (a link from admin) */
+    gotoLine?: { id: string; line: number } | null;
+    /** The line was shown, or the script did not open in time */
+    onGotoLineDone?: () => void;
     password: string;
     scriptsHash: number;
 }
@@ -426,6 +430,8 @@ class Editor extends React.Component<EditorProps, EditorState> {
     private blocklyEditorRef = React.createRef<BlocklyEditorType>();
     private fbdEditorRef = React.createRef<FbEditorApi>();
     private scriptEditorRef = React.createRef<ScriptEditorType>();
+    private gotoLineTimer: ReturnType<typeof setTimeout> | null = null;
+    private gotoLineTries = 0;
 
     private lastKnownTs: Record<string, number> = {};
 
@@ -671,6 +677,10 @@ class Editor extends React.Component<EditorProps, EditorState> {
     }
 
     componentWillUnmount(): void {
+        if (this.gotoLineTimer) {
+            clearTimeout(this.gotoLineTimer);
+            this.gotoLineTimer = null;
+        }
         window.removeEventListener('beforeunload', this.onBrowserClose);
         void this.props.socket.unsubscribeObject('system.adapter.*', Editor.onInstanceChanged);
         if (this.savedMarkTimer) {
@@ -713,7 +723,37 @@ class Editor extends React.Component<EditorProps, EditorState> {
         }
     }
 
+    /**
+     * Shows the line of a link to a script, as soon as the script is open and its source is in the editor:
+     * Monaco is loaded lazily and gets the source after it was mounted. Gives up after 5 seconds.
+     */
+    tryGotoLine(): void {
+        const target = this.props.gotoLine;
+        if (!target || this.gotoLineTimer) {
+            return;
+        }
+        const ref = this.state.selected === target.id ? this.scriptEditorRef.current : null;
+        const lines = (ref?.getEditorContent?.() || '').split('\n').length;
+        const giveUp = this.gotoLineTries >= 25;
+        if (ref?.goToLine && (lines >= target.line || giveUp)) {
+            ref.goToLine(target.line);
+        } else if (!giveUp) {
+            this.gotoLineTries++;
+            this.gotoLineTimer = setTimeout(() => {
+                this.gotoLineTimer = null;
+                this.tryGotoLine();
+            }, 200);
+            return;
+        }
+        this.gotoLineTries = 0;
+        this.props.onGotoLineDone?.();
+    }
+
     componentDidUpdate(prevProps: EditorProps): void {
+        if (this.props.gotoLine && prevProps.gotoLine !== this.props.gotoLine) {
+            this.gotoLineTries = 0;
+            this.tryGotoLine();
+        }
         // The instance settings or the selected script (and with it the engine) may have changed
         setAiHelpersEnabled(this.isAiHelpersEnabled());
 

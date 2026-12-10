@@ -89,6 +89,7 @@ const scheduler_1 = require("./lib/scheduler");
 const typescriptSettings_1 = require("./lib/typescriptSettings");
 const tools_1 = require("./lib/tools");
 const recipes_1 = require("./lib/recipes");
+const stateUsages_1 = require("./lib/stateUsages");
 const typescriptTools_1 = require("./lib/typescriptTools");
 const crypto_1 = require("./lib/crypto");
 /**
@@ -309,6 +310,8 @@ class JavaScript extends adapter_core_1.Adapter {
     subscriptionsWildcard = [];
     subscriptionsFile = [];
     subscriptionsObject = [];
+    /** The IDs each script names in its source, for `getStateUsages`; kept until the source changes */
+    usageCache = new stateUsages_1.ScriptUsageCache();
     /** O(1) dispatch map for subscriptionsObject – exact id → subscribers */
     subscriptionsObjectMap = new Map();
     /** Object subscriptions with `*` in the pattern - these must be checked linearly on every object change */
@@ -1259,6 +1262,98 @@ class JavaScript extends adapter_core_1.Adapter {
                 `the "Custom API key" field of the adapter settings.`);
         }
     }
+    /**
+     * Where the scripts of this instance use states and objects: the IDs in their sources and what the running
+     * scripts subscribed. The answer to `getStateUsages` (`StateUsagesAnswer` of `@iobroker/types`).
+     *
+     * @param request `{ids?, lang?}`: only the usages of these IDs, including the patterns that match one of them
+     */
+    getStateUsages(request) {
+        if (!this.objectsInitDone) {
+            return { version: 1, usages: [], error: 'The instance is still starting' };
+        }
+        const started = Date.now();
+        const lang = request?.lang || this.language || 'en';
+        const nameOf = (obj, id) => {
+            const name = obj?.common?.name;
+            if (name && typeof name === 'object') {
+                return name[lang] || name.en || id.split('.').pop() || id;
+            }
+            return name || id.split('.').pop() || id;
+        };
+        const engine = `system.adapter.${this.namespace}`;
+        const scripts = [];
+        const scriptIds = new Set();
+        for (const id in this.objects) {
+            if (!id.startsWith(SCRIPT_CODE_MARKER)) {
+                continue;
+            }
+            const obj = this.objects[id];
+            if (obj?.type !== 'script' || obj.common?.engine !== engine) {
+                continue;
+            }
+            scriptIds.add(id);
+            let source = typeof obj.common.source === 'string' ? obj.common.source : '';
+            const isProtected = !!obj.native?.protected;
+            if (isProtected) {
+                // without the password only the subscriptions of the running script are known
+                source = this.password && source ? (0, crypto_1.decryptText)(this.password, source) : '';
+            }
+            // the folders between "script.js" and the script
+            const parts = id.split('.');
+            const path = [];
+            for (let i = 3; i < parts.length; i++) {
+                const folderId = parts.slice(0, i).join('.');
+                path.push(nameOf(this.objects[folderId], folderId));
+            }
+            scripts.push({
+                id,
+                path,
+                name: nameOf(obj, id),
+                engineType: obj.common.engineType || '',
+                source,
+                enabled: !!obj.common.enabled,
+                protected: isProtected,
+            });
+        }
+        this.usageCache.keepOnly(scriptIds);
+        const subscriptions = [];
+        for (const sub of this.context.subscriptions) {
+            const id = sub.pattern?.id;
+            if (!sub.name) {
+                continue;
+            }
+            if (id instanceof RegExp) {
+                subscriptions.push({ scriptId: sub.name, id: id.toString(), pattern: true });
+            }
+            else if (typeof id === 'string' && id) {
+                subscriptions.push({ scriptId: sub.name, id, ...(id.includes('*') ? { pattern: true } : {}) });
+            }
+        }
+        for (const sub of this.context.subscriptionsObject) {
+            if (sub.name && typeof sub.pattern === 'string' && sub.pattern) {
+                subscriptions.push({
+                    scriptId: sub.name,
+                    id: sub.pattern,
+                    ...(sub.pattern.includes('*') ? { pattern: true } : {}),
+                });
+            }
+        }
+        const ids = Array.isArray(request?.ids)
+            ? request.ids.filter((id) => typeof id === 'string' && !!id)
+            : undefined;
+        const usages = (0, stateUsages_1.collectStateUsages)({
+            scripts,
+            subscriptions,
+            cache: this.usageCache,
+            namespace: this.namespace,
+            exists: id => !!this.objects[id],
+            ids,
+            lang,
+        });
+        this.log.debug(`getStateUsages: ${usages.length} usages in ${scripts.length} scripts in ${Date.now() - started} ms`);
+        return { version: 1, usages };
+    }
     onMessage(obj) {
         // the AI commands, also under the names the editor used before `ai-core`
         if (this.ai.handleMessage(obj)) {
@@ -1611,6 +1706,14 @@ class JavaScript extends adapter_core_1.Adapter {
                 void this.getRecipeCatalog()
                     .get(this.config.recipesUrl, !!obj.message?.force)
                     .then(answer => obj.callback && this.sendTo(obj.from, obj.command, answer, obj.callback));
+                break;
+            }
+            case 'getStateUsages': {
+                // admin asks where the scripts use states and objects (common.supportedMessages.stateUsages):
+                // without ids for all of them whenever its object browser opens, so the answer comes from a cache
+                if (obj.callback) {
+                    this.sendTo(obj.from, obj.command, this.getStateUsages(obj.message), obj.callback);
+                }
                 break;
             }
             case 'getIoBrokerDataDir': {

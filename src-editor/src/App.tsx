@@ -47,6 +47,7 @@ import type { ScriptType } from '@/types';
 import PasswordDialog from '@/Dialogs/Password';
 import { preloadFbEditor } from '@/FbEditor/preload';
 import { blocksNeedReload } from '@/Components/blocklyAdapters';
+import { clearScriptLink, onScriptLink, readScriptLink, type ScriptLink } from '@/scriptLink';
 
 /** The recipes come in their own chunk, with Blockly */
 const RecipeDialog = React.lazy(() => import('@/Recipes/RecipeDialog'));
@@ -200,6 +201,8 @@ interface AppState extends GenericAppState {
     editing: string[];
     menuOpened: boolean;
     menuSelectId: string;
+    /** The line the editor shows as soon as the script of a link is open */
+    gotoLine: { id: string; line: number } | null;
     /** A rule that was just created, so its editor can offer the wizard once. Cleared when it did */
     newRuleId: string;
     expertMode: boolean;
@@ -248,6 +251,8 @@ export default class App extends GenericApp<AppProps, AppState> {
      * the last ping (https://github.com/ioBroker/ioBroker.javascript/issues/2373).
      */
     private editorPingInterval: ReturnType<typeof setInterval> | null = null;
+    /** Stops listening for links to scripts in the address */
+    private stopScriptLink: (() => void) | null = null;
     /** Only ever one ping at a time - an adapter that does not know the command never answers */
     private editorPingPending = false;
     private importFile: string | null = null;
@@ -453,6 +458,7 @@ export default class App extends GenericApp<AppProps, AppState> {
                 editing: [],
                 menuOpened: window.localStorage.getItem('App.menuOpened') !== 'false',
                 menuSelectId: '',
+                gotoLine: null,
                 newRuleId: '',
                 expertMode: window.localStorage.getItem('App.expertMode') === 'true',
                 logHorzLayout: window.localStorage.getItem('App.logHorzLayout') === 'true',
@@ -520,7 +526,8 @@ export default class App extends GenericApp<AppProps, AppState> {
                 newState.scriptsHash = scriptsHash;
                 newState.ready = true;
 
-                this.setState(newState as AppState);
+                this.setState(newState as AppState, () => this.openScriptLink(readScriptLink()));
+                this.stopScriptLink ||= onScriptLink(link => this.openScriptLink(link));
 
                 await this.socket.subscribeObject('script.*', this.onScriptsChanged);
                 await this.socket.subscribeObject('system.adapter.*', this.onInstanceChanged);
@@ -571,7 +578,26 @@ export default class App extends GenericApp<AppProps, AppState> {
         document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
 
+    /**
+     * Opens the script of a link (e.g. from the tab "Usage" of an object in admin) and shows its line
+     *
+     * @param link the script and the line
+     */
+    openScriptLink(link: ScriptLink | null): void {
+        if (!link) {
+            return;
+        }
+        clearScriptLink();
+        if (this.scripts[link.id]?.type !== 'script') {
+            return;
+        }
+        this.onSelect(link.id);
+        this.setState({ gotoLine: link.line ? { id: link.id, line: link.line } : null });
+    }
+
     componentWillUnmount(): void {
+        this.stopScriptLink?.();
+        this.stopScriptLink = null;
         if (this.editorPingInterval) {
             clearInterval(this.editorPingInterval);
             this.editorPingInterval = null;
@@ -1484,6 +1510,8 @@ export default class App extends GenericApp<AppProps, AppState> {
                 onRestart={this.onRestart}
                 pendingScripts={this.state.pendingScripts}
                 onOpen={id => this.onSelect(id)}
+                gotoLine={this.state.gotoLine}
+                onGotoLineDone={() => this.setState({ gotoLine: null })}
                 selected={
                     this.state.selected && this.scripts[this.state.selected]?.type === 'script'
                         ? this.state.selected
