@@ -36,6 +36,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Contains the changes of 10.7.3, which was not published
+
 ### 10.7.3 (2026-12-11)
 * (@GermanBluefox) Added: admin shows which scripts use a state or object (message `getStateUsages`); its link opens the script at the line
 
