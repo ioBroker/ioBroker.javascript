@@ -36,7 +36,7 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.7.3 (2026-12-11)
 * (@GermanBluefox) Added: admin shows which scripts use a state or object (message `getStateUsages`); its link opens the script at the line
 
 ### 10.7.2 (2026-12-09)
@@ -61,9 +61,6 @@ Executes JavaScript, TypeScript Scripts.
 
 ### 10.6.4 (2026-12-04)
 * (@GermanBluefox) Updated packages
-
-### 10.6.3 (2026-12-03)
-* (@GermanBluefox) Fixed: the AI chat stopped with "toLowerCase is not a function" when an object in the installation has a name or role that is not a text (e.g. a number)
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
