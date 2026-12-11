@@ -101,6 +101,8 @@ Globale Skripte können im Ordner `global` definiert werden.
 Alle globalen Skripte stehen in allen Instanzen zur Verfügung. Ist ein globales Skript deaktiviert, wird es nicht verwendet.
 Ein globales Skript wird einfach dem normalen Skript vorangestellt und zusammen mit diesem kompiliert. Daher können über globale Skripte keine Daten zwischen Skripten ausgetauscht werden. Dafür sollten States verwendet werden.
 
+**Hinweis:** Der Ordner `global` wird in der Skriptliste nur angezeigt, wenn der Expertenmodus des Skript-Editors aktiviert ist (Menü-Button `⋮` über der Skriptliste → "Expertenmodus"). Dieser Schalter ist unabhängig vom Expertenmodus der Admin-Oberfläche. Skripte in diesem Ordner werden jedem anderen Skript vorangestellt, siehe oben.
+
 Um globale Funktionen in TypeScript zu verwenden, müssen sie zuerst mit `declare` deklariert werden, damit der Compiler die globalen Funktionen kennt. Beispiel:
 ```typescript
 // globales Skript:
