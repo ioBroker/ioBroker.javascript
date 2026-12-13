@@ -83,6 +83,7 @@ const secrets_1 = require("./lib/secrets");
 const ai_core_1 = require("@iobroker/ai-core");
 const ai_1 = require("./lib/ai");
 const help_1 = require("./lib/help");
+const checkScript_1 = require("./lib/checkScript");
 const scriptHistory_1 = require("./lib/scriptHistory");
 const eventObj_1 = require("./lib/eventObj");
 const scheduler_1 = require("./lib/scheduler");
@@ -1814,6 +1815,19 @@ class JavaScript extends adapter_core_1.Adapter {
                 }
                 break;
             }
+            case 'checkScript': {
+                if (obj.callback) {
+                    let result;
+                    try {
+                        result = this.checkScript(obj.message);
+                    }
+                    catch (err) {
+                        result = { ok: false, error: `Internal error: ${err}`, problems: [] };
+                    }
+                    this.sendTo(obj.from, obj.command, result, obj.callback);
+                }
+                break;
+            }
         }
     }
     onLog(msg) {
@@ -2917,6 +2931,46 @@ class JavaScript extends adapter_core_1.Adapter {
      * - `timeout` (number ms, optional, default 5000, clamped to 0…60000) – collection window
      * - `maxLogs` (number, optional, default 5000) – cap on returned log lines
      */
+    /**
+     * Check a script without running it: the syntax of a JavaScript, the diagnostics of the TypeScript compiler
+     * with the declarations of the global scripts for a TypeScript. `wouldRun` tells whether this instance would
+     * run it with its settings: a TypeScript with errors only if the setting "no emit on error" is off.
+     *
+     * @param message the message
+     * @param message.source the source
+     * @param message.code the source, if `source` is not given
+     * @param message.engineType "Javascript/js" (default) or "TypeScript/ts"
+     */
+    checkScript(message) {
+        const source = message?.source ?? message?.code;
+        const engineTypeStr = (message?.engineType || '').toString().toLowerCase();
+        const isTypeScript = engineTypeStr.startsWith('typescript') || engineTypeStr === 'ts';
+        const engineType = isTypeScript ? 'TypeScript/ts' : 'Javascript/js';
+        if (typeof source !== 'string') {
+            return { ok: false, error: 'No source code provided', engineType, problems: [] };
+        }
+        if (!isTypeScript) {
+            const problems = (0, checkScript_1.checkJavaScript)(source);
+            return { ok: !problems.length, engineType, wouldRun: !problems.length, problems };
+        }
+        const transformed = (0, typescriptTools_1.transformScriptBeforeCompilation)(source, false);
+        this.prepareTypings(true);
+        // One file name for all checks: the compiler keeps the files it saw
+        const compiled = this.tsServer.compile((0, typescriptTools_1.scriptIdToTSFilename)(`${SCRIPT_CODE_MARKER}__check__`), transformed);
+        const problems = compiled.diagnostics
+            .filter(diagnostic => diagnostic.type === 'error' || diagnostic.type === 'warning')
+            .map(diagnostic => ({
+            severity: diagnostic.type,
+            ...(0, checkScript_1.placeInSource)(source, transformed, diagnostic.lineNr, diagnostic.charNr),
+            message: diagnostic.description,
+        }));
+        return {
+            ok: !problems.some(problem => problem.severity === 'error'),
+            engineType,
+            wouldRun: compiled.success,
+            problems,
+        };
+    }
     async executeScript(message) {
         const LEVELS = ['silly', 'debug', 'info', 'warn', 'error'];
         const source = message?.source ?? message?.code;

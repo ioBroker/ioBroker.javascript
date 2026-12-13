@@ -36,6 +36,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written
+
 ### 10.7.4 (2026-12-11)
 * (@GermanBluefox) Contains the changes of 10.7.3, which was not published
 

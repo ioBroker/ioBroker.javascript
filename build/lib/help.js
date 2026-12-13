@@ -13,6 +13,7 @@ exports.COMMANDS = [
     { command: 'toScript', write: true },
     { command: 'jsMessageBus', write: true },
     { command: 'execute', write: true },
+    { command: 'checkScript', write: false },
     { command: 'calcAstro', write: false },
     { command: 'calcAstroAll', write: false },
     { command: 'restartScript', write: true },
@@ -63,6 +64,11 @@ Commands (sendTo javascript.0):
   lowest level returned (silly, debug, info, warn, error); maxLogs default 5000; code is accepted for source.
   Not while a debug session runs. If the controller names the user, that user needs the right to execute
   commands on the host: else {ok: false, error}.
+- checkScript {source, engineType?}: checks code without running it - the syntax of a JavaScript, the errors of
+  the TypeScript compiler (with the declarations of the global scripts) for a TypeScript: {ok, engineType,
+  wouldRun, problems: [{severity (error|warning), line, column, message, sourceLine, approximate?}]}. Lines and
+  columns from 1, in the source as given (approximate: the nearest line found). ok: no error; wouldRun: whether
+  this instance would start it (a TypeScript with errors only if the setting "no emit on error" is off).
 - calcAstro {latitude?, longitude?, sunriseEvent?, sunriseOffset?, sunriseLimitStart?, sunriseLimitEnd?,
   sunsetEvent?, sunsetOffset?, sunsetLimitStart?, sunsetLimitEnd?}: sunrise and sunset of today (also if
   already past, despite the names) as this instance takes them for day and night (variables.isDayTime):
