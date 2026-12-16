@@ -79,6 +79,15 @@ import {
     jsDeclarationCompilerOptions,
 } from './lib/typescriptSettings';
 import { copyStateForScript, getHttpRequestConfig, hashSource, hasNaNDelay } from './lib/tools';
+import {
+    healthFindings,
+    type GlobalScriptProblem,
+    type HealthFinding,
+    type HealthScript,
+    type MirrorProblem,
+    type ScriptProblem,
+    type ScriptProblemKind,
+} from './lib/health';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     collectStateUsages,
@@ -227,6 +236,21 @@ const regExGlobalNew = /script\.js\.global\./;
 
 function checkIsGlobal(obj: ioBroker.ScriptObject): boolean {
     return obj?.common && (regExGlobalOld.test(obj.common.name) || regExGlobalNew.test(obj._id));
+}
+
+/**
+ * The first error of a TypeScript compilation in one line, for the system health of admin. The line number would
+ * be one of the transformed source, so the line itself is named.
+ *
+ * @param diagnostics what the compiler reported
+ */
+function firstTsError(diagnostics: CompileResult['diagnostics']): string | undefined {
+    const error = diagnostics.find(diag => diag.type === 'error') || diagnostics[0];
+    if (!error) {
+        return undefined;
+    }
+    const line = error.sourceLine?.trim();
+    return line ? `${error.description} (${line})` : error.description;
 }
 
 /** The fields in which the instances store the compiled sources and the declarations of a script */
@@ -450,6 +474,20 @@ class JavaScript extends Adapter {
     private activeStr = ''; // enabled state prefix
 
     private mirror: Mirror | undefined;
+    /** The mirror directory of the settings is one of ioBroker itself, so nothing is mirrored */
+    private mirrorForbidden = false;
+
+    /**
+     * For the system health of admin (`getHealth`): why an enabled script of this instance does not run, or why its
+     * start failed. Cleared when the script is started again.
+     */
+    private readonly scriptProblems = new Map<string, ScriptProblem>();
+    /** Blockly scripts of this instance that wait "NaN" ms (#2471), until they are saved again */
+    private readonly nanDelayScripts = new Set<string>();
+    /** Global scripts with errors: they change only with a restart of the instance */
+    private readonly globalScriptProblems: GlobalScriptProblem[] = [];
+    /** The npm modules of the setting `libraries` that could not be installed, with the error */
+    private readonly libraryProblems = new Map<string, string | undefined>();
 
     private stopCounters: Record<string, number> = {};
 
@@ -1562,6 +1600,125 @@ class JavaScript extends Adapter {
         return { version: 1, usages };
     }
 
+    /**
+     * What is wrong with the scripts of this instance now, for the system health of admin (`getHealth`): from what
+     * is known in memory, only the access to the mirror directory is looked at (with a time limit)
+     *
+     * @param request `{lang?}`: the language of the names of the scripts
+     */
+    async getHealth(request: { lang?: ioBroker.Languages } | null | undefined): Promise<HealthFinding[]> {
+        // the process that debugs one script knows nothing about the others
+        if (this.context.debugMode) {
+            return [];
+        }
+        const lang = request?.lang || this.language || 'en';
+        const engine = `system.adapter.${this.namespace}`;
+        const scripts: HealthScript[] = [];
+        const ids = new Set([...this.scriptProblems.keys(), ...this.nanDelayScripts, ...Object.keys(this.scripts)]);
+        for (const id of ids) {
+            const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+            if (obj?.type !== 'script' || obj.common?.engine !== engine || checkIsGlobal(obj)) {
+                // deleted or moved to another instance
+                if (!this.scripts[id]) {
+                    this.scriptProblems.delete(id);
+                    this.nanDelayScripts.delete(id);
+                }
+                continue;
+            }
+            if (!obj.common.enabled) {
+                continue;
+            }
+            const running = !!this.scripts[id] && !this.scripts[id].stopped;
+            const deprecated = running ? this.scripts[id].deprecated : undefined;
+            const problem = this.scriptProblems.get(id);
+            const nanDelay = this.nanDelayScripts.has(id);
+            if (!problem && !nanDelay && !deprecated?.size) {
+                continue;
+            }
+            const name = obj.common.name as ioBroker.StringOrTranslated | undefined;
+            scripts.push({
+                id,
+                name:
+                    (name && typeof name === 'object' ? name[lang] || name.en : name) ||
+                    id.substring(SCRIPT_CODE_MARKER.length),
+                running,
+                problem,
+                nanDelay,
+                deprecated: deprecated ? [...deprecated] : undefined,
+            });
+        }
+
+        let mirror: MirrorProblem | null = null;
+        if (this.mirrorForbidden) {
+            mirror = { kind: 'forbidden', path: this.config.mirrorPath };
+        } else if (this.mirror) {
+            mirror = await this.mirror.getProblem();
+        }
+
+        return healthFindings({
+            scripts,
+            globalScripts: this.globalScriptProblems,
+            libraries: [...this.libraryProblems].map(([name, detail]) => ({ name, detail })),
+            mirror,
+        });
+    }
+
+    /**
+     * Remembers why an enabled script does not run, for {@link getHealth}
+     *
+     * @param id the ID of the script
+     * @param kind why
+     * @param detail the error
+     */
+    private noteScriptProblem(id: string, kind: ScriptProblemKind, detail?: string): void {
+        // the scripts run once by the message "execute" have no object
+        if (id.startsWith(SCRIPT_CODE_MARKER) && !id.startsWith(EXECUTE_SCRIPT_MARKER)) {
+            this.scriptProblems.set(id, { kind, detail });
+        }
+    }
+
+    /**
+     * An error in one line, with the place in the script if the stack names it, e.g.
+     * `script.js.common.Test:3:7: TypeError: x is not a function`. The error may come from the context of a script,
+     * so it is not checked with `instanceof Error`.
+     *
+     * @param err what was thrown
+     * @param fixLine corrects the line number of the place, default: without the lines of the global scripts
+     */
+    private errorDetail(err: unknown, fixLine: (where: string) => string = where => this.fixLineNo(where)): string {
+        const error = err as { name?: unknown; message?: unknown; stack?: unknown } | null | undefined;
+        if (typeof error?.message !== 'string') {
+            return String(err);
+        }
+        const text =
+            typeof error.name === 'string' && error.name && error.name !== 'Error'
+                ? `${error.name}: ${error.message}`
+                : error.message;
+        const where =
+            typeof error.stack === 'string' ? error.stack.match(/script\.js\.[^\s():]+:\d+(?::\d+)?/)?.[0] : undefined;
+        return where ? `${fixLine(where)}: ${text}` : text;
+    }
+
+    /**
+     * Remembers a global script with an error, for {@link getHealth}. Global scripts are read only when the
+     * instance starts, so this stays true until the next start.
+     *
+     * @param obj the global script
+     * @param kind `syntax` - no script can start, `compile` - the TypeScript is left out
+     * @param detail the error
+     */
+    private noteGlobalScriptProblem(obj: ioBroker.ScriptObject, kind: 'syntax' | 'compile', detail?: string): void {
+        const name = obj.common?.name as ioBroker.StringOrTranslated | undefined;
+        this.globalScriptProblems.push({
+            id: obj._id,
+            name:
+                (name && typeof name === 'object' ? name[this.language || 'en'] || name.en : name) ||
+                obj._id.substring(SCRIPT_CODE_MARKER.length),
+            kind,
+            detail,
+        });
+    }
+
     onMessage(obj: ioBroker.Message): void {
         // the AI commands, also under the names the editor used before `ai-core`
         if (this.ai.handleMessage(obj)) {
@@ -2054,6 +2211,17 @@ class JavaScript extends Adapter {
                 break;
             }
 
+            case 'getHealth': {
+                // the system health of admin 8.4 (common.supportedMessages.health) asks during its deep check: the
+                // answer comes from what the instance already knows
+                if (obj.callback) {
+                    void this.getHealth(obj.message)
+                        .catch((err: unknown): { error: string } => ({ error: String(err) }))
+                        .then(answer => this.sendTo(obj.from, obj.command, answer, obj.callback));
+                }
+                break;
+            }
+
             case 'getIoBrokerDataDir': {
                 if (obj.callback) {
                     this.sendTo(
@@ -2410,6 +2578,7 @@ class JavaScript extends Adapter {
                                         tsCompiled = this.tsServer.compile(filename, transformedSource);
                                     } catch (err: unknown) {
                                         this.log.error(`${obj._id}: TypeScript compilation failed:\n${err as Error}`);
+                                        this.noteGlobalScriptProblem(obj, 'compile', String(err));
                                         continue;
                                     }
 
@@ -2448,6 +2617,11 @@ class JavaScript extends Adapter {
                                         });
                                     } else {
                                         this.log.error(`${obj._id}: TypeScript compilation failed:\n${errors}`);
+                                        this.noteGlobalScriptProblem(
+                                            obj,
+                                            'compile',
+                                            firstTsError(tsCompiled.diagnostics),
+                                        );
                                         continue;
                                     }
                                 }
@@ -2460,6 +2634,20 @@ class JavaScript extends Adapter {
                                 // javascript
                                 const sourceCode = obj.common.source;
                                 this.globalScript += `${sourceCode}\n`;
+                                // Every script gets this code in front of its own: with a syntax error in it, no
+                                // script can start. Only parsed, as in the wrapper of createVM(), not run.
+                                try {
+                                    new Script(`(async () => {\n${sourceCode}\n})();`, { filename: obj._id });
+                                } catch (err: unknown) {
+                                    // the line of the wrapper does not count
+                                    this.noteGlobalScriptProblem(
+                                        obj,
+                                        'syntax',
+                                        this.errorDetail(err, where =>
+                                            where.replace(/:(\d+)/, (_m, n: string) => `:${Number(n) - 1}`),
+                                        ),
+                                    );
+                                }
 
                                 // The declarations let TypeScripts use the functions defined in global
                                 // JavaScripts. Generating them means building the whole TypeScript program,
@@ -2547,6 +2735,7 @@ class JavaScript extends Adapter {
                         this.log.error(`The Mirror directory is not allowed to be a central ioBroker directory!`);
                         this.log.error(`Directory ${this.config.mirrorPath} is not allowed to mirror files!`);
                         mirrorForbidden = true;
+                        this.mirrorForbidden = true;
                         break;
                     }
                 }
@@ -2579,6 +2768,7 @@ class JavaScript extends Adapter {
                         this.log.error(
                             `${id}: Script is calling setState more than ${this.config.maxSetStatePerMinute} times per minute! Stopping Script now! Please check your script!`,
                         );
+                        this.scriptProblems.set(id, { kind: 'limit', limit: this.config.maxSetStatePerMinute });
                         void this.stopScript(id);
                     }
                 } else if (this.scripts[id].setStatePerMinuteProblemCounter > 0) {
@@ -3213,6 +3403,8 @@ class JavaScript extends Adapter {
             .filter(d => d);
 
         this.log.debug(`Custom libraries in config: "${this.config.libraries}": ${JSON.stringify(libraries)}`);
+        // the settings change only with a restart of the instance
+        this.libraryProblems.clear();
 
         let installedNodeModules: string[] = [];
         const keepModules: string[] = [];
@@ -3258,9 +3450,11 @@ class JavaScript extends Adapter {
                         (this.mods as Record<string, any>)[moduleName] = importedModule.default ?? importedModule;
                     } else {
                         this.log.warn(`Cannot install custom npm package "${moduleName}@${version}"`);
+                        this.libraryProblems.set(lib, undefined);
                     }
                 } catch (err: unknown) {
                     this.log.warn(`Cannot install custom npm package "${moduleName}@${version}": ${err as Error}`);
+                    this.libraryProblems.set(lib, String(err));
                 }
             } else if (!existsSync(`${__dirname}/node_modules/${depName}/package.json`)) {
                 // js-controller < 6.x
@@ -3271,6 +3465,7 @@ class JavaScript extends Adapter {
                     this.log.info(`Installed custom npm package (legacy mode): "${lib}"`);
                 } catch (err: any) {
                     this.log.warn(`Cannot install custom npm package "${lib}" (legacy mode): ${err.toString()}`);
+                    this.libraryProblems.set(lib, String(err));
                 }
             }
         }
@@ -3334,6 +3529,7 @@ class JavaScript extends Adapter {
             } as JsScript;
         } catch (err: unknown) {
             this.logError(name, `compile failed at`, err as Error);
+            this.noteScriptProblem(name, 'syntax', this.errorDetail(err));
             return false;
         }
     }
@@ -3396,6 +3592,7 @@ class JavaScript extends Adapter {
                     c: 'execute',
                 });
                 this.logError(name, 'Error by run:', err as Error);
+                this.noteScriptProblem(name, 'start', this.errorDetail(err));
             }
         }
     }
@@ -3887,6 +4084,11 @@ class JavaScript extends Adapter {
     }
 
     async prepareScript(obj: ioBroker.ScriptObject): Promise<boolean> {
+        if (obj?._id) {
+            // started anew (or not at all): what was wrong is found again
+            this.scriptProblems.delete(obj._id);
+            this.nanDelayScripts.delete(obj._id);
+        }
         if (obj?.common?.enabled && this.debugState.scriptName === obj._id) {
             const id = obj._id;
             await this.debugStop();
@@ -3908,6 +4110,7 @@ class JavaScript extends Adapter {
             const nameId = name.substring(SCRIPT_CODE_MARKER.length);
             if (!nameId.length || nameId.endsWith('.')) {
                 this.log.error(`${name}: Script name "${name}" is invalid!`);
+                this.noteScriptProblem(name, 'other', `Script name "${name}" is invalid`);
                 return false;
             }
             const idActive = `scriptEnabled.${nameId}`;
@@ -3931,6 +4134,7 @@ class JavaScript extends Adapter {
                 // Javascript
                 this.log.info(`${name}: start JavaScript (${obj.common.engineType})`);
                 if (obj.common.engineType === 'Blockly' && hasNaNDelay(obj.common.source)) {
+                    this.nanDelayScripts.add(name);
                     this.log.warn(
                         `${name}: a pause or a delay of this script is "NaN" ms, so it does not wait. The editor made "NaN" of a variable in the time field since version 10.1.0 - open the script in the editor and save it again (#2471)`,
                     );
@@ -3981,6 +4185,7 @@ class JavaScript extends Adapter {
                         tsCompiled = this.tsServer.compile(filename, transformedSource);
                     } catch (err: unknown) {
                         this.log.error(`${obj._id}: TypeScript compilation failed:\n${err as Error}`);
+                        this.noteScriptProblem(name, 'compile', String(err));
                         return false;
                     }
 
@@ -4004,6 +4209,7 @@ class JavaScript extends Adapter {
                         });
                     } else {
                         this.log.error(`${name}: TypeScript compilation failed:\n${errors}`);
+                        this.noteScriptProblem(name, 'compile', firstTsError(tsCompiled.diagnostics));
                         return false;
                     }
                 }
@@ -4021,6 +4227,7 @@ class JavaScript extends Adapter {
             }
 
             this.log.warn(`${obj._id}: Unknown engine type: ${obj.common.engineType}`);
+            this.noteScriptProblem(name, 'other', `Unknown engine type: ${obj.common.engineType}`);
             return false;
         }
 

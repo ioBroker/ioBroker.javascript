@@ -15,8 +15,10 @@ import {
     type Stats,
     type FSWatcher,
 } from 'node:fs';
+import { access } from 'node:fs/promises';
 import { join, normalize, dirname, extname } from 'node:path';
 import type { ScriptType } from '../types';
+import type { MirrorProblem } from './health';
 import { isFbdSource } from './fb/graph';
 import { escapeRegExp } from './tools';
 
@@ -27,6 +29,30 @@ const MODE_0777 = 511;
  * update of the script and one restart (#2467).
  */
 export const FILE_CHANGE_DEBOUNCE_MS = 300;
+
+/** How long `getProblem()` waits for the mirror directory: the stat of an unmounted network share may hang */
+export const ACCESS_TIMEOUT_MS = 2000;
+
+/**
+ * Whether a path can be reached, without waiting longer than the time limit
+ *
+ * @param path the directory
+ * @param timeoutMs how long to wait
+ */
+async function reachable(path: string, timeoutMs: number): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    const result = await Promise.race([
+        access(path).then(
+            () => true,
+            () => false,
+        ),
+        new Promise<boolean>(resolve => {
+            timer = setTimeout(() => resolve(false), timeoutMs);
+        }),
+    ]);
+    clearTimeout(timer);
+    return result;
+}
 
 /**
  * The number of the instance that mirrors, from the setting `mirrorInstance`.
@@ -64,6 +90,10 @@ export class Mirror {
     private readonly diskList: Record<string, { ts: number; source: string; name: string }>;
     private dbList: Record<string, ioBroker.BaseObject> = {};
     private ready = false;
+    /** The mirror directory could not be created: nothing is mirrored */
+    private createError: string | null = null;
+    /** The folders that cannot be watched, with the error */
+    private readonly watchErrors: Record<string, string> = {};
 
     constructor(options: { diskRoot: string; adapter: ioBroker.Adapter; log?: ioBroker.Logger }) {
         if (!options.adapter) {
@@ -106,6 +136,7 @@ export class Mirror {
                 mkdirSync(this.diskRoot);
             } catch (err: unknown) {
                 this.log.error(`Cannot create directory ${this.diskRoot}: ${err as Error}`);
+                this.createError = String(err);
                 return;
             }
         }
@@ -156,8 +187,10 @@ export class Mirror {
                 }
             });
         } catch (err: unknown) {
+            this.watchErrors[root_] = String(err);
             return this.log.warn(`Error while trying to watch folder ${root_}: ${err as Error}`);
         }
+        delete this.watchErrors[root_];
 
         if (!this.watchedFolder[root_]) {
             this.log.info(`Watch ${root_}`);
@@ -169,6 +202,9 @@ export class Mirror {
             } catch (err: any) {
                 this.log.error(`Could not watch folder ${root_}: ${err.message}`);
                 this.log.error(`Please check that no other processes change data in the mirror directory!`);
+                this.watchErrors[root_] = String(err?.message || err);
+                // there is no watcher to listen to
+                return;
             }
 
             this.watchedFolder[root_].on('error', () => {
@@ -695,6 +731,28 @@ export class Mirror {
         if (this.diskList[id]) {
             delete this.diskList[id];
         }
+    }
+
+    /**
+     * What keeps the mirroring from working now, for the system health of admin; `null` if it works
+     *
+     * @param timeoutMs how long to wait for the directory: an unmounted network share may not answer
+     */
+    async getProblem(timeoutMs: number = ACCESS_TIMEOUT_MS): Promise<MirrorProblem | null> {
+        if (this.createError !== null) {
+            return { kind: 'create', path: this.diskRoot, detail: this.createError };
+        }
+        if (!(await reachable(this.diskRoot, timeoutMs))) {
+            return { kind: 'access', path: this.diskRoot };
+        }
+        for (const folder of Object.keys(this.watchErrors)) {
+            // a folder that is gone (e.g. deleted right after it was created) needs no watcher
+            if (await reachable(folder, timeoutMs)) {
+                return { kind: 'watch', path: folder, detail: this.watchErrors[folder] };
+            }
+            delete this.watchErrors[folder];
+        }
+        return null;
     }
 
     /** Stops all watchers and drops the changes that were not processed yet */

@@ -229,6 +229,8 @@ export interface JsScript {
      * timers, schedules or subscriptions anymore: nobody would stop them (#1756).
      */
     stopped?: boolean;
+    /** The outdated functions the script called, e.g. `request`, for the system health of admin */
+    deprecated?: Set<string>;
 }
 
 export type AstroRule = {
