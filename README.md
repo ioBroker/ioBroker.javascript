@@ -36,6 +36,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Reports to the system health of admin 8.4: scripts that do not run (and why), global scripts with errors, npm modules that failed, mirror problems
+
 ### 10.7.4 (2026-12-11)
 * (@GermanBluefox) Contains the changes of 10.7.3, which was not published
 
