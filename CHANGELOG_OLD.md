@@ -1,4 +1,8 @@
 The newest change log is in README.md
+## 10.7.0 (2026-12-04)
+* (@GermanBluefox) Recipes in JavaScript and TypeScript: the editor applies, updates and exports them like Blockly recipes; a placeholder in code becomes a complete value, e.g. `"hm-rpc.0.ABC.1.STATE"` ([docs](docs/en/recipes.md))
+* (@GermanBluefox) Fixed: "Export as recipe" named a state input after the device, when a state was chosen instead of its device
+
 ## 10.6.4 (2026-12-04)
 * (@GermanBluefox) Updated packages
 

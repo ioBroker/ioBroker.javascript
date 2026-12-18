@@ -2915,23 +2915,6 @@ class JavaScript extends adapter_core_1.Adapter {
         }
     }
     /**
-     * Run an ad-hoc script sent via the `execute` message and return everything it logged.
-     *
-     * The script is compiled (JavaScript or TypeScript), executed with the same sandbox API as a
-     * regular script (verbose by default, so internal operations like setState/subscribe are logged
-     * too), left running for `timeout` ms to collect asynchronous output, and afterwards stopped and
-     * fully cleaned up (timers, subscriptions, schedules). It is ephemeral: no script object or
-     * states are created.
-     *
-     * Expected `message`:
-     * - `source` / `code` (string, required) – the script source
-     * - `engineType` (string, optional) – `TypeScript/ts` to compile as TypeScript, otherwise JavaScript
-     * - `verbose` (boolean, optional, default `true`) – log internal sandbox operations
-     * - `logLevel` (silly|debug|info|warn|error, optional, default `silly`) – minimum severity to return
-     * - `timeout` (number ms, optional, default 5000, clamped to 0…60000) – collection window
-     * - `maxLogs` (number, optional, default 5000) – cap on returned log lines
-     */
-    /**
      * Check a script without running it: the syntax of a JavaScript, the diagnostics of the TypeScript compiler
      * with the declarations of the global scripts for a TypeScript. `wouldRun` tells whether this instance would
      * run it with its settings: a TypeScript with errors only if the setting "no emit on error" is off.
@@ -2971,6 +2954,23 @@ class JavaScript extends adapter_core_1.Adapter {
             problems,
         };
     }
+    /**
+     * Run an ad-hoc script sent via the `execute` message and return everything it logged.
+     *
+     * The script is compiled (JavaScript or TypeScript), executed with the same sandbox API as a
+     * regular script (verbose by default, so internal operations like setState/subscribe are logged
+     * too), left running for `timeout` ms to collect asynchronous output, and afterwards stopped and
+     * fully cleaned up (timers, subscriptions, schedules). It is ephemeral: no script object or
+     * states are created.
+     *
+     * Expected `message`:
+     * - `source` / `code` (string, required) – the script source
+     * - `engineType` (string, optional) – `TypeScript/ts` to compile as TypeScript, otherwise JavaScript
+     * - `verbose` (boolean, optional, default `true`) – log internal sandbox operations
+     * - `logLevel` (silly|debug|info|warn|error, optional, default `silly`) – minimum severity to return
+     * - `timeout` (number ms, optional, default 5000, clamped to 0…60000) – collection window
+     * - `maxLogs` (number, optional, default 5000) – cap on returned log lines
+     */
     async executeScript(message) {
         const LEVELS = ['silly', 'debug', 'info', 'warn', 'error'];
         const source = message?.source ?? message?.code;

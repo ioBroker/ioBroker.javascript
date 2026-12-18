@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "javascript",
-    "version": "10.7.4",
+    "version": "10.7.5",
     "blockedVersions": [
       "8.0.0",
       "8.0.1"
@@ -40,6 +40,19 @@
       "Matthias Kleine <info@haus-automatisierung.com>"
     ],
     "news": {
+      "10.7.5": {
+        "en": "Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written",
+        "de": "Hinzugefügt: `CheckScript` prüft JavaScript oder TypeScript, ohne es auszuführen (Syntax, Fehler des TypeScript-Compilers mit den Deklarationen der globalen Skripts) und benennt Zeile und Spalte jedes Problems wie geschrieben",
+        "ru": "Добавлено: сообщение `CheckScript` проверяет JavaScript или TypeScript без его запуска (синтаксис, ошибки компилятора TypeScript с объявлениями глобальных скриптов) и называет строку и столбец каждой проблемы в исходном коде в том виде, в каком они написаны",
+        "pt": "Adicionado: a mensagem `checkScript` verifica um JavaScript ou TypeScript sem executá-lo (sintaxe, erros do compilador com as declarações dos scripts globais) e nomeia a linha e coluna de cada problema na fonte",
+        "nl": "Toegevoegd: het bericht `CheckScript` controleert een JavaScript of TypeScript zonder het uit te voeren (syntaxis, fouten van de TypeScript-compiler met de declaraties van de globale scripts) en noemt de regel en kolom van elk probleem in de bron zoals geschreven",
+        "fr": "Ajouté : le message `CheckScript` vérifie un JavaScript ou un TypeScript sans le lancer (syntaxe, erreurs du compilateur TypeScript dans les déclarations des scripts globaux) et nomme la ligne et la colonne de chaque problème de la source comme écrit",
+        "it": "Aggiunto: il messaggio `CheckScript` controlla un JavaScript o TypeScript senza eseguirlo (sintassi, errori del compilatore TypeScript con le dichiarazioni degli script globali) e nomina la riga e la colonna di ogni problema nel sorgente",
+        "es": "Añadido: message `CheckScript` comprueba un JavaScript o TypeScript sin ejecutarlo (sintaxis, errores del compilador de TypeScript con las declaraciones de los guiones globales) y nombra la línea y la columna de cada problema del código fuente tal como está escrito",
+        "pl": "Dodano: komunikat `CheckScript` sprawdza JavaScript lub TypeScript bez jego uruchamiania (składnia, błędy kompilatora TypeScript z deklaracjami globalnych skryptów) i nazywa wiersz i kolumnę każdego problemu w źródle tak, jak napisano",
+        "uk": "Додано: повідомлення `CheckScript` перевіряє JavaScript або TypeScript, не запустивши його (синтаксис, помилки компілятора TypeScript з оголошеннями глобальних скриптів) і називає рядок і стовпець кожної проблеми в джерелі як написано",
+        "zh-cn": "新增：消息 `checkScript` 在不运行的情况下检查 JavaScript 或 TypeScript（语法、TypeScript 编译器在全局脚本声明中的错误），并将源代码中每个问题的行和列命名为书面形式"
+      },
       "10.7.4": {
         "en": "Contains the changes of 10.7.3, which was not published",
         "de": "Enthält Änderungen von 10.7.3, nicht veröffentlicht",
@@ -117,19 +130,6 @@
         "pl": "Zaktualizowane pakiety",
         "uk": "Оновлені пакети",
         "zh-cn": "更新的软件包"
-      },
-      "10.6.3": {
-        "en": "Fixed: the AI chat stopped with \"toLowerCase is not a function\" when an object in the installation has a name or role that is not a text (e.g. a number)",
-        "de": "Behoben: Der KI-Chat endete mit „toLowerCase is not a function“, wenn ein Objekt in der Installation keinen Text hat (z. B. eine Zahl)",
-        "ru": "Исправлено: чат с искусственным интеллектом останавливался с сообщением «ToLowerCase не является функцией», когда имя или роль объекта в установке не являются текстом (например, цифрой)",
-        "pt": "Corrigido: o chat de IA parava com “ToLowercase não é uma função” quando um objeto na instalação tem um nome ou função que não é texto (ex. um número)",
-        "nl": "Opgelost: de AI-chat stopte met „ToLowerCase is geen functie” wanneer een object in de installatie een naam of rol heeft die geen tekst is (bijvoorbeeld een nummer)",
-        "fr": "Corrigé : le chat IA s'arrêtait avec « ToLowerCase is not a function » lorsqu'un objet de l'installation a un nom ou un rôle autre qu'un texte (par exemple un chiffre)",
-        "it": "Risolto: la chat AI si fermava con «ToLowerCase non è una funzione» quando un oggetto ha un nome o un ruolo diverso da testo (ad es. numero)",
-        "es": "Corregido: el chat de la IA paraba con «ToLowerCase no es una función» cuando un objeto de la instalación tiene un nombre o un rol que no es un texto (p. ej., un número)",
-        "pl": "Naprawiono: czat AI zatrzymał się z „ToLowerCase nie jest funkcją”, gdy obiekt w instalacji ma nazwę lub rolę, która nie jest tekstem (np. liczbą)",
-        "uk": "Виправлено: чат AI зупинився з «ToLowerCase не є функцією», коли об'єкт в установці має ім'я або роль, яка не є текстом (наприклад, номер)",
-        "zh-cn": "修复：当安装中的对象的名称或角色不是文本（例如数字）时，AI 聊天会停止，并显示 “toLowerCase 不是函数”"
       }
     },
     "platform": "Javascript/Node.js",
