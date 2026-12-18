@@ -54,6 +54,7 @@ import type { FbDebugCommand, FbDebugStatus } from './lib/fb/types';
 import { AiBackend } from '@iobroker/ai-core';
 import { JS_AI_ALIASES, jsActiveAiSettings, jsAiSettings } from './lib/ai';
 import { COMMANDS, HELP } from './lib/help';
+import { checkJavaScript, placeInSource, type ScriptProblem } from './lib/checkScript';
 import {
     addVersion,
     describeSource,
@@ -2172,6 +2173,19 @@ class JavaScript extends Adapter {
                 }
                 break;
             }
+
+            case 'checkScript': {
+                if (obj.callback) {
+                    let result: Record<string, unknown>;
+                    try {
+                        result = this.checkScript(obj.message);
+                    } catch (err: unknown) {
+                        result = { ok: false, error: `Internal error: ${err as Error}`, problems: [] };
+                    }
+                    this.sendTo(obj.from, obj.command, result, obj.callback);
+                }
+                break;
+            }
         }
     }
 
@@ -3398,6 +3412,53 @@ class JavaScript extends Adapter {
                 this.logError(name, 'Error by run:', err as Error);
             }
         }
+    }
+
+    /**
+     * Check a script without running it: the syntax of a JavaScript, the diagnostics of the TypeScript compiler
+     * with the declarations of the global scripts for a TypeScript. `wouldRun` tells whether this instance would
+     * run it with its settings: a TypeScript with errors only if the setting "no emit on error" is off.
+     *
+     * @param message the message
+     * @param message.source the source
+     * @param message.code the source, if `source` is not given
+     * @param message.engineType "Javascript/js" (default) or "TypeScript/ts"
+     */
+    checkScript(message: { source?: string; code?: string; engineType?: string }): {
+        ok: boolean;
+        error?: string;
+        engineType?: 'Javascript/js' | 'TypeScript/ts';
+        wouldRun?: boolean;
+        problems: ScriptProblem[];
+    } {
+        const source: unknown = message?.source ?? message?.code;
+        const engineTypeStr = (message?.engineType || '').toString().toLowerCase();
+        const isTypeScript = engineTypeStr.startsWith('typescript') || engineTypeStr === 'ts';
+        const engineType: 'Javascript/js' | 'TypeScript/ts' = isTypeScript ? 'TypeScript/ts' : 'Javascript/js';
+        if (typeof source !== 'string') {
+            return { ok: false, error: 'No source code provided', engineType, problems: [] };
+        }
+        if (!isTypeScript) {
+            const problems = checkJavaScript(source);
+            return { ok: !problems.length, engineType, wouldRun: !problems.length, problems };
+        }
+        const transformed = transformScriptBeforeCompilation(source, false);
+        this.prepareTypings(true);
+        // One file name for all checks: the compiler keeps the files it saw
+        const compiled = this.tsServer.compile(scriptIdToTSFilename(`${SCRIPT_CODE_MARKER}__check__`), transformed);
+        const problems: ScriptProblem[] = compiled.diagnostics
+            .filter(diagnostic => diagnostic.type === 'error' || diagnostic.type === 'warning')
+            .map(diagnostic => ({
+                severity: diagnostic.type as 'error' | 'warning',
+                ...placeInSource(source, transformed, diagnostic.lineNr, diagnostic.charNr),
+                message: diagnostic.description,
+            }));
+        return {
+            ok: !problems.some(problem => problem.severity === 'error'),
+            engineType,
+            wouldRun: compiled.success,
+            problems,
+        };
     }
 
     /**
