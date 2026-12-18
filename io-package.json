@@ -939,6 +939,46 @@
         "write": false
       },
       "native": {}
+    },
+    {
+      "_id": "scriptEnabled",
+      "type": "folder",
+      "common": {
+        "name": {
+          "en": "Start and stop scripts",
+          "de": "Skripte starten und stoppen",
+          "ru": "Запуск и остановка скриптов",
+          "pt": "Iniciar e parar scripts",
+          "nl": "Scripts starten en stoppen",
+          "fr": "Démarrer et arrêter les scripts",
+          "it": "Avviare e fermare gli script",
+          "es": "Iniciar y detener scripts",
+          "pl": "Uruchamianie i zatrzymywanie skryptów",
+          "uk": "Запуск і зупинка скриптів",
+          "zh-cn": "启动和停止脚本"
+        }
+      },
+      "native": {}
+    },
+    {
+      "_id": "scriptProblem",
+      "type": "folder",
+      "common": {
+        "name": {
+          "en": "Problems of scripts",
+          "de": "Probleme der Skripte",
+          "ru": "Проблемы скриптов",
+          "pt": "Problemas dos scripts",
+          "nl": "Problemen van scripts",
+          "fr": "Problèmes des scripts",
+          "it": "Problemi degli script",
+          "es": "Problemas de los scripts",
+          "pl": "Problemy skryptów",
+          "uk": "Проблеми скриптів",
+          "zh-cn": "脚本问题"
+        }
+      },
+      "native": {}
     }
   ]
 }
