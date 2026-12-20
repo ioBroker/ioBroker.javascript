@@ -181,7 +181,8 @@ The control blocks:
     `YMIN`, and the controller goes on from there - e.g. after a restart because a block was moved. Connect a
     `STATE_IN` of the state that `Y` is written to with `Y0`: the inputs are read before the first cycle, so `Y0` is
     the last value of the controller. A state without a value gives `0`. This needs an integral part; with `TN` 0, `Y`
-    is the P part. `MAN` and `RST` go first.
+    is the P part. Also with `HOLD` or in the dead band, `Y` begins at `Y0` and stays there. `MAN` and `RST` go
+    first.
   - The output `RUN` is `TRUE` while the controller works, that is, none of `MAN`, `RST` and `HOLD` is active; in the
     dead band `RUN` stays `TRUE`.
   - The output `QMIN` is `TRUE` while `Y` is at `YMIN`, `QMAX` while it is at `YMAX`, e.g. to switch on a second

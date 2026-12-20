@@ -1325,6 +1325,19 @@ describe('FBD: control blocks', () => {
         const reset = runtime.PID();
         reset.run(20, 19.7, 2, 60000, 0, 10, 80, true, 0, true, ...args, 6.857, true);
         assert.equal(reset.Y, 10, 'RST');
+        // in the dead band Y begins at Y0 and stays there
+        const band = runtime.PID();
+        band.run(20, 19.9, 2, 60000, 0, 0, 100, false, 0, true, false, false, 0, 0.5, false, 6.857, true);
+        assert.equal(band.Y, 6.857, 'dead band');
+        band.run(20, 20.1, 2, 60000, 0, 0, 100, false, 1000, false, false, false, 0, 0.5, false, 6.857, true);
+        assert.equal(band.Y, 6.857, 'stays in the dead band');
+        // with HOLD Y begins at Y0, without START_Y0 at 0 as before
+        const hold = runtime.PID();
+        hold.run(20, 19.7, 2, 60000, 0, 0, 100, false, 0, true, true, false, 0, 0, false, 6.857, true);
+        assert.equal(hold.Y, 6.857, 'HOLD');
+        const holdOff = runtime.PID();
+        holdOff.run(20, 19.7, 2, 60000, 0, 0, 100, false, 0, true, true, false, 0, 0, false, 6.857, false);
+        assert.equal(holdOff.Y, 0, 'HOLD without START_Y0');
     });
 
     it('passes HOLD and INV of a PID in a diagram', async () => {

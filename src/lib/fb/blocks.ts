@@ -416,8 +416,9 @@ export class Pt1Block {
  *   also with MAN or RST; RUN tells whether the controller put it there. They came with runtime 1.10.
  * - With START_Y0, Y begins at Y0 (within YMIN..YMAX) when the script starts, e.g. at the last value of
  *   the output read with STATE_IN, instead of at 0 or YMIN: the integral part takes the rest, and the
- *   controller goes on from there. Without an integral part (TN 0) Y is the P part, as before. MAN and
- *   RST go first. Y0 and START_Y0 came with runtime 1.12.
+ *   controller goes on from there. Without an integral part (TN 0) Y is the P part, as before. Also
+ *   with HOLD or in the dead band, Y begins at Y0 and stays there. MAN and RST go first. Y0 and
+ *   START_Y0 came with runtime 1.12.
  *
  * Priority: MAN, then RST, then HOLD, then the dead band. The arguments after `firstScan` came with
  * runtime 1.6; code of older versions leaves them out.
@@ -456,8 +457,15 @@ export class PidBlock {
         this.RUN = !MAN && !RST && !HOLD;
 
         if (MAN || (!RST && (HOLD || (DB > 0 && Math.abs(SP - PV) <= DB)))) {
-            // Y is given or held; the integral part follows it for a smooth take-over
-            this.Y = Math.min(high, Math.max(low, MAN ? YMAN : this.Y));
+            // Y is given or held; the integral part follows it for a smooth take-over. Held at the start,
+            // Y is Y0 with START_Y0 - also without an integral part, as Y is only held
+            let held = this.Y;
+            if (MAN) {
+                held = YMAN;
+            } else if (firstScan && START_Y0 && Number.isFinite(Y0)) {
+                held = Y0;
+            }
+            this.Y = Math.min(high, Math.max(low, held));
             this.integral = TN > 0 ? this.Y - proportional : 0;
             this.derivative = 0;
             this.lastPV = PV;
