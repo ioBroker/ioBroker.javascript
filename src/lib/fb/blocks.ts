@@ -414,6 +414,10 @@ export class Pt1Block {
  *   dead band, where Y stays. It came with runtime 1.8; code of older versions does not read it.
  * - QMIN is true while Y is at the lower limit, QMAX while it is at the upper one - in every mode, so
  *   also with MAN or RST; RUN tells whether the controller put it there. They came with runtime 1.10.
+ * - With START_Y0, Y begins at Y0 (within YMIN..YMAX) when the script starts, e.g. at the last value of
+ *   the output read with STATE_IN, instead of at 0 or YMIN: the integral part takes the rest, and the
+ *   controller goes on from there. Without an integral part (TN 0) Y is the P part, as before. MAN and
+ *   RST go first. Y0 and START_Y0 came with runtime 1.12.
  *
  * Priority: MAN, then RST, then HOLD, then the dead band. The arguments after `firstScan` came with
  * runtime 1.6; code of older versions leaves them out.
@@ -442,6 +446,8 @@ export class PidBlock {
         YMAN = 0,
         DB = 0,
         INV = false,
+        Y0 = 0,
+        START_Y0 = false,
     ): void {
         const low = Math.min(YMIN, YMAX);
         const high = Math.max(YMIN, YMAX);
@@ -468,9 +474,16 @@ export class PidBlock {
             return;
         }
 
+        // Y0 when Y begins there - P + I would be off by a rounding error
+        let start: number | undefined;
         if (firstScan) {
-            this.integral = 0;
             this.derivative = 0;
+            this.integral = 0;
+            if (START_Y0 && TN > 0 && Number.isFinite(Y0)) {
+                // Y begins at Y0: the integral part takes what the P part leaves
+                start = Math.min(high, Math.max(low, Y0));
+                this.integral = start - proportional;
+            }
         } else if (dt > 0) {
             if (TV > 0) {
                 const raw = (-KP * TV * (INV ? this.lastPV - PV : PV - this.lastPV)) / dt;
@@ -480,7 +493,7 @@ export class PidBlock {
             }
             this.integral = TN > 0 ? this.integral + (KP * error * dt) / TN : 0;
         }
-        let y = proportional + this.integral + this.derivative;
+        let y = start ?? proportional + this.integral + this.derivative;
         if (TN > 0) {
             // anti-windup: the integral part goes no further than where Y reaches a limit, also at the
             // start and after RST, so Y begins at the limit and leaves it at once when the error turns.

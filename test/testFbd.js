@@ -1295,6 +1295,38 @@ describe('FBD: control blocks', () => {
         }
     });
 
+    it('starts the PID controller at Y0 with START_Y0 (#2548)', () => {
+        const args = [false, false, 0, 0, false];
+        // with an integral part: Y begins at Y0 and goes on from there
+        const pid = runtime.PID();
+        pid.run(20, 19.7, 2, 60000, 0, 0, 100, false, 0, true, ...args, 6.857, true);
+        assert.equal(pid.Y, 6.857, 'Y0');
+        pid.run(20, 19.7, 2, 60000, 0, 0, 100, false, 1000, false, ...args, 6.857, true);
+        assert.ok(pid.Y > 6.857 && pid.Y < 7, `goes on from Y0: ${pid.Y}`);
+        // Y0 beyond the limits
+        const high = runtime.PID();
+        high.run(20, 20, 2, 60000, 0, 10, 80, false, 0, true, ...args, 200, true);
+        assert.deepEqual([high.Y, high.QMAX], [80, true], 'YMAX');
+        const low = runtime.PID();
+        low.run(20, 20, 2, 60000, 0, 10, 80, false, 0, true, ...args, -5, true);
+        assert.deepEqual([low.Y, low.QMIN], [10, true], 'YMIN');
+        // without START_Y0 nothing changes
+        const off = runtime.PID();
+        off.run(20, 19.7, 2, 60000, 0, 0, 100, false, 0, true, ...args, 6.857, false);
+        assert.equal(off.Y, 2 * (20 - 19.7), 'P part');
+        // without an integral part Y is the P part
+        const p = runtime.PID();
+        p.run(20, 19.7, 2, 0, 0, 0, 100, false, 0, true, ...args, 6.857, true);
+        assert.equal(p.Y, off.Y, 'TN 0');
+        // MAN and RST go first
+        const manual = runtime.PID();
+        manual.run(20, 19.7, 2, 60000, 0, 0, 100, false, 0, true, false, true, 50, 0, false, 6.857, true);
+        assert.equal(manual.Y, 50, 'MAN');
+        const reset = runtime.PID();
+        reset.run(20, 19.7, 2, 60000, 0, 10, 80, true, 0, true, ...args, 6.857, true);
+        assert.equal(reset.Y, 10, 'RST');
+    });
+
     it('passes HOLD and INV of a PID in a diagram', async () => {
         const d = diagram();
         const temp = d.add('STATE_IN', 0, 0, { oid: 'x.0.temp', type: 'REAL' });

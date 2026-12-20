@@ -177,6 +177,11 @@ The control blocks:
   - `HOLD` keeps `Y` as it is, like while something is switched over that the controller should not react to.
   - `DB` is a dead band: while `PV` is no further than `DB` from `SP`, `Y` stays as it is. `0` switches it off.
   - `MAN` puts out `YMAN` instead (manual mode).
+  - With `START_Y0`, `Y` begins at `Y0` (limited to `YMIN`..`YMAX`) when the script starts, instead of at `0` or
+    `YMIN`, and the controller goes on from there - e.g. after a restart because a block was moved. Connect a
+    `STATE_IN` of the state that `Y` is written to with `Y0`: the inputs are read before the first cycle, so `Y0` is
+    the last value of the controller. A state without a value gives `0`. This needs an integral part; with `TN` 0, `Y`
+    is the P part. `MAN` and `RST` go first.
   - The output `RUN` is `TRUE` while the controller works, that is, none of `MAN`, `RST` and `HOLD` is active; in the
     dead band `RUN` stays `TRUE`.
   - The output `QMIN` is `TRUE` while `Y` is at `YMIN`, `QMAX` while it is at `YMAX`, e.g. to switch on a second
