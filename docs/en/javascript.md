@@ -120,6 +120,8 @@ globalFn('test');
 Create two instances of javascript adapter: one "test" and one "production".
 After the script is tested in the "test" instance, it can be moved to "production". By that you can restart the "test" instance as you want.
 
+This separation does not cover global scripts. Creating, changing or deleting an enabled global script, or switching one on or off, restarts **every** instance of the javascript adapter, "production" as well as "test": each instance loads all global scripts, whatever instance is selected in them. The log of each instance shows `Global Script <id> updated. Restart instance.` (or `Active global Script <id> created/deleted. Restart instance.`). Change global scripts at a quiet moment and keep values that must survive a restart in states.
+
 ## The following functions can be used in scripts:
 
 ### require - load some module
@@ -129,6 +131,8 @@ const mod = require('module_name');
 The following modules are preloaded: `node:dgram`, `node:crypto`, `node:dns`, `node:events`, `node:fs`, `node:http`, `node:https`, `node:http2`, `node:net`, `node:os`, `node:path`, `node:util`, `node:stream`, `node:zlib`, `suncalc2`, `axios`, `wake_on_lan`, `request` (deprecated)
 
 To use other modules, enter the name (and version) of the module in the instance configuration. ioBroker will install the module. You can require and use it in your scripts afterwards.
+
+Scripts run in a context of their own. It has the built-in objects of JavaScript, but not the globals that Node.js adds, such as `URL`, `URLSearchParams`, `TextEncoder`, `structuredClone` and `fetch`: `new URL(...)` throws `ReferenceError: URL is not defined`. Load them from their module, for example `const { URL, URLSearchParams } = require('node:url');` or `const { TextEncoder } = require('node:util');`. For HTTP requests use [httpGet](#httpget) and [httpPost](#httppost).
 
 ### console - Gives out the message into log
 Usage is the same as in `javascript`
@@ -219,16 +223,16 @@ You can use the following parameters to specify the trigger:
 |             | Array      | name matched to a list of allowed names                                                                                                             |
 |             |            |                                                                                                                                                     |
 | change      | string     | "eq", "ne", "gt", "ge", "lt", "le", "any"                                                                                                           |
-|             | "eq"       | (equal)            New value must be equal to old one (state.val == oldState.val)                                                                   |
-|             | "ne"       | (not equal)        New value must be not equal to the old one (state.val != oldState.val) **If pattern is id-string this value is used by default** |
+|             | "eq"       | (equal)            New value must be equal to old one (state.val === oldState.val)                                                                  |
+|             | "ne"       | (not equal)        New value must be not equal to the old one (state.val !== oldState.val) **If pattern is id-string this value is used by default**|
 |             | "gt"       | (greater)          New value must be greater than old value (state.val > oldState.val)                                                              |
 |             | "ge"       | (greater or equal) New value must be greater or equal to old one (state.val >= oldState.val)                                                        |
 |             | "lt"       | (smaller)          New value must be smaller than old one (state.val < oldState.val)                                                                |
 |             | "le"       | (smaller or equal) New value must be smaller or equal to old value (state.val <= oldState.val)                                                      |
 |             | "any"      | Trigger will be raised if just the new value comes                                                                                                  |
 |             |            |                                                                                                                                                     |
-| val         | mixed      | New value must be equal to given one                                                                                                                |
-| valNe       | mixed      | New value must be not equal to given one                                                                                                            |
+| val         | mixed      | New value must be equal to given one, compared with `===` without type conversion: `val: true` does not match `1` or `"true"`                       |
+| valNe       | mixed      | New value must be not equal to given one, compared with `!==` without type conversion                                                               |
 | valGt       | mixed      | New value must be greater than given one                                                                                                            |
 | valGe       | mixed      | New value must be greater or equal to given one                                                                                                     |
 | valLt       | mixed      | New value must be smaller than given one                                                                                                            |
@@ -237,8 +241,8 @@ You can use the following parameters to specify the trigger:
 | ack         | boolean    | Acknowledged state of new value is equal to given one                                                                                               |
 | q           | number     | Quality code state of new value is equal to given one. You can use '*' for matching to any code. **If not provided q = 0 is set as pattern!**       |
 |             |            |                                                                                                                                                     |
-| oldVal      | mixed      | Previous value must be equal to given one                                                                                                           |
-| oldValNe    | mixed      | Previous value must be not equal to given one                                                                                                       |
+| oldVal      | mixed      | Previous value must be equal to given one, compared with `===` without type conversion                                                              |
+| oldValNe    | mixed      | Previous value must be not equal to given one, compared with `!==` without type conversion                                                          |
 | oldValGt    | mixed      | Previous value must be greater than given one                                                                                                       |
 | oldValGe    | mixed      | Previous value must be greater or equal to given one                                                                                                |
 | oldValLt    | mixed      | Previous value must be smaller than given one                                                                                                       |

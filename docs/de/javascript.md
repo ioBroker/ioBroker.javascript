@@ -120,6 +120,8 @@ globalFn('test');
 Es empfiehlt sich, zwei Instanzen des JavaScript-Adapters anzulegen: eine "test"- und eine "production"-Instanz.
 Nachdem das Skript in der "test"-Instanz getestet wurde, kann es nach "production" verschoben werden. So lässt sich die "test"-Instanz beliebig neu starten.
 
+Für globale Skripte gilt das nicht. Wird ein aktives globales Skript angelegt, geändert oder gelöscht oder ein globales Skript ein- oder ausgeschaltet, starten **alle** Instanzen des JavaScript-Adapters neu, "production" ebenso wie "test": Jede Instanz lädt alle globalen Skripte, egal welche Instanz darin ausgewählt ist. Im Log jeder Instanz steht dann `Global Script <id> updated. Restart instance.` (oder `Active global Script <id> created/deleted. Restart instance.`). Globale Skripte daher in einem ruhigen Moment ändern und Werte, die einen Neustart überstehen müssen, in States ablegen.
+
 ## Die folgenden Funktionen können in Skripten verwendet werden:
 
 ### require - Modul laden
@@ -129,6 +131,8 @@ const mod = require('module_name');
 Folgende Module sind bereits vorgeladen: `node:dgram`, `node:crypto`, `node:dns`, `node:events`, `node:fs`, `node:http`, `node:https`, `node:http2`, `node:net`, `node:os`, `node:path`, `node:util`, `node:stream`, `node:zlib`, `suncalc2`, `axios`, `wake_on_lan`, `request` (veraltet)
 
 Um andere Module zu verwenden, trägt man den Namen (und die Version) des Moduls in der Instanzkonfiguration ein. ioBroker installiert das Modul dann. Anschließend kann es in den Skripten geladen (require) und verwendet werden.
+
+Skripte laufen in einem eigenen Kontext. Er enthält die eingebauten Objekte von JavaScript, aber nicht die globalen Objekte, die Node.js hinzufügt, etwa `URL`, `URLSearchParams`, `TextEncoder`, `structuredClone` und `fetch`: `new URL(...)` wirft `ReferenceError: URL is not defined`. Man lädt sie aus ihrem Modul, zum Beispiel mit `const { URL, URLSearchParams } = require('node:url');` oder `const { TextEncoder } = require('node:util');`. Für HTTP-Anfragen gibt es [httpGet](#httpget) und [httpPost](#httppost).
 
 ### console - Gibt die Nachricht im Log aus
 Die Verwendung ist dieselbe wie in `javascript`
@@ -219,16 +223,16 @@ Folgende Parameter können zur Definition des Triggers verwendet werden:
 |             | Array    | Name ist in einer Liste erlaubter Namen enthalten                                                                                                                    |
 |             |          |                                                                                                                                                                      |
 | change      | string   | "eq", "ne", "gt", "ge", "lt", "le", "any"                                                                                                                            |
-|             | "eq"     | (gleich)              Neuer Wert muss gleich dem alten sein (state.val == oldState.val)                                                                              |
-|             | "ne"     | (ungleich)            Neuer Wert muss ungleich dem alten sein (state.val != oldState.val) **Ist das Muster ein ID-String, wird dieser Wert standardmäßig verwendet** |
+|             | "eq"     | (gleich)              Neuer Wert muss gleich dem alten sein (state.val === oldState.val)                                                                             |
+|             | "ne"     | (ungleich)            Neuer Wert muss ungleich dem alten sein (state.val !== oldState.val) **Ist das Muster ein ID-String, wird dieser Wert standardmäßig verwendet**|
 |             | "gt"     | (größer)              Neuer Wert muss größer als der alte sein (state.val > oldState.val)                                                                            |
 |             | "ge"     | (größer oder gleich)  Neuer Wert muss größer oder gleich dem alten sein (state.val >= oldState.val)                                                                  |
 |             | "lt"     | (kleiner)             Neuer Wert muss kleiner als der alte sein (state.val < oldState.val)                                                                           |
 |             | "le"     | (kleiner oder gleich) Neuer Wert muss kleiner oder gleich dem alten sein (state.val <= oldState.val)                                                                 |
 |             | "any"    | Trigger wird ausgelöst, sobald ein neuer Wert eintrifft                                                                                                              |
 |             |          |                                                                                                                                                                      |
-| val         | mixed    | Neuer Wert muss gleich dem angegebenen sein                                                                                                                          |
-| valNe       | mixed    | Neuer Wert muss ungleich dem angegebenen sein                                                                                                                        |
+| val         | mixed    | Neuer Wert muss gleich dem angegebenen sein, verglichen mit `===` ohne Typumwandlung: `val: true` passt nicht zu `1` oder `"true"`                                   |
+| valNe       | mixed    | Neuer Wert muss ungleich dem angegebenen sein, verglichen mit `!==` ohne Typumwandlung                                                                               |
 | valGt       | mixed    | Neuer Wert muss größer als der angegebene sein                                                                                                                       |
 | valGe       | mixed    | Neuer Wert muss größer oder gleich dem angegebenen sein                                                                                                              |
 | valLt       | mixed    | Neuer Wert muss kleiner als der angegebene sein                                                                                                                      |
@@ -237,8 +241,8 @@ Folgende Parameter können zur Definition des Triggers verwendet werden:
 | ack         | boolean  | Bestätigungsstatus (ack) des neuen Werts ist gleich dem angegebenen                                                                                                  |
 | q           | number   | Qualitätscode des neuen Werts ist gleich dem angegebenen. Mit '*' passt jeder Code. **Ist q nicht angegeben, wird q = 0 als Muster gesetzt!**                        |
 |             |          |                                                                                                                                                                      |
-| oldVal      | mixed    | Vorheriger Wert muss gleich dem angegebenen sein                                                                                                                     |
-| oldValNe    | mixed    | Vorheriger Wert muss ungleich dem angegebenen sein                                                                                                                   |
+| oldVal      | mixed    | Vorheriger Wert muss gleich dem angegebenen sein, verglichen mit `===` ohne Typumwandlung                                                                            |
+| oldValNe    | mixed    | Vorheriger Wert muss ungleich dem angegebenen sein, verglichen mit `!==` ohne Typumwandlung                                                                          |
 | oldValGt    | mixed    | Vorheriger Wert muss größer als der angegebene sein                                                                                                                  |
 | oldValGe    | mixed    | Vorheriger Wert muss größer oder gleich dem angegebenen sein                                                                                                         |
 | oldValLt    | mixed    | Vorheriger Wert muss kleiner als der angegebene sein                                                                                                                 |
