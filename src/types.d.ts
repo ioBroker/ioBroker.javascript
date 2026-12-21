@@ -230,6 +230,10 @@ export interface JsScript {
      * timers, schedules or subscriptions anymore: nobody would stop them (#1756).
      */
     stopped?: boolean;
+    /** The code is wrapped in an async function, so an error at its start is a rejected promise, not an exception */
+    wrappedAsync?: boolean;
+    /** The outdated functions the script called, e.g. `request`, for the system health of admin */
+    deprecated?: Set<string>;
     /** Notes the states the script reads and writes, for `getStateUsages`; not set for the scripts of `execute` */
     stateAccess?: StateAccessRecorder;
 }

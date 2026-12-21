@@ -915,6 +915,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 if (!sandbox.__engine.__deprecatedWarnings.includes(md)) {
                     sandbox.log(`request package is deprecated - please use httpGet (or a stable lib like axios) instead!`, 'warn');
                     sandbox.__engine.__deprecatedWarnings.push(md);
+                    (script.deprecated ||= new Set()).add(md);
                 }
             }
             if (mods[md]) {
@@ -1596,6 +1597,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 sandbox.log(`email(msg=${JSON.stringify(msg)})`, 'info');
             }
             sandbox.log(`email(msg=${JSON.stringify(msg)}) is deprecated. Please use sendTo instead!`, 'warn');
+            (script.deprecated ||= new Set()).add('email');
             adapter.sendTo('email', msg);
         },
         pushover: function (msg) {
@@ -1603,6 +1605,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 sandbox.log(`pushover(msg=${JSON.stringify(msg)})`, 'info');
             }
             sandbox.log(`pushover(msg=${JSON.stringify(msg)}) is deprecated. Please use sendTo instead!`, 'warn');
+            (script.deprecated ||= new Set()).add('pushover');
             adapter.sendTo('pushover', msg);
         },
         httpGet: function (url, options, callback) {

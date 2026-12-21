@@ -981,6 +981,7 @@ export function sandBox(
                         'warn',
                     );
                     sandbox.__engine.__deprecatedWarnings.push(md);
+                    (script.deprecated ||= new Set()).add(md);
                 }
             }
 
@@ -1787,6 +1788,7 @@ export function sandBox(
                 sandbox.log(`email(msg=${JSON.stringify(msg)})`, 'info');
             }
             sandbox.log(`email(msg=${JSON.stringify(msg)}) is deprecated. Please use sendTo instead!`, 'warn');
+            (script.deprecated ||= new Set()).add('email');
             adapter.sendTo('email', msg);
         },
         pushover: function (msg: string | PushoverOptions): void {
@@ -1794,6 +1796,7 @@ export function sandBox(
                 sandbox.log(`pushover(msg=${JSON.stringify(msg)})`, 'info');
             }
             sandbox.log(`pushover(msg=${JSON.stringify(msg)}) is deprecated. Please use sendTo instead!`, 'warn');
+            (script.deprecated ||= new Set()).add('pushover');
             adapter.sendTo('pushover', msg);
         },
         httpGet: function (

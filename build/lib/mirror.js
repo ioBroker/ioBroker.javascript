@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Mirror = exports.FILE_CHANGE_DEBOUNCE_MS = void 0;
+exports.Mirror = exports.ACCESS_TIMEOUT_MS = exports.FILE_CHANGE_DEBOUNCE_MS = void 0;
 exports.mirrorInstanceNumber = mirrorInstanceNumber;
 const node_fs_1 = require("node:fs");
+const promises_1 = require("node:fs/promises");
 const node_path_1 = require("node:path");
 const graph_1 = require("./fb/graph");
 const tools_1 = require("./tools");
@@ -13,6 +14,25 @@ const MODE_0777 = 511;
  * update of the script and one restart (#2467).
  */
 exports.FILE_CHANGE_DEBOUNCE_MS = 300;
+/** How long `getProblem()` waits for the mirror directory: the stat of an unmounted network share may hang */
+exports.ACCESS_TIMEOUT_MS = 2000;
+/**
+ * Whether a path can be reached, without waiting longer than the time limit
+ *
+ * @param path the directory
+ * @param timeoutMs how long to wait
+ */
+async function reachable(path, timeoutMs) {
+    let timer;
+    const result = await Promise.race([
+        (0, promises_1.access)(path).then(() => true, () => false),
+        new Promise(resolve => {
+            timer = setTimeout(() => resolve(false), timeoutMs);
+        }),
+    ]);
+    clearTimeout(timer);
+    return result;
+}
 /**
  * The number of the instance that mirrors, from the setting `mirrorInstance`.
  *
@@ -41,6 +61,10 @@ class Mirror {
     diskList;
     dbList = {};
     ready = false;
+    /** The mirror directory could not be created: nothing is mirrored */
+    createError = null;
+    /** The folders that cannot be watched, with the error */
+    watchErrors = {};
     constructor(options) {
         if (!options.adapter) {
             throw new Error('No adapter defined');
@@ -75,6 +99,7 @@ class Mirror {
             }
             catch (err) {
                 this.log.error(`Cannot create directory ${this.diskRoot}: ${err}`);
+                this.createError = String(err);
                 return;
             }
         }
@@ -115,8 +140,10 @@ class Mirror {
             });
         }
         catch (err) {
+            this.watchErrors[root_] = String(err);
             return this.log.warn(`Error while trying to watch folder ${root_}: ${err}`);
         }
+        delete this.watchErrors[root_];
         if (!this.watchedFolder[root_]) {
             this.log.info(`Watch ${root_}`);
             try {
@@ -132,6 +159,9 @@ class Mirror {
             catch (err) {
                 this.log.error(`Could not watch folder ${root_}: ${err.message}`);
                 this.log.error(`Please check that no other processes change data in the mirror directory!`);
+                this.watchErrors[root_] = String(err?.message || err);
+                // there is no watcher to listen to
+                return;
             }
             this.watchedFolder[root_].on('error', () => {
                 this.log.debug(`Folder ${root_} was deleted`);
@@ -624,6 +654,27 @@ class Mirror {
         if (this.diskList[id]) {
             delete this.diskList[id];
         }
+    }
+    /**
+     * What keeps the mirroring from working now, for the system health of admin; `null` if it works
+     *
+     * @param timeoutMs how long to wait for the directory: an unmounted network share may not answer
+     */
+    async getProblem(timeoutMs = exports.ACCESS_TIMEOUT_MS) {
+        if (this.createError !== null) {
+            return { kind: 'create', path: this.diskRoot, detail: this.createError };
+        }
+        if (!(await reachable(this.diskRoot, timeoutMs))) {
+            return { kind: 'access', path: this.diskRoot };
+        }
+        for (const folder of Object.keys(this.watchErrors)) {
+            // a folder that is gone (e.g. deleted right after it was created) needs no watcher
+            if (await reachable(folder, timeoutMs)) {
+                return { kind: 'watch', path: folder, detail: this.watchErrors[folder] };
+            }
+            delete this.watchErrors[folder];
+        }
+        return null;
     }
     /** Stops all watchers and drops the changes that were not processed yet */
     destroy() {
