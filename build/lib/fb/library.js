@@ -455,6 +455,11 @@ exports.FB_LIBRARY = [
             { id: 'DB', type: 'REAL', param: true, default: 0 },
             // reverse acting, e = PV - SP: Y rises while PV is above SP, for cooling
             { id: 'INV', type: 'BOOL', param: true, default: false },
+            // came with runtime 1.12 - after INV, so the older ones keep their place
+            // start value of Y, e.g. the last value of the output from STATE_IN
+            { id: 'Y0', type: 'REAL', default: 0 },
+            // Y begins at Y0 when the script starts
+            { id: 'START_Y0', type: 'BOOL', param: true, default: false },
         ],
         outputs: [
             { id: 'Y', type: 'REAL' },
@@ -467,7 +472,7 @@ exports.FB_LIBRARY = [
         stateful: true,
         timeDependent: true,
         code: '{I}.run({SP}, {PV}, {KP}, {TN}, {TV}, {YMIN}, {YMAX}, {RST}, dt, firstScan, ' +
-            '{HOLD}, {MAN}, {YMAN}, {DB}, {INV}); {Y} = {I}.Y; {RUN} = {I}.RUN; ' +
+            '{HOLD}, {MAN}, {YMAN}, {DB}, {INV}, {Y0}, {START_Y0}); {Y} = {I}.Y; {RUN} = {I}.RUN; ' +
             '{QMIN} = {I}.QMIN; {QMAX} = {I}.QMAX;',
     },
     {
