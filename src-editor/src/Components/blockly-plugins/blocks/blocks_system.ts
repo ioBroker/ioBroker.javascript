@@ -62,9 +62,17 @@ export function install(): void {
     /** Whether an attribute is read off the object instead of the state */
     const isObjectAttr = (attr: string): boolean => attr === 'type' || attr.startsWith('common.');
 
+    const getParentIgnoringInlineComments = (block: Block): Block | null => {
+        let parent = block.getParent();
+        while (parent?.type === 'comment_inline') {
+            parent = parent.getParent();
+        }
+        return parent;
+    };
+
     /** Warns when the block hangs directly under a trigger, where its value would be misleading */
     const warnOnTriggerParent = function (this: Block): void {
-        const parent = this.getParent();
+        const parent = getParentIgnoringInlineComments(this);
 
         if (parent && Blockly.System.WARNING_PARENTS.includes(parent.type)) {
             this.setWarningText(translate('false_connection_trigger_warning'), this.id);
@@ -309,7 +317,9 @@ export function install(): void {
 
     javascriptGenerator.forBlock['comment_statement'] = function (block: Block): string {
         const comment = javascriptGenerator.prefixLines(block.getFieldValue('COMMENT'), '// ');
-        const statements = javascriptGenerator.statementToCode(block, 'STACK');
+        const first = block.getInputTargetBlock('STACK');
+        const code = first ? javascriptGenerator.blockToCode(first) : '';
+        const statements = typeof code === 'string' ? code : code[0];
 
         return `${comment}\n${statements}`;
     };
@@ -853,7 +863,7 @@ export function install(): void {
 
         /** Warn about a trigger parent, and about the blocks that expect a plain ID instead */
         onchange: function (this: Block): void {
-            const parent = this.getParent();
+            const parent = getParentIgnoringInlineComments(this);
 
             if (parent && Blockly.System.WARNING_PARENTS.includes(parent.type)) {
                 this.setWarningText(translate('false_connection_trigger_warning'), this.id);

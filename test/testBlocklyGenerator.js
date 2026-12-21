@@ -257,6 +257,26 @@ describe('Blockly code generation', function () {
             }
         });
 
+        it('preserves trigger warnings through inline comment wrappers', () => {
+            for (const type of ['get_value', 'get_value_var', 'get_object']) {
+                const workspace = new env.Blockly.Workspace();
+                try {
+                    const trigger = workspace.newBlock('on_ext');
+                    trigger.updateShape_();
+                    const wrapper = workspace.newBlock('comment_inline');
+                    const value = workspace.newBlock(type);
+                    const warnings = [];
+                    value.setWarningText = text => warnings.push(text);
+                    wrapper.getInput('VALUE').connection.connect(value.outputConnection);
+                    trigger.getInput('OID0').connection.connect(wrapper.outputConnection);
+                    value.onchange();
+                    assert.ok(warnings.at(-1), `${type} should warn when wrapped under a trigger`);
+                } finally {
+                    workspace.dispose();
+                }
+            }
+        });
+
         it('passes through the connected value', () => {
             const code = generatedValue('example');
             assert.equal(new Function(`return ${code};`)(), 42);
@@ -294,6 +314,10 @@ describe('Blockly code generation', function () {
             try {
                 const code = env.Blockly.JavaScript.workspaceToCode(workspace);
                 assert.ok(code.indexOf('// first line') < code.indexOf('console.info(1)'));
+                assert.ok(
+                    code.includes('// second line\nconsole.info(1);'),
+                    'wrapped statements should not be indented',
+                );
                 assert.equal((code.match(/console\.info/g) || []).length, 4);
 
                 const calls = [];
