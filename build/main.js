@@ -313,6 +313,8 @@ class JavaScript extends adapter_core_1.Adapter {
     subscriptionsObject = [];
     /** The IDs each script names in its source, for `getStateUsages`; kept until the source changes */
     usageCache = new stateUsages_1.ScriptUsageCache();
+    /** The states each script read and wrote since this instance started, for `getStateUsages` */
+    runtimeAccesses = new stateUsages_1.RuntimeAccessStore();
     /** O(1) dispatch map for subscriptionsObject – exact id → subscribers */
     subscriptionsObjectMap = new Map();
     /** Object subscriptions with `*` in the pattern - these must be checked linearly on every object change */
@@ -1268,8 +1270,9 @@ class JavaScript extends adapter_core_1.Adapter {
         }
     }
     /**
-     * Where the scripts of this instance use states and objects: the IDs in their sources and what the running
-     * scripts subscribed. The answer to `getStateUsages` (`StateUsagesAnswer` of `@iobroker/types`).
+     * Where the scripts of this instance use states and objects: the IDs in their sources, what the running scripts
+     * subscribed and what the scripts read and wrote since the start of the instance. The answer to `getStateUsages`
+     * (`StateUsagesAnswer` of `@iobroker/types`).
      *
      * @param request `{ids?, lang?}`: only the usages of these IDs, including the patterns that match one of them
      */
@@ -1289,6 +1292,7 @@ class JavaScript extends adapter_core_1.Adapter {
         const engine = `system.adapter.${this.namespace}`;
         const scripts = [];
         const scriptIds = new Set();
+        const limited = [];
         for (const id in this.objects) {
             if (!id.startsWith(SCRIPT_CODE_MARKER)) {
                 continue;
@@ -1311,6 +1315,10 @@ class JavaScript extends adapter_core_1.Adapter {
                 const folderId = parts.slice(0, i).join('.');
                 path.push(nameOf(this.objects[folderId], folderId));
             }
+            const recorder = this.runtimeAccesses.get(id, source);
+            if (recorder?.limited) {
+                limited.push(id);
+            }
             scripts.push({
                 id,
                 path,
@@ -1319,9 +1327,11 @@ class JavaScript extends adapter_core_1.Adapter {
                 source,
                 enabled: !!obj.common.enabled,
                 protected: isProtected,
+                accesses: recorder?.ids,
             });
         }
         this.usageCache.keepOnly(scriptIds);
+        this.runtimeAccesses.keepOnly(scriptIds);
         const subscriptions = [];
         for (const sub of this.context.subscriptions) {
             const id = sub.pattern?.id;
@@ -1357,6 +1367,9 @@ class JavaScript extends adapter_core_1.Adapter {
             lang,
         });
         this.log.debug(`getStateUsages: ${usages.length} usages in ${scripts.length} scripts in ${Date.now() - started} ms`);
+        if (limited.length) {
+            this.log.debug(`getStateUsages: only the first ${stateUsages_1.MAX_RUNTIME_READS} states that these scripts read are known: ${limited.join(', ')}`);
+        }
         return { version: 1, usages };
     }
     onMessage(obj) {
@@ -3495,6 +3508,7 @@ class JavaScript extends adapter_core_1.Adapter {
                 if (!createdScript) {
                     return false;
                 }
+                createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
                 this.scripts[name] = createdScript;
                 this.execute(this.scripts[name], sourceFn, obj.common.engineType, obj.common.verbose, obj.common.debug);
                 return true;
@@ -3558,6 +3572,7 @@ class JavaScript extends adapter_core_1.Adapter {
                 if (!createdScript) {
                     return false;
                 }
+                createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
                 this.scripts[name] = createdScript;
                 this.execute(this.scripts[name], name, obj.common.engineType, obj.common.verbose, obj.common.debug);
                 return true;
