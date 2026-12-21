@@ -919,6 +919,8 @@ setObject('adapter.N.objectName', obj, (err) => {
 });
 ```
 
+**Warnung:** Adapter-Instanzen (`system.adapter.*`) nicht mit `setObject` ändern. js-controller verbirgt Passwörter und Tokens, die ein Adapter in `protectedNative` aufführt, vor anderen Adaptern. Deshalb können sie im gelesenen Objekt fehlen. `setObject` löscht sie dann, und der Adapter kann sich nicht mehr anmelden. Die Einstellungen einer Instanz ändert man im Admin.
+
 ### existsObject
 ```js
 existsObject(id, function (err, isExists) {});
@@ -946,6 +948,8 @@ Verwendung z. B. so:
 // Instanz stoppen
 extendObject('system.adapter.sayit.0', {common: {enabled: false}});
 ```
+
+**Warnung:** Objekte anderer Adapter nur in Sonderfällen ändern, zum Beispiel um wie oben eine Instanz zu starten oder zu stoppen. Ein Adapter rechnet nicht damit, dass seine Einstellungen von außen geändert werden. Man ändert sie im Admin oder verwendet `sendTo`, wenn der Adapter dafür ein Kommando anbietet.
 
 ### deleteObject
 ```js

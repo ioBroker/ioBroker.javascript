@@ -48,6 +48,7 @@ Executes JavaScript, TypeScript Scripts.
 * (@GermanBluefox) Fixed: `messageTo` takes the instance also as a number without a type error, and as `"0"` (#1760)
 * (@GermanBluefox) Fixed: the line numbers of errors and warnings in the log were one too high for JavaScript, Blockly, Rules and FBD scripts
 * (@GermanBluefox) Reports to the system health of admin 8.4: scripts that do not run (and why), global scripts with errors, npm modules that failed, mirror problems
+* (@GermanBluefox) Docs: warned that `setObject` on an adapter instance can delete its passwords and tokens
 
 ### 10.7.5 (2026-12-18)
 * (@GermanBluefox) Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written
