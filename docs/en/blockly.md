@@ -435,6 +435,8 @@ You can define 4 different levels of severity for message:
 
 Comment your code to understand it later better. The statement comment block can be placed between statements and does not change script execution.
 
+Use the vertical statement wrapper to add a comment to a group of statements. It contains a statement sequence and emits the comment before the enclosed code without changing its execution.
+
 For a comment inside a value input, use the inline comment wrapper. It wraps an existing value and passes that value through unchanged, so the generated script behaves the same.
 
 ### Control state

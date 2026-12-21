@@ -12,7 +12,13 @@ const assert = require('node:assert').strict;
 const { join } = require('node:path');
 const { existsSync, readdirSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { createBlocklyEnvironment, BLOCKLY_DIR, MODULES_DIR, BLOCK_ORDER } = require('./blockly/env');
+const {
+    createBlocklyEnvironment,
+    installMultilineField,
+    BLOCKLY_DIR,
+    MODULES_DIR,
+    BLOCK_ORDER,
+} = require('./blockly/env');
 const { buildSnapshots, readSnapshots, PLUGIN_BLOCKS } = require('./blockly/snapshot');
 const { buildCorpus } = require('./blockly/corpus');
 
@@ -49,6 +55,7 @@ describe('Blockly code generation', function () {
 
     before(() => {
         env = createBlocklyEnvironment();
+        installMultilineField(env);
         generated = buildSnapshots(env);
         stored = readSnapshots();
     });
@@ -249,6 +256,42 @@ describe('Blockly code generation', function () {
             const code = generatedValue('first */ second\nnext\r\nlast');
             assert.equal(code, '(/* first * / second\nnext\r\nlast */ 42)');
             assert.equal(new Function(`return ${code};`)(), 42);
+        });
+    });
+
+    describe('statement comment wrapper', () => {
+        it('emits its comment before the wrapped statement sequence and preserves execution', () => {
+            const workspace = new env.Blockly.Workspace();
+            const before = workspace.newBlock('debug');
+            const wrapper = workspace.newBlock('comment_statement');
+            const first = workspace.newBlock('debug');
+            const second = workspace.newBlock('debug');
+            const after = workspace.newBlock('debug');
+            const statements = [before, first, second, after];
+            const values = statements.map(() => workspace.newBlock('math_number'));
+            wrapper.setFieldValue('first line\nsecond line', 'COMMENT');
+            statements.forEach((statement, index) => {
+                statement.setFieldValue('info', 'Severity');
+                values[index].setFieldValue(String(index), 'NUM');
+                statement.getInput('TEXT').connection.connect(values[index].outputConnection);
+            });
+            before.nextConnection.connect(wrapper.previousConnection);
+            wrapper.getInput('STACK').connection.connect(first.previousConnection);
+            first.nextConnection.connect(second.previousConnection);
+            wrapper.nextConnection.connect(after.previousConnection);
+            env.window.scripts = { blocklyWorkspace: workspace };
+
+            try {
+                const code = env.Blockly.JavaScript.workspaceToCode(workspace);
+                assert.ok(code.indexOf('// first line') < code.indexOf('console.info(1)'));
+                assert.equal((code.match(/console\.info/g) || []).length, 4);
+
+                const calls = [];
+                new Function('console', code)({ info: value => calls.push(value) });
+                assert.deepEqual(calls, [0, 1, 2, 3]);
+            } finally {
+                workspace.dispose();
+            }
         });
     });
 

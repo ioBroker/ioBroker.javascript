@@ -2170,6 +2170,19 @@
         "uk": "Додає вбудований блоковий коментар до значення, не змінюючи його",
         "zh-cn": "为值添加行内块注释，而不更改该值"
     },
+    "comment_statement_tooltip": {
+        "en": "Wraps a sequence of statements with a comment without changing its execution",
+        "de": "Umschließt eine Anweisungsfolge mit einem Kommentar, ohne ihre Ausführung zu verändern",
+        "ru": "Оборачивает последовательность инструкций комментарием, не изменяя их выполнение",
+        "pt": "Envolve uma sequência de instruções com um comentário sem alterar a execução",
+        "nl": "Omhult een reeks instructies met een opmerking zonder de uitvoering te wijzigen",
+        "fr": "Encadre une séquence d'instructions avec un commentaire sans en modifier l'exécution",
+        "it": "Racchiude una sequenza di istruzioni con un commento senza modificarne l'esecuzione",
+        "es": "Envuelve una secuencia de instrucciones con un comentario sin cambiar su ejecución",
+        "pl": "Obejmuje sekwencję instrukcji komentarzem bez zmiany ich działania",
+        "uk": "Обгортає послідовність інструкцій коментарем, не змінюючи їх виконання",
+        "zh-cn": "用注释包裹一系列语句，而不改变其执行效果"
+    },
     "control": {
         "en": "сontrol",
         "de": "steuere",
