@@ -121,6 +121,10 @@ class Mirror {
             this.log.info(`Watch ${root_}`);
             try {
                 this.watchedFolder[root_] = (0, node_fs_1.watch)(root_, (eventType, fileName) => {
+                    // e.g. a commit changes the folder ".git" itself: without this it would be watched from then on (#1685)
+                    if (fileName?.startsWith('.')) {
+                        return;
+                    }
                     this.log.debug(`File ${root_}${fileName} ${eventType}`);
                     this.onFileChange(eventType, root_ + fileName);
                 });

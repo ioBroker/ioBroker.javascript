@@ -2426,8 +2426,8 @@ declare global {
 
         type MessageSubscribeID = number;
         interface MessageTarget {
-            /** Javascript Instance */
-            instance?: string;
+            /** Javascript instance: its number or `javascript.0`. All instances get the message without it */
+            instance?: string | number | null;
             /** Script name */
             script?: string;
             /** Message name */
