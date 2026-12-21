@@ -319,7 +319,10 @@ export function install(): void {
 
     Blocks['comment_inline'] = {
         init: function (this: Block): void {
-            this.appendDummyInput().appendField(new FieldTextInput(translate('comment')), 'COMMENT');
+            this.appendDummyInput().appendField(
+                new Blockly.FieldMultilineInput(translate('comment')) as unknown as Field,
+                'COMMENT',
+            );
             this.appendValueInput('VALUE').setCheck(null);
 
             this.setInputsInline(true);

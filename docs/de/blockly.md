@@ -463,7 +463,7 @@ Mit dem Anweisungs-Kommentarblock lässt sich der Code besser verständlich mach
 
 Mit dem vertikalen Anweisungs-Wrapper lässt sich eine ganze Folge von Anweisungen kommentieren. Der Block enthält die Anweisungsfolge und gibt den Kommentar vor dem eingeschlossenen Code aus, ohne dessen Ausführung zu verändern.
 
-Für einen Kommentar innerhalb eines Werteingangs den Inline-Kommentar-Wrapper verwenden. Er umschließt einen vorhandenen Wert und gibt ihn unverändert weiter; das erzeugte Skript verhält sich daher gleich.
+Für einen Kommentar innerhalb eines Werteingangs den Inline-Kommentar-Wrapper verwenden. Das Kommentarfeld unterstützt mehrere Zeilen. Der Wrapper umschließt einen vorhandenen Wert und gibt ihn unverändert weiter; das erzeugte Skript verhält sich daher gleich.
 
 
 &nbsp;

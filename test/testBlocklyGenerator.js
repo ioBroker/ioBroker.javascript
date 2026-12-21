@@ -247,6 +247,16 @@ describe('Blockly code generation', function () {
             }
         }
 
+        it('uses a multiline comment field', () => {
+            const workspace = new env.Blockly.Workspace();
+            try {
+                const wrapper = workspace.newBlock('comment_inline');
+                assert.ok(wrapper.getField('COMMENT') instanceof env.Blockly.FieldMultilineInput);
+            } finally {
+                workspace.dispose();
+            }
+        });
+
         it('passes through the connected value', () => {
             const code = generatedValue('example');
             assert.equal(new Function(`return ${code};`)(), 42);
