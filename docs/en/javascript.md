@@ -920,7 +920,7 @@ setObject('adapter.N.objectName', obj, (err) => {
 });
 ```
 
-**Note:** do not change adapter instances (`system.adapter.*`) this way. js-controller hides passwords and tokens that an adapter lists in `protectedNative` from other adapters, so they can be missing in the object you read. `setObject` then deletes them from the settings of the instance, and the adapter cannot log in anymore. Use [extendObject](#extendobject) and pass only the settings that change.
+**Warning:** do not change adapter instances (`system.adapter.*`) with `setObject`. js-controller hides passwords and tokens that an adapter lists in `protectedNative` from other adapters, so they can be missing in the object you read. `setObject` then deletes them, and the adapter cannot log in anymore. Change the settings of an instance in the admin.
 
 ### existsObject
 ```js
@@ -948,12 +948,9 @@ Use it like this:
 ```js
 // Stop instance
 extendObject('system.adapter.sayit.0', {common: {enabled: false}});
-
-// Change one setting of an instance, its passwords and tokens stay
-extendObject('system.adapter.example.0', {native: {interval: 60}});
 ```
 
-**Note:** lists in `native` are merged entry by entry, so a shorter list keeps the last entries of the old one: `[1, 2, 3]` extended with `[9]` gives `[9, 2, 3]`.
+**Warning:** change objects of other adapters only in special cases, for example to start or stop an instance as shown above. An adapter does not expect that its settings are changed from outside. Change them in the admin, or use `sendTo` if the adapter offers a command for it.
 
 ### deleteObject
 ```js
