@@ -101,6 +101,8 @@ You can define the global scripts in the `global` folder.
 All global scripts are available on all instances. If a global script is disabled, it will not be used.
 Global script will be just prepended to the normal script and compiled, so you cannot share data between scripts via global scripts. Use states for it.
 
+**Note:** the `global` folder is only shown in the script list when the expert mode of the script editor is enabled (menu button `⋮` above the script list → "Expert mode"). This switch is independent of the expert mode of the Admin UI. Scripts created in this folder are prepended to every other script, see above.
+
 To use global functions in TypeScript, you have to `declare` them first, so the compiler knows about the global functions. Example:
 ```typescript
 // global script:

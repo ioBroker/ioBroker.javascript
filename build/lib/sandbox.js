@@ -660,6 +660,22 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             }
         }
     }
+    /**
+     * Notes that the script read a state, for the message `getStateUsages`
+     *
+     * @param id the ID as the script gave it; a relative one is one of this instance
+     */
+    function noteRead(id) {
+        if (!script.stateAccess) {
+            return;
+        }
+        if (objects[id]) {
+            script.stateAccess.read(id);
+        }
+        else if (objects[`${adapter.namespace}.${id}`]) {
+            script.stateAccess.read(`${adapter.namespace}.${id}`);
+        }
+    }
     function setStateHelper(sandbox, isCreate, isChanged, id, state, isAck, callback) {
         if (typeof isAck === 'function') {
             callback = isAck;
@@ -778,6 +794,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
         // set as comment: from which script this state was set.
         stateAsObject.c = sandbox.scriptName;
         if (objects[id]) {
+            script.stateAccess?.write(id);
             script.setStatePerMinuteCounter++;
             if (sandbox.verbose) {
                 sandbox.log(`setForeignState(id=${id}, state=${JSON.stringify(stateAsObject)})`, 'info');
@@ -1351,6 +1368,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             };
             // @ts-expect-error fix later
             result.getState = function (callback) {
+                if (this[0]) {
+                    noteRead(this[0]);
+                }
                 if (adapter.config.subscribe) {
                     if (typeof callback !== 'function') {
                         sandbox.log('You cannot use this function synchronous', 'error');
@@ -1372,6 +1392,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 }
             };
             result.getStateAsync = async function () {
+                if (this[0]) {
+                    noteRead(this[0]);
+                }
                 if (adapter.config.subscribe) {
                     const state = await adapter.getForeignStateAsync(this[0]);
                     return context.convertBackStringifiedValues(this[0], state);
@@ -2793,6 +2816,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             return result;
         },
         getStateAsync: async function (id) {
+            noteRead(id);
             let state;
             if (id.includes('.')) {
                 state = await adapter.getForeignStateAsync(id);
@@ -2813,6 +2837,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 sandbox.log(`getState has been called with id of type "${typeof id}" but expects a string`, 'error');
                 return undefined;
             }
+            noteRead(id);
             if (typeof callback === 'function') {
                 if (!id.includes('.')) {
                     adapter.getState(id, (err, state) => callback(err, context.convertBackStringifiedValues(id, state)));
@@ -4951,7 +4976,8 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                     target.instance.startsWith('system.adapter.')) {
                     target.instance = target.instance.substring('system.adapter.'.length);
                 }
-                else if (typeof target.instance === 'number') {
+                else if (typeof target.instance === 'number' || /^\d+$/.test(target.instance)) {
+                    // 0 or "0" (#1760)
                     target.instance = `javascript.${target.instance}`;
                 }
                 adapter.sendTo(target.instance, 'jsMessageBus', { message: target.message, script: target.script, data }, cbFunc);

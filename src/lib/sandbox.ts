@@ -698,6 +698,22 @@ export function sandBox(
         }
     }
 
+    /**
+     * Notes that the script read a state, for the message `getStateUsages`
+     *
+     * @param id the ID as the script gave it; a relative one is one of this instance
+     */
+    function noteRead(id: string): void {
+        if (!script.stateAccess) {
+            return;
+        }
+        if (objects[id]) {
+            script.stateAccess.read(id);
+        } else if (objects[`${adapter.namespace}.${id}`]) {
+            script.stateAccess.read(`${adapter.namespace}.${id}`);
+        }
+    }
+
     function setStateHelper(
         sandbox: SandboxType,
         isCreate: boolean,
@@ -837,6 +853,7 @@ export function sandBox(
         stateAsObject.c = sandbox.scriptName;
 
         if (objects[id]) {
+            script.stateAccess?.write(id);
             script.setStatePerMinuteCounter++;
             if (sandbox.verbose) {
                 sandbox.log(`setForeignState(id=${id}, state=${JSON.stringify(stateAsObject)})`, 'info');
@@ -1463,6 +1480,9 @@ export function sandBox(
             result.getState = function <T extends ioBroker.StateValue = any>(
                 callback?: iobJS.GetStateCallback<T>,
             ): void | null | undefined | iobJS.TypedState<T> | iobJS.AbsentState {
+                if (this[0]) {
+                    noteRead(this[0]);
+                }
                 if ((adapter.config as JavaScriptAdapterConfig).subscribe) {
                     if (typeof callback !== 'function') {
                         sandbox.log('You cannot use this function synchronous', 'error');
@@ -1493,6 +1513,9 @@ export function sandBox(
             result.getStateAsync = async function <T extends ioBroker.StateValue = any>(): Promise<
                 iobJS.TypedState<T> | iobJS.AbsentState | null | undefined
             > {
+                if (this[0]) {
+                    noteRead(this[0]);
+                }
                 if ((adapter.config as JavaScriptAdapterConfig).subscribe) {
                     const state = await adapter.getForeignStateAsync(this[0]);
                     return context.convertBackStringifiedValues(this[0], state) as
@@ -3425,6 +3448,7 @@ export function sandBox(
             return result;
         },
         getStateAsync: async function (id: string): Promise<ioBroker.State | null | undefined> {
+            noteRead(id);
             let state: ioBroker.State | null | undefined;
             if (id.includes('.')) {
                 state = await adapter.getForeignStateAsync(id);
@@ -3459,6 +3483,7 @@ export function sandBox(
                 sandbox.log(`getState has been called with id of type "${typeof id}" but expects a string`, 'error');
                 return undefined;
             }
+            noteRead(id);
 
             if (typeof callback === 'function') {
                 if (!id.includes('.')) {
@@ -5941,7 +5966,8 @@ export function sandBox(
                     target.instance.startsWith('system.adapter.')
                 ) {
                     target.instance = target.instance.substring('system.adapter.'.length);
-                } else if (typeof target.instance === 'number') {
+                } else if (typeof target.instance === 'number' || /^\d+$/.test(target.instance)) {
+                    // 0 or "0" (#1760)
                     target.instance = `javascript.${target.instance}`;
                 }
 

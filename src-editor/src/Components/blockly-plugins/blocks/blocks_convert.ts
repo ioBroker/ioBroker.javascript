@@ -128,7 +128,8 @@ export function install(): void {
         init: function (this: Block): void {
             this.appendValueInput('VALUE').appendField(translate('convert_to_date'));
 
-            this.setOutput(true, 'Date');
+            // the block gives the time in ms (getTime() below), so it fits where a number fits (#1957)
+            this.setOutput(true, 'Number');
 
             this.setColour(Blockly.Convert.HUE);
 

@@ -1703,6 +1703,48 @@ describe('Test JS', function () {
         objects.setObject(target._id, target);
     });
 
+    it('Test JS: getStateUsages tells the states a script used with a computed ID', function (done) {
+        this.timeout(20000);
+        const answerId = 'javascript.0.test_runtimeUsageAnswer';
+        const script = {
+            _id: 'script.js.runtimeUsage',
+            type: 'script',
+            common: {
+                name: 'runtime usage',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                // the source must not name the ID
+                source:
+                    `const id = 'javascript.0.' + ['test', 'runtimeUsage'].join('_');\n` +
+                    `createState(id, 0, () => setState(id, 5, true, () => {\n` +
+                    `    getState(id);\n` +
+                    `    sendTo('javascript.0', 'getStateUsages', { ids: [id] }, answer =>\n` +
+                    `        createState('test_runtimeUsageAnswer', JSON.stringify(answer)));\n` +
+                    `}));`,
+            },
+            native: {},
+        };
+
+        const onAnswer = function (id, state) {
+            if (id === answerId && state?.val) {
+                removeStateChangedHandler(onAnswer);
+                const { error, usages } = JSON.parse(state.val);
+                assert.equal(error, undefined);
+                assert.equal(usages.length, 1, state.val);
+                assert.equal(usages[0].id, 'javascript.0.test_runtimeUsage');
+                assert.equal(usages[0].objectId, script._id);
+                assert.equal(usages[0].runtime, true);
+                assert.deepEqual([...usages[0].access].sort(), ['read', 'write']);
+                done();
+            }
+        };
+        addStateChangedHandler(onAnswer);
+
+        objects.setObject(script._id, script, err => assert.equal(err, null));
+    });
+
     it('Test JS: stopScript(undefined) stops the own script and resets scriptEnabled', function (done) {
         this.timeout(10000);
         const script = {

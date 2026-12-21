@@ -192,6 +192,12 @@ Die Regelungsbausteine:
   - `DB` ist eine Totzone: Solange `PV` höchstens `DB` von `SP` entfernt ist, bleibt `Y`, wie es ist. `0` schaltet
     sie ab.
   - `MAN` gibt stattdessen `YMAN` aus (Handbetrieb).
+  - Mit `START_Y0` beginnt `Y` beim Start des Skripts bei `Y0` (begrenzt auf `YMIN`..`YMAX`) statt bei `0` bzw.
+    `YMIN`, und der Regler macht von dort aus weiter - z. B. nach einem Neustart, weil ein Baustein verschoben wurde.
+    Dazu ein `STATE_IN` des Datenpunkts, auf den `Y` geschrieben wird, mit `Y0` verbinden: Die Eingänge werden vor
+    dem ersten Zyklus gelesen, `Y0` ist also der letzte Wert des Reglers. Ein Datenpunkt ohne Wert ergibt `0`. Das
+    braucht einen I-Anteil; mit `TN` 0 ist `Y` der P-Anteil. Auch bei `HOLD` oder in der Totzone beginnt `Y` beim
+    Start bei `Y0` und bleibt dort. `MAN` und `RST` gehen vor.
   - Der Ausgang `RUN` ist `TRUE`, solange der Regler arbeitet, also weder `MAN`, `RST` noch `HOLD` aktiv ist; in der
     Totzone bleibt `RUN` `TRUE`.
   - Der Ausgang `QMIN` ist `TRUE`, solange `Y` bei `YMIN` steht, `QMAX`, solange `Y` bei `YMAX` steht, z. B. um eine

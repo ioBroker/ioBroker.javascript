@@ -1,5 +1,16 @@
 const assert = require('node:assert').strict;
-const { analyzeSource, collectStateUsages, patternToRegExp, ScriptUsageCache } = require('../build/lib/stateUsages');
+const {
+    ACCESS_READ,
+    ACCESS_WRITE,
+    analyzeSource,
+    collectStateUsages,
+    MAX_RUNTIME_READS,
+    patternToRegExp,
+    RuntimeAccessStore,
+    ScriptUsageCache,
+    StateAccessRecorder,
+} = require('../build/lib/stateUsages');
+const { sandBox } = require('../build/lib/sandbox');
 
 const OBJECTS = new Set([
     'hm-rpc.0.ABC.STATE',
@@ -32,6 +43,73 @@ function collect(scripts, options) {
         lang: 'en',
         ...options,
     });
+}
+
+/** The API of a script that reports to a recorder, over the states of `OBJECTS` */
+function makeSandbox(config, stateAccess = new StateAccessRecorder()) {
+    const log = { silly: () => {}, debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
+    const objects = {};
+    const states = {};
+    for (const id of OBJECTS) {
+        objects[id] = { _id: id, type: 'state', common: { name: id, type: 'mixed' }, native: {} };
+        states[id] = { val: 1, ack: true };
+    }
+    const getState = (id, callback) => {
+        callback?.(null, states[id] || null);
+        return Promise.resolve(states[id] || null);
+    };
+    const setState = (_id, _state, callback) => callback?.(null);
+    const context = {
+        mods: {},
+        objects,
+        states,
+        stateIds: [...OBJECTS].sort(),
+        interimStateValues: {},
+        errorLogFunction: log,
+        cacheObjectEnums: {},
+        timers: {},
+        timersByScript: new Map(),
+        enums: new Set(),
+        names: {},
+        scripts: {},
+        channels: null,
+        devices: null,
+        timerId: 0,
+        language: 'en',
+        logWithLineInfo: () => {},
+        convertBackStringifiedValues: (_id, state) => state,
+        prepareStateObject: (_id, state) => ({ ...state }),
+        getAbsoluteDefaultDataDir: () => __dirname,
+        secrets: {},
+        adapter: {
+            namespace: 'javascript.0',
+            instance: 0,
+            log,
+            config: { subscribe: false, ...config },
+            getState: (id, callback) => getState(`javascript.0.${id}`, callback),
+            getStateAsync: id => getState(`javascript.0.${id}`),
+            getForeignState: getState,
+            getForeignStateAsync: id => getState(id),
+            setForeignState: setState,
+            setForeignStateChanged: setState,
+        },
+    };
+    const script = {
+        script: {},
+        intervals: new Set(),
+        timeouts: new Set(),
+        schedules: [],
+        wizards: [],
+        name: 'script.js.common.Run',
+        engineType: 'Javascript/js',
+        _id: 1,
+        subscribes: {},
+        subscribesFile: {},
+        setStatePerMinuteCounter: 0,
+        setStatePerMinuteProblemCounter: 0,
+        ...(stateAccess ? { stateAccess } : {}),
+    };
+    return { api: sandBox(script, script.name, false, false, context), recorder: stateAccess };
 }
 
 describe('Test state usages', function () {
@@ -210,9 +288,218 @@ describe('Test state usages', function () {
             );
         });
 
+        it('adds what the script read and wrote with computed IDs, marked as seen at runtime', function () {
+            const usages = collect([
+                script('script.js.common.Loop', "getState(base + '.STATE'); setState(base + '.STATE', 1);", {
+                    accesses: new Map([
+                        ['hm-rpc.0.ABC.STATE', ACCESS_READ | ACCESS_WRITE],
+                        ['0_userdata.0.mode', ACCESS_READ],
+                        ['0_userdata.0.deleted', ACCESS_WRITE],
+                    ]),
+                }),
+            ]);
+            assert.deepEqual(usages, [
+                {
+                    id: 'hm-rpc.0.ABC.STATE',
+                    access: ['read', 'write'],
+                    where: ['common', 'Loop'],
+                    objectId: 'script.js.common.Loop',
+                    link: '#tab-javascript/script/script.js.common.Loop',
+                    runtime: true,
+                },
+                {
+                    id: '0_userdata.0.mode',
+                    access: ['read'],
+                    where: ['common', 'Loop'],
+                    objectId: 'script.js.common.Loop',
+                    link: '#tab-javascript/script/script.js.common.Loop',
+                    runtime: true,
+                },
+            ]);
+        });
+
+        it('only completes the access of an ID that the source names', function () {
+            const usages = collect(
+                [
+                    script('script.js.common.Var', "const id = '0_userdata.0.listed';\nsetState(id, 1);\non(id, cb);", {
+                        accesses: new Map([['0_userdata.0.listed', ACCESS_WRITE]]),
+                    }),
+                ],
+                { subscriptions: [{ scriptId: 'script.js.common.Var', id: '0_userdata.0.listed' }] },
+            );
+            assert.deepEqual(usages, [
+                {
+                    id: '0_userdata.0.listed',
+                    access: ['trigger', 'write'],
+                    where: ['common', 'Var', 'Line 1'],
+                    objectId: 'script.js.common.Var',
+                    link: '#tab-javascript/script/script.js.common.Var/1',
+                },
+            ]);
+        });
+
+        it('makes one usage of a computed ID that is subscribed and read', function () {
+            const usages = collect(
+                [
+                    script('script.js.common.Both', 'on(ids, () => getState(ids[0]));', {
+                        accesses: new Map([['hm-rpc.0.ABC.STATE', ACCESS_READ]]),
+                    }),
+                ],
+                { subscriptions: [{ scriptId: 'script.js.common.Both', id: 'hm-rpc.0.ABC.STATE' }] },
+            );
+            assert.deepEqual(
+                usages.map(u => [u.id, u.access, u.runtime]),
+                [['hm-rpc.0.ABC.STATE', ['trigger', 'read'], true]],
+            );
+        });
+
+        it('filters what was seen at runtime by ids and marks it for a disabled script', function () {
+            const accesses = new Map([
+                ['hm-rpc.0.ABC.STATE', ACCESS_READ],
+                ['hm-rpc.0.DEF.STATE', ACCESS_READ],
+            ]);
+            const usages = collect([script('script.js.common.Off', '', { accesses, enabled: false })], {
+                ids: ['hm-rpc.0.DEF.STATE'],
+            });
+            assert.deepEqual(
+                usages.map(u => [u.id, u.runtime, u.active]),
+                [['hm-rpc.0.DEF.STATE', true, false]],
+            );
+        });
+
         it('translates the lines', function () {
             const usages = collect([script('script.js.common.L', "getState('0_userdata.0.mode');")], { lang: 'de' });
             assert.deepEqual(usages[0].where, ['common', 'L', 'Zeile 1']);
+        });
+    });
+
+    describe('StateAccessRecorder', function () {
+        it('keeps every ID once with all accesses', function () {
+            const recorder = new StateAccessRecorder();
+            recorder.read('a.0.x');
+            recorder.read('a.0.x');
+            recorder.write('a.0.x');
+            recorder.write('a.0.y');
+            recorder.read('a.0.y');
+            assert.deepEqual(
+                [...recorder.ids],
+                [
+                    ['a.0.x', ACCESS_READ | ACCESS_WRITE],
+                    ['a.0.y', ACCESS_READ | ACCESS_WRITE],
+                ],
+            );
+        });
+
+        it('limits the states that are only read, but not the written ones', function () {
+            const recorder = new StateAccessRecorder();
+            for (let i = 0; i < MAX_RUNTIME_READS; i++) {
+                recorder.read(`a.0.${i}`);
+            }
+            assert.equal(recorder.limited, false);
+            recorder.read('a.0.0');
+            assert.equal(recorder.limited, false, 'a known ID needs no place');
+            recorder.read('b.0.read');
+            recorder.write('b.0.written');
+            recorder.read('b.0.written');
+            assert.equal(recorder.limited, true);
+            assert.equal(recorder.ids.size, MAX_RUNTIME_READS + 1);
+            assert.equal(recorder.ids.has('b.0.read'), false);
+            assert.equal(recorder.ids.get('b.0.written'), ACCESS_READ | ACCESS_WRITE);
+        });
+    });
+
+    describe('RuntimeAccessStore', function () {
+        it('survives a restart of the script, but not a change of its source', function () {
+            const store = new RuntimeAccessStore();
+            const first = store.start('script.js.a', 'v1');
+            assert.equal(store.start('script.js.a', 'v1'), first);
+            assert.equal(store.get('script.js.a', 'v1'), first);
+            // changed, but not started yet
+            assert.equal(store.get('script.js.a', 'v2'), undefined);
+            const second = store.start('script.js.a', 'v2');
+            assert.notEqual(second, first);
+            // code of the old source that still runs does not report to the new one
+            first.write('a.0.x');
+            assert.equal(store.get('script.js.a', 'v2').ids.size, 0);
+        });
+
+        it('forgets deleted scripts', function () {
+            const store = new RuntimeAccessStore();
+            store.start('script.js.a', 'v1');
+            store.start('script.js.b', 'v1');
+            store.keepOnly(new Set(['script.js.b']));
+            assert.equal(store.get('script.js.a', 'v1'), undefined);
+            assert.ok(store.get('script.js.b', 'v1'));
+        });
+    });
+
+    describe('what the functions of a script note', function () {
+        const noted = recorder => Object.fromEntries(recorder.ids);
+
+        it('getState and getStateAsync', async function () {
+            const { api, recorder } = makeSandbox();
+            api.getState('hm-rpc.0.ABC.STATE');
+            await new Promise(resolve => api.getState('hm-rpc.0.DEF.STATE', resolve));
+            await api.getStateAsync('0_userdata.0.mode');
+            api.getState('counter');
+            assert.deepEqual(noted(recorder), {
+                'hm-rpc.0.ABC.STATE': ACCESS_READ,
+                'hm-rpc.0.DEF.STATE': ACCESS_READ,
+                '0_userdata.0.mode': ACCESS_READ,
+                'javascript.0.counter': ACCESS_READ,
+            });
+        });
+
+        it('setState, setStateAsync, setStateChanged and setStateDelayed', async function () {
+            const { api, recorder } = makeSandbox();
+            api.setState('hm-rpc.0.ABC.STATE', 1);
+            await api.setStateAsync('counter', 2);
+            api.setStateChanged('0_userdata.0.mode', 3);
+            await new Promise(resolve => api.setStateDelayed('alias.0.light', 4, false, 1, false, resolve));
+            assert.deepEqual(noted(recorder), {
+                'hm-rpc.0.ABC.STATE': ACCESS_WRITE,
+                'javascript.0.counter': ACCESS_WRITE,
+                '0_userdata.0.mode': ACCESS_WRITE,
+                'alias.0.light': ACCESS_WRITE,
+            });
+        });
+
+        it('the selector', async function () {
+            const { api, recorder } = makeSandbox();
+            api.$('state[id=hm-rpc.0.ABC.*]').getState();
+            await api.$('state[id=0_userdata.0.mode]').getStateAsync();
+            await api.$('state[id=hm-rpc.0.*.STATE]').setStateAsync(true);
+            api.$('state[id=nothing.0.*]').getState();
+            assert.deepEqual(noted(recorder), {
+                'hm-rpc.0.ABC.STATE': ACCESS_READ | ACCESS_WRITE,
+                '0_userdata.0.mode': ACCESS_READ,
+                'hm-rpc.0.DEF.STATE': ACCESS_WRITE,
+            });
+        });
+
+        it('reads also if the instance does not subscribe to all states', async function () {
+            const { api, recorder } = makeSandbox({ subscribe: true });
+            await new Promise(resolve => api.getState('hm-rpc.0.ABC.STATE', resolve));
+            await new Promise(resolve => api.$('state[id=hm-rpc.0.DEF.STATE]').getState(resolve));
+            assert.deepEqual(noted(recorder), {
+                'hm-rpc.0.ABC.STATE': ACCESS_READ,
+                'hm-rpc.0.DEF.STATE': ACCESS_READ,
+            });
+        });
+
+        it('no IDs that do not exist, and nothing if only looked for', function () {
+            const { api, recorder } = makeSandbox();
+            api.getState('0_userdata.0.missing');
+            api.setState('0_userdata.0.missing', 1);
+            api.existsState('0_userdata.0.mode');
+            api.getObject('0_userdata.0.mode');
+            assert.deepEqual(noted(recorder), {});
+        });
+
+        it('works without a recorder (message "execute")', function () {
+            const { api } = makeSandbox({}, null);
+            assert.equal(api.getState('hm-rpc.0.ABC.STATE').val, 1);
+            api.setState('hm-rpc.0.ABC.STATE', 2);
         });
     });
 
