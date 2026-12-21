@@ -367,6 +367,8 @@ class JavaScript extends adapter_core_1.Adapter {
     // have access to, because it depends on the compilation order
     knownGlobalDeclarationsByScript = {};
     globalScriptLines = 0;
+    /** Lines that only the wrapper of the debugged script has, see createVM() */
+    debugWrapperLines = 0;
     /** Running counter to build unique names for ad-hoc scripts started via the "execute" message */
     executeCounter = 0;
     // compiler instance for typescript. Built on the first compilation only - see LazyTsServer
@@ -2914,7 +2916,8 @@ class JavaScript extends adapter_core_1.Adapter {
                 " ${__engine.__subscriptionsLog} log${__engine.__subscriptionsLog === 1 ? '' : 's'}" +
                 " and ${__engine.__subscriptionsFile} file subscription${__engine.__subscriptionsFile === 1 ? '' : 's'}`);\n";
             if (wrapAsync) {
-                source = `(async () => {\n${source}\n${logSubscriptionsText}\n})();`;
+                // no new line after the bracket: fixLineNo() counts on the same lines as in a TypeScript
+                source = `(async () => {${source}\n${logSubscriptionsText}\n})();`;
             }
             else {
                 if (source.endsWith('export {};\n')) {
@@ -2929,7 +2932,9 @@ class JavaScript extends adapter_core_1.Adapter {
         }
         else {
             if (wrapAsync) {
+                // the debugger of the editor looks for exactly this first line, and its breakpoints are line numbers
                 source = `(async () => {debugger;\n${source}\n})();`;
+                this.debugWrapperLines = 1;
             }
             else {
                 source = `debugger;${source}`;
@@ -3911,6 +3916,12 @@ class JavaScript extends adapter_core_1.Adapter {
             [globalDeclarationPath]: this.globalDeclarations,
         });
     }
+    /**
+     * Converts the line number in a line of an error stack to the one in the source of the script: the global scripts
+     * and a line break stand before it in the executed code
+     *
+     * @param line a line of the stack, e.g. `    at script.js.common.Test:12:5`
+     */
     fixLineNo(line) {
         if (line.includes('javascript.js:')) {
             return line;
@@ -3918,13 +3929,12 @@ class JavaScript extends adapter_core_1.Adapter {
         if (!/scripts?\.js[.\\/]/.test(line)) {
             return line;
         }
+        const before = this.globalScriptLines + 1 + this.debugWrapperLines;
+        const fix = (lineNo) => (Number(lineNo) > before ? String(Number(lineNo) - before) : lineNo);
         if (/:(\d+):/.test(line)) {
-            line = line.replace(/:(\d+):/, (_$0, $1) => `:${$1 > this.globalScriptLines + 1 ? $1 - this.globalScriptLines - 1 : $1}:`); // one line for 'async function ()'
+            return line.replace(/:(\d+):/, (_$0, $1) => `:${fix($1)}:`);
         }
-        else {
-            line = line.replace(/:(\d+)$/, (_$0, $1) => `:${$1 > this.globalScriptLines + 1 ? $1 - this.globalScriptLines - 1 : $1}`); // one line for 'async function ()'
-        }
-        return line;
+        return line.replace(/:(\d+)$/, (_$0, $1) => `:${fix($1)}`);
     }
     async debugStop() {
         if (this.debugState.child) {

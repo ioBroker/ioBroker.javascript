@@ -1818,6 +1818,56 @@ describe('Test JS', function () {
         });
     }).timeout(5000);
 
+    it('Test JS: errors and warnings in the log name the line of the script', function (done) {
+        this.timeout(10000);
+        // the global script of this test stands in front of every script
+        const errors = [
+            `const nothing = undefined;`, // 1
+            `setTimeout(() => {`,
+            `    nothing.inCallback();`, // 3
+            `}, 10);`,
+            `setState('test_logLinesMissing', 1);`, // 5: a warning
+            ``,
+            `nothing.atStart();`, // 7
+        ].join('\n');
+        const asker = {
+            _id: 'script.js.logLinesAsker',
+            type: 'script',
+            common: {
+                name: 'logLinesAsker',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `const execute = source => sendToAsync('javascript.0', 'execute', { source, timeout: 500 });\n` +
+                    `const errors = await execute(${JSON.stringify(errors)});\n` +
+                    `createState('test_logLines', '', () =>\n` +
+                    `    setState('test_logLines', JSON.stringify(errors.logs), true));`,
+            },
+            native: {},
+        };
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_logLines' && state?.val) {
+                removeStateChangedHandler(onStateChanged);
+                const logs = JSON.parse(state.val);
+                /** The place in the script that the log names in the line after the one with the text */
+                const lineAfter = text => {
+                    const pos = logs.findIndex(entry => entry.message.includes(text));
+                    return /script\.js\.__execute_\d+:(\d+):\d+/.exec(logs[pos + 1]?.message)?.[1];
+                };
+                assert.equal(lineAfter("(reading 'inCallback')"), '3', state.val);
+                assert.equal(lineAfter("(reading 'atStart')"), '7', state.val);
+                // execute returns only the lines with the name of the script, so not the text of the warning
+                const warning = logs.find(entry => entry.severity === 'warn');
+                assert.match(warning?.message || '', /script\.js\.__execute_\d+:5:\d+/, state.val);
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+        objects.setObject(asker._id, asker);
+    });
+
     it('Test JS: test ON default', function (done) {
         // add a script
         const script = {

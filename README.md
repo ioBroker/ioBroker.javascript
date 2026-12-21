@@ -46,6 +46,7 @@ Executes JavaScript, TypeScript Scripts.
 * (@GermanBluefox) Fixed: the Blockly block "convert to date/time" can be used in math blocks, as it gives a number (#1957)
 * (@GermanBluefox) Fixed: the script mirror watched the folder `.git` as soon as something changed in it (#1685)
 * (@GermanBluefox) Fixed: `messageTo` takes the instance also as a number without a type error, and as `"0"` (#1760)
+* (@GermanBluefox) Fixed: the line numbers of errors and warnings in the log were one too high for JavaScript, Blockly, Rules and FBD scripts
 
 ### 10.7.5 (2026-12-18)
 * (@GermanBluefox) Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written
