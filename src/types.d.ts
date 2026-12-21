@@ -10,6 +10,7 @@ import type { AstroEvent } from './lib/consts';
 import type { Secrets } from './lib/secrets';
 import type { FbDebugCommand, FbDebugStatus } from './lib/fb/types';
 import type { FbDebugSettings } from './lib/fb/runtime';
+import type { StateAccessRecorder } from './lib/stateUsages';
 
 /** ECMAScript version the user scripts are compiled for */
 export type TsTarget = 'es2018' | 'es2019' | 'es2020' | 'es2021' | 'es2022' | 'es2023' | 'es2024' | 'es2025' | 'esnext';
@@ -229,6 +230,8 @@ export interface JsScript {
      * timers, schedules or subscriptions anymore: nobody would stop them (#1756).
      */
     stopped?: boolean;
+    /** Notes the states the script reads and writes, for `getStateUsages`; not set for the scripts of `execute` */
+    stateAccess?: StateAccessRecorder;
 }
 
 export type AstroRule = {

@@ -95,9 +95,11 @@ Commands (sendTo javascript.0):
 - getRecipes {force?}: the catalog of automation recipes (Blockly templates, setting recipesUrl), without
   internet the stored copy: {recipes, buildTime, loaded, fromCache?, hidden, version, url, error?}. A script made
   from a recipe carries common.recipe = {id, version, params, hash}.
-- getStateUsages {ids?, lang?}: which scripts use which states and objects (the calls in the sources and what
-  the running scripts subscribed): {version: 1, usages: [{id, pattern?, access?: [read|write|trigger], where,
-  objectId, link, active?, runtime?}]}. With ids only the usages of these IDs and the patterns that match them.
+- getStateUsages {ids?, lang?}: which scripts use which states and objects (the calls in the sources, what the
+  running scripts subscribed, and what the scripts read and wrote since the instance started): {version: 1,
+  usages: [{id, pattern?, access?: [read|write|trigger], where, objectId, link, active?, runtime?}]}. With ids
+  only the usages of these IDs and the patterns that match them. runtime: true = the source does not name the ID
+  (e.g. it is computed). An ID that is not listed may still be used by a script that did not run yet.
 - editorPing, loadTypings, debug, debugStop, rulesOn, rulesOff, fbdWatch, fbdDebug, ai:providers, ai:models,
   ai:chat, getAvailableAiProviders, testApiConnection, chatCompletion: for the editor and the settings, not for
   agents.
