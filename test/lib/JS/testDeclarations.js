@@ -46,3 +46,6 @@ $('*').each(async () => {});
 
 // Central credential store
 const cameraPassword = SECRETS.CameraPassword.key;
+
+// Repro from #1760: the instance as a number
+messageTo({ instance: 0, script: 'script.js.test', message: 'topic' }, { payload: true });

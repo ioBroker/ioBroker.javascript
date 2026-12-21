@@ -5966,7 +5966,8 @@ export function sandBox(
                     target.instance.startsWith('system.adapter.')
                 ) {
                     target.instance = target.instance.substring('system.adapter.'.length);
-                } else if (typeof target.instance === 'number') {
+                } else if (typeof target.instance === 'number' || /^\d+$/.test(target.instance)) {
+                    // 0 or "0" (#1760)
                     target.instance = `javascript.${target.instance}`;
                 }
 

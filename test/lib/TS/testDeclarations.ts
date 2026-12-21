@@ -118,3 +118,8 @@ chownObject('0_userdata.0.test', 'admin', (err, acl) => {
     assertTrue<Equals<typeof acl.state, number>>();
     await chmodObjectAsync('0_userdata.0.test', 0x664);
 })();
+
+// Repro from #1760: the instance as a number
+messageTo({ instance: 0, script: 'script.js.test', message: 'topic' }, { payload: true });
+messageTo({ instance: 'javascript.0', script: 'script.js.test', message: 'topic' }, { payload: true });
+messageTo({ instance: null, message: 'topic' }, { payload: true });

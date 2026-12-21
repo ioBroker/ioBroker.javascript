@@ -396,6 +396,9 @@ export function install(): void {
             updateShape_: core.updateShape_,
             mutationToDom: core.mutationToDom,
             domToMutation: core.domToMutation,
+            // "Create call" in the context menu of the definition hands over the name and the parameters as JSON (#1635)
+            saveExtraState: core.saveExtraState,
+            loadExtraState: core.loadExtraState,
             getVarModels: core.getVarModels,
             onchange: core.onchange,
             customContextMenu: core.customContextMenu,
