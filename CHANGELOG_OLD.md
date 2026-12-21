@@ -1,4 +1,14 @@
 The newest change log is in README.md
+## 10.7.0 (2026-12-04)
+* (@GermanBluefox) Recipes in JavaScript and TypeScript: the editor applies, updates and exports them like Blockly recipes; a placeholder in code becomes a complete value, e.g. `"hm-rpc.0.ABC.1.STATE"` ([docs](docs/en/recipes.md))
+* (@GermanBluefox) Fixed: "Export as recipe" named a state input after the device, when a state was chosen instead of its device
+
+## 10.6.4 (2026-12-04)
+* (@GermanBluefox) Updated packages
+
+## 10.6.3 (2026-12-03)
+* (@GermanBluefox) Fixed: the AI chat stopped with "toLowerCase is not a function" when an object in the installation has a name or role that is not a text (e.g. a number)
+
 ## 10.6.2 (2026-11-30)
 * (@GermanBluefox) Fixed: the editor asked "Some blocks were updated. Reload admin?" whenever an instance was started or stopped (#2469)
 * (@GermanBluefox) FBD: PID starts at YMIN and its integral part does not run beyond YMIN/YMAX (#2470)

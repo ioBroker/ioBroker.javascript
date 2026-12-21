@@ -1589,6 +1589,68 @@ describe('Test JS', function () {
         objects.setObject(script._id, script);
     });
 
+    it('Test JS: the states of a script in a folder get folders, which go with the last script', async function () {
+        this.timeout(15000);
+        const setObject = (id, obj) =>
+            new Promise((resolve, reject) => objects.setObject(id, obj, err => (err ? reject(err) : resolve())));
+        const delObject = id =>
+            new Promise((resolve, reject) => objects.delObject(id, err => (err ? reject(err) : resolve())));
+        const getObject = id =>
+            new Promise((resolve, reject) => objects.getObject(id, (err, obj) => (err ? reject(err) : resolve(obj))));
+        const waitFor = async (id, exists) => {
+            for (let i = 0; i < 50; i++) {
+                const obj = await getObject(id);
+                if (!!obj === exists) {
+                    return obj;
+                }
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            throw new Error(`${id} ${exists ? 'was not created' : 'was not deleted'}`);
+        };
+
+        await setObject('script.js.FolderTest', {
+            type: 'channel',
+            common: { name: 'Folder test' },
+            native: {},
+        });
+        await setObject('script.js.FolderTest.Sub', { type: 'channel', common: { name: 'Sub' }, native: {} });
+        const script = id => ({
+            type: 'script',
+            common: {
+                name: id.split('.').pop(),
+                enabled: false,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source: '',
+            },
+            native: {},
+        });
+        await setObject('script.js.FolderTest.Sub.first', script('script.js.FolderTest.Sub.first'));
+        await setObject('script.js.FolderTest.second', script('script.js.FolderTest.second'));
+        await waitFor('javascript.0.scriptEnabled.FolderTest.Sub.first', true);
+        await waitFor('javascript.0.scriptProblem.FolderTest.second', true);
+
+        for (const root of ['scriptEnabled', 'scriptProblem']) {
+            const rootObj = await getObject(`javascript.0.${root}`);
+            assert.equal(rootObj?.type, 'folder', `javascript.0.${root} comes from io-package.json`);
+            const folder = await waitFor(`javascript.0.${root}.FolderTest`, true);
+            assert.equal(folder.type, 'folder');
+            assert.equal(folder.common.name, 'Folder test', 'the name of the folder of the scripts');
+            assert.equal((await waitFor(`javascript.0.${root}.FolderTest.Sub`, true)).type, 'folder');
+        }
+
+        // the folder without a script goes, the one with a script stays
+        await delObject('script.js.FolderTest.Sub.first');
+        await waitFor('javascript.0.scriptEnabled.FolderTest.Sub', false);
+        await waitFor('javascript.0.scriptProblem.FolderTest.Sub', false);
+        assert.ok(await getObject('javascript.0.scriptEnabled.FolderTest'), 'the folder still has a script');
+
+        await delObject('script.js.FolderTest.second');
+        await waitFor('javascript.0.scriptEnabled.FolderTest', false);
+        await waitFor('javascript.0.scriptProblem.FolderTest', false);
+        assert.ok(await getObject('javascript.0.scriptEnabled'), 'the root folder stays');
+    });
+
     it('Test JS: the message restartScript restarts a running script', function (done) {
         this.timeout(10000);
         const target = {

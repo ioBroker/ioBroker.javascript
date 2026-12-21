@@ -460,20 +460,22 @@ function installJsController(cb) {
                         cwd: `${rootDir}tmp/`,
                         stdio: [0, 1, 2],
                     });
+                }
+
+                // js-controller 8 has no install script any more (js-controller#3673), so `setup first` runs
+                // after a fresh installation too. Older versions ran it while installing; a second call does no harm.
+                console.log('Setup js-controller...');
+                if (debug) {
+                    // start controller
+                    child_process.exec(`node ${appName}.js setup first`, {
+                        cwd: `${rootDir}tmp/node_modules/${appName}.js-controller`,
+                        stdio: [0, 1, 2],
+                    });
                 } else {
-                    console.log('Setup js-controller...');
-                    if (debug) {
-                        // start controller
-                        child_process.exec(`node ${appName}.js setup first`, {
-                            cwd: `${rootDir}tmp/node_modules/${appName}.js-controller`,
-                            stdio: [0, 1, 2],
-                        });
-                    } else {
-                        child_process.fork(`${appName}.js`, ['setup', 'first'], {
-                            cwd: `${rootDir}tmp/node_modules/${appName}.js-controller`,
-                            stdio: [0, 1, 2, 'ipc'],
-                        });
-                    }
+                    child_process.fork(`${appName}.js`, ['setup', 'first'], {
+                        cwd: `${rootDir}tmp/node_modules/${appName}.js-controller`,
+                        stdio: [0, 1, 2, 'ipc'],
+                    });
                 }
 
                 // let npm install admin and run setup

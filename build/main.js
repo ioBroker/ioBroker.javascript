@@ -83,6 +83,7 @@ const secrets_1 = require("./lib/secrets");
 const ai_core_1 = require("@iobroker/ai-core");
 const ai_1 = require("./lib/ai");
 const help_1 = require("./lib/help");
+const checkScript_1 = require("./lib/checkScript");
 const scriptHistory_1 = require("./lib/scriptHistory");
 const eventObj_1 = require("./lib/eventObj");
 const scheduler_1 = require("./lib/scheduler");
@@ -335,6 +336,8 @@ class JavaScript extends adapter_core_1.Adapter {
     logSubscriptions = {};
     tempDirectories = {}; // name: path
     folderCreationVerifiedObjects = {};
+    /** The folders below `scriptEnabled` and `scriptProblem` that exist, see `ensureScriptFolders` */
+    scriptFoldersVerified = new Set();
     /** if logs are subscribed or not */
     logSubscribed = false;
     timeSettings = { format12: false, leadingZeros: true };
@@ -896,6 +899,8 @@ class JavaScript extends adapter_core_1.Adapter {
                 const idProblem = `scriptProblem.${id.substring(SCRIPT_CODE_MARKER.length)}`;
                 await this.delStateAsync(idProblem);
                 await this.delObjectAsync(idProblem);
+                await this.removeEmptyScriptFolders(`${this.namespace}.${idActive}`);
+                await this.removeEmptyScriptFolders(`${this.namespace}.${idProblem}`);
             }
         }
         else if (!formerObj && obj?.type === 'script') {
@@ -1814,6 +1819,19 @@ class JavaScript extends adapter_core_1.Adapter {
                 }
                 break;
             }
+            case 'checkScript': {
+                if (obj.callback) {
+                    let result;
+                    try {
+                        result = this.checkScript(obj.message);
+                    }
+                    catch (err) {
+                        result = { ok: false, error: `Internal error: ${err}`, problems: [] };
+                    }
+                    this.sendTo(obj.from, obj.command, result, obj.callback);
+                }
+                break;
+            }
         }
     }
     onLog(msg) {
@@ -2563,8 +2581,81 @@ class JavaScript extends adapter_core_1.Adapter {
         });
         return Promise.all([statesPromise, objectsPromise]).then(() => { });
     }
+    /**
+     * Creates the folders between `<namespace>.scriptEnabled` (or `scriptProblem`) and the state of a script, one for
+     * each folder of the script, with the name of that folder: `javascript.0.scriptEnabled.Light` for the script
+     * `script.js.Light.Hall`. A state must not hang below a missing object. `scriptEnabled` and `scriptProblem`
+     * themselves are instanceObjects of io-package.json: they are created here only if the instance object does not
+     * know them yet.
+     *
+     * @param stateId full ID of the state of the script, e.g. `javascript.0.scriptEnabled.Light.Hall`
+     */
+    async ensureScriptFolders(stateId) {
+        const parts = stateId.split('.');
+        // <adapter>.<instance>.scriptEnabled.<folder>...<script>
+        for (let i = 3; i < parts.length; i++) {
+            const folderId = parts.slice(0, i).join('.');
+            if (this.scriptFoldersVerified.has(folderId)) {
+                continue;
+            }
+            if (!this.objects[folderId]) {
+                const scriptFolder = this.objects[`${SCRIPT_CODE_MARKER}${parts.slice(3, i).join('.')}`];
+                const definition = i === 3
+                    ? this.ioPack.instanceObjects?.find(obj => obj._id === parts[2])
+                    : undefined;
+                const obj = {
+                    _id: folderId,
+                    type: 'folder',
+                    common: { name: definition?.common?.name || scriptFolder?.common?.name || parts[i - 1] },
+                    native: {},
+                };
+                try {
+                    await this.setForeignObjectNotExistsAsync(folderId, obj);
+                }
+                catch (err) {
+                    this.log.warn(`Cannot create the folder ${folderId}: ${err.message}`);
+                    continue;
+                }
+            }
+            this.scriptFoldersVerified.add(folderId);
+        }
+    }
+    /**
+     * Deletes the folders above the deleted state of a script that hold no state anymore, e.g. after the last script
+     * of a folder was deleted or moved to another folder. `scriptEnabled` and `scriptProblem` themselves stay.
+     *
+     * @param stateId full ID of the deleted state, e.g. `javascript.0.scriptEnabled.Light.Hall`
+     */
+    async removeEmptyScriptFolders(stateId) {
+        const parts = stateId.split('.');
+        for (let i = parts.length - 1; i >= 4; i--) {
+            const folderId = parts.slice(0, i).join('.');
+            try {
+                const obj = await this.getForeignObjectAsync(folderId);
+                if (obj && obj.type !== 'folder') {
+                    return;
+                }
+                const children = await this.getObjectViewAsync('system', 'state', {
+                    startkey: `${folderId}.`,
+                    endkey: `${folderId}.\u9999`,
+                });
+                if (children.rows.length) {
+                    return;
+                }
+                this.scriptFoldersVerified.delete(folderId);
+                if (obj) {
+                    await this.delForeignObjectAsync(folderId);
+                }
+            }
+            catch (err) {
+                this.log.debug(`Cannot remove the folder ${folderId}: ${err.message}`);
+                return;
+            }
+        }
+    }
     async createActiveObject(id, enabled) {
         const idActive = `${this.namespace}.scriptEnabled.${id.substring(SCRIPT_CODE_MARKER.length)}`;
+        await this.ensureScriptFolders(idActive);
         if (!this.objects[idActive]) {
             this.objects[idActive] = {
                 _id: idActive,
@@ -2606,6 +2697,7 @@ class JavaScript extends adapter_core_1.Adapter {
     }
     async createProblemObject(id) {
         const idProblem = `${this.namespace}.scriptProblem.${id.substring(SCRIPT_CODE_MARKER.length)}`;
+        await this.ensureScriptFolders(idProblem);
         if (!this.objects[idProblem]) {
             this.objects[idProblem] = {
                 _id: idProblem,
@@ -2899,6 +2991,46 @@ class JavaScript extends adapter_core_1.Adapter {
                 this.logError(name, 'Error by run:', err);
             }
         }
+    }
+    /**
+     * Check a script without running it: the syntax of a JavaScript, the diagnostics of the TypeScript compiler
+     * with the declarations of the global scripts for a TypeScript. `wouldRun` tells whether this instance would
+     * run it with its settings: a TypeScript with errors only if the setting "no emit on error" is off.
+     *
+     * @param message the message
+     * @param message.source the source
+     * @param message.code the source, if `source` is not given
+     * @param message.engineType "Javascript/js" (default) or "TypeScript/ts"
+     */
+    checkScript(message) {
+        const source = message?.source ?? message?.code;
+        const engineTypeStr = (message?.engineType || '').toString().toLowerCase();
+        const isTypeScript = engineTypeStr.startsWith('typescript') || engineTypeStr === 'ts';
+        const engineType = isTypeScript ? 'TypeScript/ts' : 'Javascript/js';
+        if (typeof source !== 'string') {
+            return { ok: false, error: 'No source code provided', engineType, problems: [] };
+        }
+        if (!isTypeScript) {
+            const problems = (0, checkScript_1.checkJavaScript)(source);
+            return { ok: !problems.length, engineType, wouldRun: !problems.length, problems };
+        }
+        const transformed = (0, typescriptTools_1.transformScriptBeforeCompilation)(source, false);
+        this.prepareTypings(true);
+        // One file name for all checks: the compiler keeps the files it saw
+        const compiled = this.tsServer.compile((0, typescriptTools_1.scriptIdToTSFilename)(`${SCRIPT_CODE_MARKER}__check__`), transformed);
+        const problems = compiled.diagnostics
+            .filter(diagnostic => diagnostic.type === 'error' || diagnostic.type === 'warning')
+            .map(diagnostic => ({
+            severity: diagnostic.type,
+            ...(0, checkScript_1.placeInSource)(source, transformed, diagnostic.lineNr, diagnostic.charNr),
+            message: diagnostic.description,
+        }));
+        return {
+            ok: !problems.some(problem => problem.severity === 'error'),
+            engineType,
+            wouldRun: compiled.success,
+            problems,
+        };
     }
     /**
      * Run an ad-hoc script sent via the `execute` message and return everything it logged.
