@@ -223,6 +223,35 @@ describe('Blockly code generation', function () {
         );
     });
 
+    describe('inline comment value block', () => {
+        function generatedValue(comment, value = '42') {
+            const workspace = new env.Blockly.Workspace();
+            const wrapper = workspace.newBlock('comment_inline');
+            const child = workspace.newBlock('math_number');
+            wrapper.setFieldValue(comment, 'COMMENT');
+            child.setFieldValue(value, 'NUM');
+            wrapper.getInput('VALUE').connection.connect(child.outputConnection);
+
+            try {
+                const result = env.Blockly.JavaScript.blockToCode(wrapper);
+                return Array.isArray(result) ? result[0] : result;
+            } finally {
+                workspace.dispose();
+            }
+        }
+
+        it('passes through the connected value', () => {
+            const code = generatedValue('example');
+            assert.equal(new Function(`return ${code};`)(), 42);
+        });
+
+        it('keeps comment delimiters and newlines from breaking generated JavaScript', () => {
+            const code = generatedValue('first */ second\nnext\r\nlast');
+            assert.equal(code, '(/* first * / second\nnext\r\nlast */ 42)');
+            assert.equal(new Function(`return ${code};`)(), 42);
+        });
+    });
+
     describe('custom function parameters', () => {
         /**
          * Builds a custom "JavaScript function" and adds parameters through the mutator, the way a

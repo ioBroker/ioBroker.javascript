@@ -2157,6 +2157,19 @@
         "uk": "Введіть коментар, щоб пояснити код",
         "zh-cn": "输入注释来解释代码"
     },
+    "comment_inline_tooltip": {
+        "en": "Adds an inline block comment to a value without changing the value",
+        "de": "Fügt einen Inline-Blockkommentar zu einem Wert hinzu, ohne den Wert zu ändern",
+        "ru": "Добавляет встроенный блочный комментарий к значению, не изменяя его",
+        "pt": "Adiciona um comentário de bloco inline a um valor sem alterá-lo",
+        "nl": "Voegt een inline-blokopmerking toe aan een waarde zonder deze te wijzigen",
+        "fr": "Ajoute un commentaire de bloc en ligne à une valeur sans la modifier",
+        "it": "Aggiunge un commento di blocco inline a un valore senza modificarlo",
+        "es": "Añade un comentario de bloque en línea a un valor sin modificarlo",
+        "pl": "Dodaje komentarz blokowy do wartości bez jej zmiany",
+        "uk": "Додає вбудований блоковий коментар до значення, не змінюючи його",
+        "zh-cn": "为值添加行内块注释，而不更改该值"
+    },
     "control": {
         "en": "сontrol",
         "de": "steuere",

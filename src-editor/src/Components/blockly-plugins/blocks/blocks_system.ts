@@ -288,6 +288,28 @@ export function install(): void {
         return `${javascriptGenerator.prefixLines(block.getFieldValue('COMMENT'), '// ')}\n`;
     };
 
+    // --- inline comment --------------------------------------------------
+    Blockly.System.blocks['comment_inline'] = '<block type="comment_inline"></block>';
+
+    Blocks['comment_inline'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput().appendField(new FieldTextInput(translate('comment')), 'COMMENT');
+            this.appendValueInput('VALUE').setCheck(null);
+
+            this.setInputsInline(true);
+            this.setOutput(true);
+            this.setColour('#FFFF00');
+            this.setTooltip(translate('comment_inline_tooltip'));
+        },
+    };
+
+    javascriptGenerator.forBlock['comment_inline'] = function (block: Block): [string, Order] {
+        const comment = String(block.getFieldValue('COMMENT') ?? '').replace(/\*\//g, '* /');
+        const value = javascriptGenerator.valueToCode(block, 'VALUE', Order.NONE) || 'undefined';
+
+        return [`(/* ${comment} */ ${value})`, Order.ATOMIC];
+    };
+
     // --- control -----------------------------------------------------------
     Blockly.System.blocks['control'] =
         '<block type="control">' +

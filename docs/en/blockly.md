@@ -433,9 +433,9 @@ You can define 4 different levels of severity for message:
 ### Comment
 ![Comment](img/system_comment_en.png)
 
-Comment your code to understand it later better. 
+Comment your code to understand it later better. The statement comment block can be placed between statements and does not change script execution.
 
-It does nothing, just a comment.
+For a comment inside a value input, use the inline comment wrapper. It wraps an existing value and passes that value through unchanged, so the generated script behaves the same.
 
 ### Control state
 ![Control state](img/system_control_en.png)
