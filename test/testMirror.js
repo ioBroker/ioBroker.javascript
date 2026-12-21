@@ -119,6 +119,44 @@ describe('Mirror', () => {
                 mirror.watchFolders(watched);
             }).timeout(WAIT_FOR_CHANGE + 4000);
 
+            it('ignores folders like ".git" that come or change while it watches (#1685)', done => {
+                const script = path.join(watched, 'script.js');
+                fs.closeSync(fs.openSync(script, 'w'));
+
+                const reported = [];
+                let count = 0;
+                const onChange = expectChangeTo(
+                    // the change of the script is reported after the one of the folder
+                    err =>
+                        setTimeout(() => {
+                            if (!err) {
+                                try {
+                                    const hidden = reported.filter(file => path.basename(file).startsWith('.'));
+                                    assert.deepEqual(hidden, [], 'reported');
+                                    const folders = Object.keys(mirror.watchedFolder);
+                                    assert.equal(folders.length, 1, `watched: ${folders.join(', ')}`);
+                                } catch (e) {
+                                    err = e;
+                                }
+                            }
+                            done(err);
+                        }, 100),
+                    script,
+                    () => {
+                        const folder = path.join(watched, `.git${count++}`);
+                        fs.mkdirSync(folder);
+                        fs.writeFileSync(path.join(folder, 'index'), '');
+                        fs.appendFileSync(script, 'some code');
+                    },
+                );
+                mirror.onFileChange = (event, file) => {
+                    reported.push(file);
+                    onChange(event, file);
+                };
+
+                mirror.watchFolders(watched);
+            }).timeout(WAIT_FOR_CHANGE + 4000);
+
             itWithSymlinks('notifies about changes to symlinked files', done => {
                 // Script is located in an unwatched directory...
                 const unwatched = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-unwatched-'));

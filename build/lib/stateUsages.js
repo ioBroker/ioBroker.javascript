@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ScriptUsageCache = void 0;
+exports.RuntimeAccessStore = exports.StateAccessRecorder = exports.MAX_RUNTIME_READS = exports.ACCESS_WRITE = exports.ACCESS_READ = exports.ScriptUsageCache = void 0;
 exports.analyzeSource = analyzeSource;
 exports.patternToRegExp = patternToRegExp;
 exports.collectStateUsages = collectStateUsages;
@@ -10,9 +10,9 @@ exports.collectStateUsages = collectStateUsages;
  * `@iobroker/types`). admin shows it in the object browser and warns with it before an object is deleted.
  *
  * The IDs come from the sources (calls like `setState('id')`, `on({id: ...})`, and strings that are the ID of an
- * existing object) and from the subscriptions of the running scripts, which also hold IDs that a script only
- * computes at runtime. The analysis of a source is kept until the source changes: admin asks whenever its object
- * browser opens.
+ * existing object), from the subscriptions of the running scripts and from what the scripts read and wrote since the
+ * instance started. The last two also know the IDs that a script only computes at runtime. The analysis of a source
+ * is kept until the source changes: admin asks whenever its object browser opens.
  */
 const typescript_1 = require("typescript");
 /**
@@ -182,6 +182,105 @@ class ScriptUsageCache {
     }
 }
 exports.ScriptUsageCache = ScriptUsageCache;
+/** Bits of what a script did with a state */
+exports.ACCESS_READ = 1;
+exports.ACCESS_WRITE = 2;
+/**
+ * How many states that a script only reads are noted. Without a limit, one script that walks through all states
+ * would make every state of the system a used one.
+ */
+exports.MAX_RUNTIME_READS = 1000;
+/**
+ * The states a script read and wrote when it ran. It is called with every `getState` and `setState`, so it keeps
+ * nothing but the ID and what was done with it.
+ */
+class StateAccessRecorder {
+    /** ID => `ACCESS_READ` and `ACCESS_WRITE` */
+    ids = new Map();
+    /** Number of the IDs that were noted because of a read */
+    reads = 0;
+    /** The script read more states than are noted */
+    limited = false;
+    /**
+     * The script read a state
+     *
+     * @param id the full ID of an existing state
+     */
+    read(id) {
+        const access = this.ids.get(id);
+        if (access === undefined) {
+            if (this.reads >= exports.MAX_RUNTIME_READS) {
+                this.limited = true;
+                return;
+            }
+            this.reads++;
+            this.ids.set(id, exports.ACCESS_READ);
+        }
+        else if (!(access & exports.ACCESS_READ)) {
+            this.ids.set(id, access | exports.ACCESS_READ);
+        }
+    }
+    /**
+     * The script wrote a state; these are always noted
+     *
+     * @param id the full ID of an existing state
+     */
+    write(id) {
+        const access = this.ids.get(id);
+        if (access === undefined) {
+            this.ids.set(id, exports.ACCESS_WRITE);
+        }
+        else if (!(access & exports.ACCESS_WRITE)) {
+            this.ids.set(id, access | exports.ACCESS_WRITE);
+        }
+    }
+}
+exports.StateAccessRecorder = StateAccessRecorder;
+/**
+ * What the scripts read and wrote, only in the memory: it is empty after a start of the instance. It is kept when a
+ * script stops or restarts, and forgotten when its source changes.
+ */
+class RuntimeAccessStore {
+    scripts = new Map();
+    /**
+     * A script starts: the recorder it reports to, the one of its last run if the source is the same
+     *
+     * @param scriptId the ID of the script object
+     * @param source its source
+     */
+    start(scriptId, source) {
+        const known = this.get(scriptId, source);
+        if (known) {
+            return known;
+        }
+        const recorder = new StateAccessRecorder();
+        this.scripts.set(scriptId, { source, recorder });
+        return recorder;
+    }
+    /**
+     * What a script did; undefined if it did not run with this source
+     *
+     * @param scriptId the ID of the script object
+     * @param source its source now
+     */
+    get(scriptId, source) {
+        const known = this.scripts.get(scriptId);
+        return known?.source === source ? known.recorder : undefined;
+    }
+    /**
+     * Forgets the scripts that are gone
+     *
+     * @param scriptIds the IDs of the scripts that still exist
+     */
+    keepOnly(scriptIds) {
+        for (const id of this.scripts.keys()) {
+            if (!scriptIds.has(id)) {
+                this.scripts.delete(id);
+            }
+        }
+    }
+}
+exports.RuntimeAccessStore = RuntimeAccessStore;
 /**
  * Converts a pattern (`*` or `/regex/flags`) into a regular expression; null if it is broken.
  *
@@ -287,11 +386,17 @@ function collectStateUsages(options) {
         const withLines = !generated && !script.protected;
         // one usage per ID in a script, with all accesses and lines
         const byId = new Map();
-        const add = (id, pattern, access, line) => {
+        const add = (id, pattern, access, line, runtime) => {
             const key = `${pattern ? '*' : ''}${id}`;
             let entry = byId.get(key);
             if (!entry) {
-                entry = { id, ...(pattern ? { pattern } : {}), access: new Set(), lines: new Set() };
+                entry = {
+                    id,
+                    ...(pattern ? { pattern } : {}),
+                    access: new Set(),
+                    lines: new Set(),
+                    ...(runtime ? { runtime } : {}),
+                };
                 byId.set(key, entry);
             }
             if (access) {
@@ -322,6 +427,23 @@ function collectStateUsages(options) {
                 add(id, false, usage.access, usage.line);
             }
         }
+        // What the script did when it ran, after the source: an ID that the source names (e.g. in a variable) only
+        // gets the access, the others (e.g. computed IDs) are marked as seen at runtime
+        for (const sub of runtimeByScript.get(script.id) || []) {
+            add(sub.id, sub.pattern, 'trigger', undefined, true);
+        }
+        for (const [id, access] of script.accesses || []) {
+            // the state may be deleted since then
+            if (!byId.has(id) && !exists(id)) {
+                continue;
+            }
+            if (access & exports.ACCESS_READ) {
+                add(id, false, 'read', undefined, true);
+            }
+            if (access & exports.ACCESS_WRITE) {
+                add(id, false, 'write', undefined, true);
+            }
+        }
         const where = [...script.path, script.name];
         const link = `#${tab}/script/${encodeURIComponent(script.id)}`;
         for (const entry of byId.values()) {
@@ -340,25 +462,10 @@ function collectStateUsages(options) {
             if (!script.enabled) {
                 usage.active = false;
             }
-            result.push(usage);
-        }
-        // what the running script subscribed and is not in its source (e.g. computed IDs)
-        for (const sub of runtimeByScript.get(script.id) || []) {
-            const key = `${sub.pattern ? '*' : ''}${sub.id}`;
-            if (byId.has(key) || !matches(sub.id, sub.pattern)) {
-                continue;
+            if (entry.runtime) {
+                usage.runtime = true;
             }
-            // the same ID twice (e.g. two on() in a loop) is one usage
-            byId.set(key, { id: sub.id, access: new Set(), lines: new Set() });
-            result.push({
-                id: sub.id,
-                ...(sub.pattern ? { pattern: true } : {}),
-                access: ['trigger'],
-                where,
-                objectId: script.id,
-                link,
-                runtime: true,
-            });
+            result.push(usage);
         }
     }
     return result;

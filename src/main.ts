@@ -92,6 +92,8 @@ import {
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     collectStateUsages,
+    MAX_RUNTIME_READS,
+    RuntimeAccessStore,
     ScriptUsageCache,
     type RuntimeSubscription,
     type ScriptInfo,
@@ -425,6 +427,8 @@ class JavaScript extends Adapter {
     private readonly subscriptionsObject: SubscribeObject[] = [];
     /** The IDs each script names in its source, for `getStateUsages`; kept until the source changes */
     private readonly usageCache = new ScriptUsageCache();
+    /** The states each script read and wrote since this instance started, for `getStateUsages` */
+    private readonly runtimeAccesses = new RuntimeAccessStore();
     /** O(1) dispatch map for subscriptionsObject – exact id → subscribers */
     private readonly subscriptionsObjectMap: Map<string, SubscribeObject[]> = new Map();
     /** Object subscriptions with `*` in the pattern - these must be checked linearly on every object change */
@@ -515,6 +519,8 @@ class JavaScript extends Adapter {
     // have access to, because it depends on the compilation order
     private knownGlobalDeclarationsByScript: Record<string, string> = {};
     private globalScriptLines = 0;
+    /** Lines that only the wrapper of the debugged script has, see createVM() */
+    private debugWrapperLines = 0;
     /** Running counter to build unique names for ad-hoc scripts started via the "execute" message */
     private executeCounter = 0;
     // compiler instance for typescript. Built on the first compilation only - see LazyTsServer
@@ -1506,8 +1512,9 @@ class JavaScript extends Adapter {
     }
 
     /**
-     * Where the scripts of this instance use states and objects: the IDs in their sources and what the running
-     * scripts subscribed. The answer to `getStateUsages` (`StateUsagesAnswer` of `@iobroker/types`).
+     * Where the scripts of this instance use states and objects: the IDs in their sources, what the running scripts
+     * subscribed and what the scripts read and wrote since the start of the instance. The answer to `getStateUsages`
+     * (`StateUsagesAnswer` of `@iobroker/types`).
      *
      * @param request `{ids?, lang?}`: only the usages of these IDs, including the patterns that match one of them
      */
@@ -1532,6 +1539,7 @@ class JavaScript extends Adapter {
         const engine = `system.adapter.${this.namespace}`;
         const scripts: ScriptInfo[] = [];
         const scriptIds = new Set<string>();
+        const limited: string[] = [];
         for (const id in this.objects) {
             if (!id.startsWith(SCRIPT_CODE_MARKER)) {
                 continue;
@@ -1554,6 +1562,10 @@ class JavaScript extends Adapter {
                 const folderId = parts.slice(0, i).join('.');
                 path.push(nameOf(this.objects[folderId], folderId));
             }
+            const recorder = this.runtimeAccesses.get(id, source);
+            if (recorder?.limited) {
+                limited.push(id);
+            }
             scripts.push({
                 id,
                 path,
@@ -1562,9 +1574,11 @@ class JavaScript extends Adapter {
                 source,
                 enabled: !!obj.common.enabled,
                 protected: isProtected,
+                accesses: recorder?.ids,
             });
         }
         this.usageCache.keepOnly(scriptIds);
+        this.runtimeAccesses.keepOnly(scriptIds);
 
         const subscriptions: RuntimeSubscription[] = [];
         for (const sub of this.context.subscriptions) {
@@ -1603,6 +1617,11 @@ class JavaScript extends Adapter {
         this.log.debug(
             `getStateUsages: ${usages.length} usages in ${scripts.length} scripts in ${Date.now() - started} ms`,
         );
+        if (limited.length) {
+            this.log.debug(
+                `getStateUsages: only the first ${MAX_RUNTIME_READS} states that these scripts read are known: ${limited.join(', ')}`,
+            );
+        }
         return { version: 1, usages };
     }
 
@@ -3596,7 +3615,8 @@ class JavaScript extends Adapter {
                 " and ${__engine.__subscriptionsFile} file subscription${__engine.__subscriptionsFile === 1 ? '' : 's'}`);\n";
 
             if (wrapAsync) {
-                source = `(async () => {\n${source}\n${logSubscriptionsText}\n})();`;
+                // no new line after the bracket: fixLineNo() counts on the same lines as in a TypeScript
+                source = `(async () => {${source}\n${logSubscriptionsText}\n})();`;
             } else {
                 if (source.endsWith('export {};\n')) {
                     // If the source ends with "export {};" place the log subscriptions before it
@@ -3608,7 +3628,9 @@ class JavaScript extends Adapter {
             }
         } else {
             if (wrapAsync) {
+                // the debugger of the editor looks for exactly this first line, and its breakpoints are line numbers
                 source = `(async () => {debugger;\n${source}\n})();`;
+                this.debugWrapperLines = 1;
             } else {
                 source = `debugger;${source}`;
             }
@@ -4304,6 +4326,7 @@ class JavaScript extends Adapter {
                 if (!createdScript) {
                     return false;
                 }
+                createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
                 this.scripts[name] = createdScript;
                 this.execute(this.scripts[name], sourceFn, obj.common.engineType, obj.common.verbose, obj.common.debug);
                 return true;
@@ -4376,6 +4399,7 @@ class JavaScript extends Adapter {
                 if (!createdScript) {
                     return false;
                 }
+                createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
                 this.scripts[name] = createdScript;
                 this.execute(this.scripts[name], name, obj.common.engineType, obj.common.verbose, obj.common.debug);
                 return true;
@@ -4788,6 +4812,12 @@ class JavaScript extends Adapter {
         });
     }
 
+    /**
+     * Converts the line number in a line of an error stack to the one in the source of the script: the global scripts
+     * and a line break stand before it in the executed code
+     *
+     * @param line a line of the stack, e.g. `    at script.js.common.Test:12:5`
+     */
     fixLineNo(line: string): string {
         if (line.includes('javascript.js:')) {
             return line;
@@ -4795,18 +4825,12 @@ class JavaScript extends Adapter {
         if (!/scripts?\.js[.\\/]/.test(line)) {
             return line;
         }
+        const before = this.globalScriptLines + 1 + this.debugWrapperLines;
+        const fix = (lineNo: string): string => (Number(lineNo) > before ? String(Number(lineNo) - before) : lineNo);
         if (/:(\d+):/.test(line)) {
-            line = line.replace(
-                /:(\d+):/,
-                (_$0, $1) => `:${$1 > this.globalScriptLines + 1 ? $1 - this.globalScriptLines - 1 : $1}:`,
-            ); // one line for 'async function ()'
-        } else {
-            line = line.replace(
-                /:(\d+)$/,
-                (_$0, $1) => `:${$1 > this.globalScriptLines + 1 ? $1 - this.globalScriptLines - 1 : $1}`,
-            ); // one line for 'async function ()'
+            return line.replace(/:(\d+):/, (_$0, $1) => `:${fix($1)}:`);
         }
-        return line;
+        return line.replace(/:(\d+)$/, (_$0, $1) => `:${fix($1)}`);
     }
 
     async debugStop(): Promise<void> {

@@ -96,9 +96,11 @@ Commands (sendTo javascript.0):
 - getRecipes {force?}: the catalog of automation recipes (Blockly templates, setting recipesUrl), without
   internet the stored copy: {recipes, buildTime, loaded, fromCache?, hidden, version, url, error?}. A script made
   from a recipe carries common.recipe = {id, version, params, hash}.
-- getStateUsages {ids?, lang?}: which scripts use which states and objects (the calls in the sources and what
-  the running scripts subscribed): {version: 1, usages: [{id, pattern?, access?: [read|write|trigger], where,
-  objectId, link, active?, runtime?}]}. With ids only the usages of these IDs and the patterns that match them.
+- getStateUsages {ids?, lang?}: which scripts use which states and objects (the calls in the sources, what the
+  running scripts subscribed, and what the scripts read and wrote since the instance started): {version: 1,
+  usages: [{id, pattern?, access?: [read|write|trigger], where, objectId, link, active?, runtime?}]}. With ids
+  only the usages of these IDs and the patterns that match them. runtime: true = the source does not name the ID
+  (e.g. it is computed). An ID that is not listed may still be used by a script that did not run yet.
 - getHealth {lang?}: for the system health of admin, what is wrong now: [{check, severity, lens, subject, title,
   message, link}] - enabled scripts that do not run (and why), global scripts with errors, npm modules of the
   settings that could not be installed, a mirror directory that does not work, Blockly scripts that wait "NaN"

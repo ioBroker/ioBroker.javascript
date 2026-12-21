@@ -1703,6 +1703,48 @@ describe('Test JS', function () {
         objects.setObject(target._id, target);
     });
 
+    it('Test JS: getStateUsages tells the states a script used with a computed ID', function (done) {
+        this.timeout(20000);
+        const answerId = 'javascript.0.test_runtimeUsageAnswer';
+        const script = {
+            _id: 'script.js.runtimeUsage',
+            type: 'script',
+            common: {
+                name: 'runtime usage',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                // the source must not name the ID
+                source:
+                    `const id = 'javascript.0.' + ['test', 'runtimeUsage'].join('_');\n` +
+                    `createState(id, 0, () => setState(id, 5, true, () => {\n` +
+                    `    getState(id);\n` +
+                    `    sendTo('javascript.0', 'getStateUsages', { ids: [id] }, answer =>\n` +
+                    `        createState('test_runtimeUsageAnswer', JSON.stringify(answer)));\n` +
+                    `}));`,
+            },
+            native: {},
+        };
+
+        const onAnswer = function (id, state) {
+            if (id === answerId && state?.val) {
+                removeStateChangedHandler(onAnswer);
+                const { error, usages } = JSON.parse(state.val);
+                assert.equal(error, undefined);
+                assert.equal(usages.length, 1, state.val);
+                assert.equal(usages[0].id, 'javascript.0.test_runtimeUsage');
+                assert.equal(usages[0].objectId, script._id);
+                assert.equal(usages[0].runtime, true);
+                assert.deepEqual([...usages[0].access].sort(), ['read', 'write']);
+                done();
+            }
+        };
+        addStateChangedHandler(onAnswer);
+
+        objects.setObject(script._id, script, err => assert.equal(err, null));
+    });
+
     it('Test JS: the message getHealth reports an enabled script that does not start', function (done) {
         this.timeout(10000);
         // what admin 8.4 asks during the deep check of its system health
@@ -1746,7 +1788,7 @@ describe('Test JS', function () {
                 assert.equal(finding.link, '#tab-javascript/script/script.js.healthBroken');
                 assert.match(
                     finding.message.en,
-                    /^The script "healthBroken" does not start because of a syntax error: script\.js\.healthBroken:\d+: SyntaxError: /,
+                    /^The script "healthBroken" does not start because of a syntax error: script\.js\.healthBroken:1: SyntaxError: /,
                 );
                 assert.equal(Object.keys(finding.message).length, 11);
                 // the script that asks runs
@@ -1793,11 +1835,11 @@ describe('Test JS', function () {
                 const messageOf = obj => findings.find(f => f.subject === obj._id)?.message.en;
                 assert.match(
                     messageOf(broken) || state.val,
-                    /^The script "healthStartBroken" broke off at its start with an error: script\.js\.healthStartBroken:\d+:\d+: TypeError: /,
+                    /^The script "healthStartBroken" broke off at its start with an error: script\.js\.healthStartBroken:2:\d+: TypeError: /,
                 );
                 assert.match(
                     messageOf(brokenLater) || state.val,
-                    /^The script "healthStartBrokenLater" broke off at its start with an error: script\.js\.healthStartBrokenLater:\d+:\d+: after the await$/,
+                    /^The script "healthStartBrokenLater" broke off at its start with an error: script\.js\.healthStartBrokenLater:3:\d+: after the await$/,
                 );
                 assert.equal(messageOf(callback), undefined);
                 assert.equal(messageOf(asker), undefined);
@@ -1883,6 +1925,56 @@ describe('Test JS', function () {
             );
         });
     }).timeout(5000);
+
+    it('Test JS: errors and warnings in the log name the line of the script', function (done) {
+        this.timeout(10000);
+        // the global script of this test stands in front of every script
+        const errors = [
+            `const nothing = undefined;`, // 1
+            `setTimeout(() => {`,
+            `    nothing.inCallback();`, // 3
+            `}, 10);`,
+            `setState('test_logLinesMissing', 1);`, // 5: a warning
+            ``,
+            `nothing.atStart();`, // 7
+        ].join('\n');
+        const asker = {
+            _id: 'script.js.logLinesAsker',
+            type: 'script',
+            common: {
+                name: 'logLinesAsker',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `const execute = source => sendToAsync('javascript.0', 'execute', { source, timeout: 500 });\n` +
+                    `const errors = await execute(${JSON.stringify(errors)});\n` +
+                    `createState('test_logLines', '', () =>\n` +
+                    `    setState('test_logLines', JSON.stringify(errors.logs), true));`,
+            },
+            native: {},
+        };
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_logLines' && state?.val) {
+                removeStateChangedHandler(onStateChanged);
+                const logs = JSON.parse(state.val);
+                /** The place in the script that the log names in the line after the one with the text */
+                const lineAfter = text => {
+                    const pos = logs.findIndex(entry => entry.message.includes(text));
+                    return /script\.js\.__execute_\d+:(\d+):\d+/.exec(logs[pos + 1]?.message)?.[1];
+                };
+                assert.equal(lineAfter("(reading 'inCallback')"), '3', state.val);
+                assert.equal(lineAfter("(reading 'atStart')"), '7', state.val);
+                // execute returns only the lines with the name of the script, so not the text of the warning
+                const warning = logs.find(entry => entry.severity === 'warn');
+                assert.match(warning?.message || '', /script\.js\.__execute_\d+:5:\d+/, state.val);
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+        objects.setObject(asker._id, asker);
+    });
 
     it('Test JS: test ON default', function (done) {
         // add a script
