@@ -37,7 +37,11 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: the states `scriptEnabled.*` and `scriptProblem.*` get folder objects above them, empty ones are deleted
 * (@GermanBluefox) Reports to the system health of admin 8.4: scripts that do not run (and why), global scripts with errors, npm modules that failed, mirror problems
+
+### 10.7.5 (2026-12-18)
+* (@GermanBluefox) Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written
 
 ### 10.7.4 (2026-12-11)
 * (@GermanBluefox) Contains the changes of 10.7.3, which was not published
@@ -60,10 +64,6 @@ Executes JavaScript, TypeScript Scripts.
 * (@GermanBluefox) Fixed: the Blockly block "create state" with the type "json" created a state of the type `json`, which does not exist. It now creates a string with the role `json` (#2129)
 * (@GermanBluefox) Fixed findings of the repository checker: translations and sizes in the instance settings, an entry in `common.news` for the unpublished version 10.6.0 (#2393)
 * (@GermanBluefox) Fixed: an object ID added with the gear of the Blockly block "Trigger on" showed no text but only the "=" of the value display, so a click often toggled it instead of opening the ID dialog. The "=" is now shown only for the ID of an existing object
-
-### 10.7.0 (2026-12-04)
-* (@GermanBluefox) Recipes in JavaScript and TypeScript: the editor applies, updates and exports them like Blockly recipes; a placeholder in code becomes a complete value, e.g. `"hm-rpc.0.ABC.1.STATE"` ([docs](docs/en/recipes.md))
-* (@GermanBluefox) Fixed: "Export as recipe" named a state input after the device, when a state was chosen instead of its device
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)

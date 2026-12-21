@@ -31,7 +31,7 @@ export interface HealthFinding {
  */
 export type ScriptProblemKind = 'limit' | 'syntax' | 'compile' | 'start' | 'other';
 
-export interface ScriptProblem {
+export interface HealthScriptProblem {
     kind: ScriptProblemKind;
     /** The error, e.g. `script.js.common.Test:3: SyntaxError: Unexpected token ';'` */
     detail?: string;
@@ -48,7 +48,7 @@ export interface HealthScript {
     /** The script is loaded */
     running: boolean;
     /** Why it does not run (or why its start failed), if known */
-    problem?: ScriptProblem;
+    problem?: HealthScriptProblem;
     /** A Blockly script that waits "NaN" ms (#2471) */
     nanDelay?: boolean;
     /** The outdated functions the running script called, e.g. `request` */
