@@ -920,6 +920,8 @@ setObject('adapter.N.objectName', obj, (err) => {
 });
 ```
 
+**Warning:** do not change adapter instances (`system.adapter.*`) with `setObject`. js-controller hides passwords and tokens that an adapter lists in `protectedNative` from other adapters, so they can be missing in the object you read. `setObject` then deletes them, and the adapter cannot log in anymore. Change the settings of an instance in the admin.
+
 ### existsObject
 ```js
 existsObject(id, function (err, isExists) {});
@@ -947,6 +949,8 @@ Use it like this:
 // Stop instance
 extendObject('system.adapter.sayit.0', {common: {enabled: false}});
 ```
+
+**Warning:** change objects of other adapters only in special cases, for example to start or stop an instance as shown above. An adapter does not expect that its settings are changed from outside. Change them in the admin, or use `sendTo` if the adapter offers a command for it.
 
 ### deleteObject
 ```js
