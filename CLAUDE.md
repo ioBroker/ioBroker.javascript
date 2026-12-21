@@ -122,5 +122,5 @@ React component for adapter instance configuration in the ioBroker admin panel. 
 - Backend TypeScript compiles to CommonJS (`module: "commonjs"`)
 - `@types/node` major version should match the lowest supported Node.js version
 - Test framework is Mocha with `@iobroker/testing` helpers
-- CI runs tests across Node 18/20/22/24 on Ubuntu/Windows/macOS
+- CI runs tests across Node 22/24/26 on Ubuntu/Windows
 - Releases use `@alcalzone/release-script` with Sentry notifications

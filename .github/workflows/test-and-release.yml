@@ -66,7 +66,8 @@ jobs:
             - run: npm test
               working-directory: src-editor
 
-    # Runs adapter tests on all supported node versions and OSes
+    # Runs adapter tests on all supported node versions. Not on macOS: GitHub often has no runner for it,
+    # which cancelled the jobs after an hour and held up every pull request and release
     adapter-tests:
         if: contains(github.event.head_commit.message, '[skip ci]') == false
 
@@ -76,7 +77,7 @@ jobs:
         strategy:
             matrix:
                 node-version: [22.x, 24.x, 26.x]
-                os: [ubuntu-latest, windows-latest, macos-latest]
+                os: [ubuntu-latest, windows-latest]
 
         steps:
             - uses: ioBroker/testing-action-adapter@v1
