@@ -919,6 +919,8 @@ setObject('adapter.N.objectName', obj, (err) => {
 });
 ```
 
+**Hinweis:** Adapter-Instanzen (`system.adapter.*`) sollte man nicht auf diese Weise ändern. js-controller verbirgt Passwörter und Tokens, die ein Adapter in `protectedNative` aufführt, vor anderen Adaptern. Deshalb können sie im gelesenen Objekt fehlen. `setObject` löscht sie dann aus den Einstellungen der Instanz, und der Adapter kann sich nicht mehr anmelden. Stattdessen [extendObject](#extendobject) verwenden und nur die Einstellungen übergeben, die sich ändern.
+
 ### existsObject
 ```js
 existsObject(id, function (err, isExists) {});
@@ -945,7 +947,12 @@ Verwendung z. B. so:
 ```js
 // Instanz stoppen
 extendObject('system.adapter.sayit.0', {common: {enabled: false}});
+
+// Eine Einstellung einer Instanz ändern, ihre Passwörter und Tokens bleiben erhalten
+extendObject('system.adapter.example.0', {native: {interval: 60}});
 ```
+
+**Hinweis:** Listen in `native` werden Eintrag für Eintrag zusammengeführt. Eine kürzere Liste behält also die letzten Einträge der alten: `[1, 2, 3]` erweitert um `[9]` ergibt `[9, 2, 3]`.
 
 ### deleteObject
 ```js
