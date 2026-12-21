@@ -1745,6 +1745,114 @@ describe('Test JS', function () {
         objects.setObject(script._id, script, err => assert.equal(err, null));
     });
 
+    it('Test JS: the message getHealth reports an enabled script that does not start', function (done) {
+        this.timeout(10000);
+        // what admin 8.4 asks during the deep check of its system health
+        const broken = {
+            _id: 'script.js.healthBroken',
+            type: 'script',
+            common: {
+                name: 'healthBroken',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source: `log('the bracket is missing';`,
+            },
+            native: {},
+        };
+        const asker = {
+            _id: 'script.js.healthAsker',
+            type: 'script',
+            common: {
+                name: 'healthAsker',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `createState('test_healthAnswer', '', () => sendTo('javascript.0', 'getHealth', { lang: 'en' }, ` +
+                    `result => setState('test_healthAnswer', JSON.stringify(result), true)));`,
+            },
+            native: {},
+        };
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_healthAnswer' && state?.val) {
+                removeStateChangedHandler(onStateChanged);
+                const findings = JSON.parse(state.val);
+                const finding = findings.find(f => f.subject === broken._id);
+                assert.ok(finding, state.val);
+                assert.equal(finding.check, 'scriptNotRunning');
+                assert.equal(finding.severity, 'error');
+                assert.equal(finding.lens, 'running');
+                assert.equal(finding.link, '#tab-javascript/script/script.js.healthBroken');
+                assert.match(
+                    finding.message.en,
+                    /^The script "healthBroken" does not start because of a syntax error: script\.js\.healthBroken:1: SyntaxError: /,
+                );
+                assert.equal(Object.keys(finding.message).length, 11);
+                // the script that asks runs
+                assert.equal(findings.find(f => f.subject === asker._id), undefined);
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+        objects.setObject(broken._id, broken, err => {
+            assert.equal(err, null);
+            setTimeout(() => objects.setObject(asker._id, asker), 500);
+        });
+    });
+
+    it('Test JS: the message getHealth reports a JavaScript whose start broke off with an error', function (done) {
+        this.timeout(10000);
+        const script = (name, source) => ({
+            _id: `script.js.${name}`,
+            type: 'script',
+            common: {
+                name,
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source,
+            },
+            native: {},
+        });
+        // JavaScript runs in an async function, so these errors are rejected promises
+        const broken = script('healthStartBroken', `const nothing = undefined;\nnothing.toString();`);
+        const brokenLater = script('healthStartBrokenLater', `await wait(50);\n\nthrow new Error('after the await');`);
+        // ended its start, only a callback fails
+        const callback = script('healthCallbackBroken', `setTimeout(() => { throw new Error('in a callback'); }, 50);`);
+        const asker = script(
+            'healthStartAsker',
+            `createState('test_healthStart', '', () => sendTo('javascript.0', 'getHealth', { lang: 'en' }, ` +
+                `result => setState('test_healthStart', JSON.stringify(result), true)));`,
+        );
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_healthStart' && state?.val) {
+                removeStateChangedHandler(onStateChanged);
+                const findings = JSON.parse(state.val);
+                const messageOf = obj => findings.find(f => f.subject === obj._id)?.message.en;
+                assert.match(
+                    messageOf(broken) || state.val,
+                    /^The script "healthStartBroken" broke off at its start with an error: script\.js\.healthStartBroken:2:\d+: TypeError: /,
+                );
+                assert.match(
+                    messageOf(brokenLater) || state.val,
+                    /^The script "healthStartBrokenLater" broke off at its start with an error: script\.js\.healthStartBrokenLater:3:\d+: after the await$/,
+                );
+                assert.equal(messageOf(callback), undefined);
+                assert.equal(messageOf(asker), undefined);
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+        for (const obj of [broken, brokenLater, callback]) {
+            objects.setObject(obj._id, obj);
+        }
+        setTimeout(() => objects.setObject(asker._id, asker), 1000);
+    });
+
     it('Test JS: stopScript(undefined) stops the own script and resets scriptEnabled', function (done) {
         this.timeout(10000);
         const script = {

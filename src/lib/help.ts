@@ -24,6 +24,7 @@ export const COMMANDS: { command: string; write: boolean }[] = [
     { command: 'getIoBrokerDataDir', write: false },
     { command: 'getRecipes', write: false },
     { command: 'getStateUsages', write: false },
+    { command: 'getHealth', write: false },
     // the editor and the settings
     { command: 'editorPing', write: false },
     { command: 'loadTypings', write: false },
@@ -100,6 +101,10 @@ Commands (sendTo javascript.0):
   usages: [{id, pattern?, access?: [read|write|trigger], where, objectId, link, active?, runtime?}]}. With ids
   only the usages of these IDs and the patterns that match them. runtime: true = the source does not name the ID
   (e.g. it is computed). An ID that is not listed may still be used by a script that did not run yet.
+- getHealth {lang?}: for the system health of admin, what is wrong now: [{check, severity, lens, subject, title,
+  message, link}] - enabled scripts that do not run (and why), global scripts with errors, npm modules of the
+  settings that could not be installed, a mirror directory that does not work, Blockly scripts that wait "NaN"
+  ms, scripts that call outdated functions. [] if all is well.
 - editorPing, loadTypings, debug, debugStop, rulesOn, rulesOff, fbdWatch, fbdDebug, ai:providers, ai:models,
   ai:chat, getAvailableAiProviders, testApiConnection, chatCompletion: for the editor and the settings, not for
   agents.

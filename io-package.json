@@ -199,7 +199,8 @@
     "supportedMessages": {
       "help": true,
       "custom": true,
-      "stateUsages": true
+      "stateUsages": true,
+      "health": true
     },
     "logTransporter": true,
     "plugins": {
