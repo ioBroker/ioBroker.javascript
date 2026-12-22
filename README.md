@@ -36,6 +36,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
+
 ### 10.8.0 (2026-12-21)
 * (@GermanBluefox) Fixed: the states `scriptEnabled.*` and `scriptProblem.*` get folder objects above them, empty ones are deleted
 * (@GermanBluefox) FBD: PID can start with a given value Y0 (START_Y0) after the script restarts (#2548)
