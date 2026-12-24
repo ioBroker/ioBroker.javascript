@@ -38,6 +38,7 @@ Executes JavaScript, TypeScript Scripts.
 ## Changelog
 ### **WORK IN PROGRESS**
 * (Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
+- (Voodoo2man) Fixed: Health now reports missing data points referenced by Blockly triggers
 
 ### 10.8.0 (2026-12-21)
 * (@GermanBluefox) Fixed: the states `scriptEnabled.*` and `scriptProblem.*` get folder objects above them, empty ones are deleted

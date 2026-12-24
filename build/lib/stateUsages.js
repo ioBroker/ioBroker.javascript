@@ -110,6 +110,28 @@ function analyzeSource(source, engineType) {
                 addId(element, access, trigger, keys);
             }
         }
+        else if (trigger && (0, typescript_1.isCallExpression)(expr)) {
+            // Blockly's on_ext generator builds the trigger ID list with [].concat(...).concat(...).
+            // Only follow concat chains rooted in an array literal, never calls on arbitrary objects.
+            const groups = [];
+            let root = expr;
+            while ((0, typescript_1.isCallExpression)(root) &&
+                !root.questionDotToken &&
+                (0, typescript_1.isPropertyAccessExpression)(root.expression) &&
+                !root.expression.questionDotToken &&
+                root.expression.name.text === 'concat') {
+                groups.push(root.arguments);
+                root = root.expression.expression;
+            }
+            if ((0, typescript_1.isArrayLiteralExpression)(root)) {
+                addId(root, access, trigger, keys);
+                for (const args of groups.reverse()) {
+                    for (const arg of args) {
+                        addId(arg, access, trigger, keys);
+                    }
+                }
+            }
+        }
         else if ((0, typescript_1.isObjectLiteralExpression)(expr) && keys) {
             for (const prop of expr.properties) {
                 if ((0, typescript_1.isPropertyAssignment)(prop) && ((0, typescript_1.isIdentifier)(prop.name) || (0, typescript_1.isStringLiteral)(prop.name))) {
