@@ -435,7 +435,7 @@ You can define 4 different levels of severity for message:
 
 Comment your code to understand it later better. The statement comment block can be placed between statements and does not change script execution.
 
-Use the vertical statement wrapper to add a comment to a group of statements. It contains a statement sequence and emits the comment before the enclosed code without changing its execution.
+Use the vertical statement wrapper to add a comment to a group of statements. It contains a statement sequence and emits the comment before the enclosed code without changing its execution. Drag the handle at its bottom down to include following statements, or up to release statements. The highlighted blocks show which statements will move when you release the handle. Click the handle (or focus it using Tab), then use the Up and Down arrow keys. The statement order, nested blocks and script execution stay unchanged; one Undo reverses each resize. Disabled wrappers cannot be resized because changing their boundary could change which statements execute.
 
 For a comment inside a value input, use the inline comment wrapper. Its comment field supports multiple lines. It wraps an existing value and passes that value through unchanged, so the generated script behaves the same.
 

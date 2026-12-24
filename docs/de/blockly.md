@@ -461,7 +461,7 @@ Man kann 4 verschiedene Schweregrade für die Nachrichten definieren:
 
 Mit dem Anweisungs-Kommentarblock lässt sich der Code besser verständlich machen. Er kann zwischen Anweisungsblöcke eingefügt werden und verändert die Skriptausführung nicht.
 
-Mit dem vertikalen Anweisungs-Wrapper lässt sich eine ganze Folge von Anweisungen kommentieren. Der Block enthält die Anweisungsfolge und gibt den Kommentar vor dem eingeschlossenen Code aus, ohne dessen Ausführung zu verändern.
+Mit dem vertikalen Anweisungs-Wrapper lässt sich eine ganze Folge von Anweisungen kommentieren. Der Block enthält die Anweisungsfolge und gibt den Kommentar vor dem eingeschlossenen Code aus, ohne dessen Ausführung zu verändern. Ziehe den Griff am unteren Rand nach unten, um nachfolgende Anweisungen aufzunehmen, oder nach oben, um Anweisungen freizugeben. Die Hervorhebung zeigt vor dem Loslassen, welche Blöcke verschoben werden. Klicke alternativ auf den Griff (oder fokussiere ihn mit Tab), und bediene ihn mit den Pfeiltasten nach oben und unten. Anweisungsreihenfolge, verschachtelte Blöcke und Skriptausführung bleiben unverändert; jede Größenänderung lässt sich in einem Schritt rückgängig machen. Deaktivierte Wrapper können nicht vergrößert oder verkleinert werden, da sich sonst die Skriptausführung ändern könnte.
 
 Für einen Kommentar innerhalb eines Werteingangs den Inline-Kommentar-Wrapper verwenden. Das Kommentarfeld unterstützt mehrere Zeilen. Der Wrapper umschließt einen vorhandenen Wert und gibt ihn unverändert weiter; das erzeugte Skript verhält sich daher gleich.
 
