@@ -1,5 +1,5 @@
 import { Blocks, Events, Workspace, type Block } from 'blockly/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commentChains, resizeComment, snappedCommentResize } from '../comment_resize';
 
 describe('comment statement resize', () => {
@@ -102,17 +102,36 @@ describe('comment statement resize', () => {
     });
 
     it('uses one undo group and restores both chains on undo/redo', async () => {
-        const { wrapper } = setup();
-        await new Promise(resolve => setTimeout(resolve, 10));
+        const { wrapper, b, c, nested } = setup();
+        // Blockly delivers move events asynchronously. Wait for the last setup connection
+        // before clearing its history, then for the resize event before calling Undo.
+        const waitForMove = (block: Block, parent: Block): Promise<void> =>
+            vi.waitFor(
+                () => {
+                    expect(
+                        workspace.getUndoStack().some(
+                            event =>
+                                event instanceof Events.BlockMove &&
+                                event.blockId === block.id &&
+                                event.newParentId === parent.id,
+                        ),
+                    ).toBe(true);
+                },
+                { timeout: 5000 },
+            );
+        await waitForMove(nested, c);
         workspace.clearUndo();
         expect(resizeComment(wrapper, 2)).toBe(true);
         expect(Events.getGroup()).toBe('');
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await waitForMove(c, b);
+        const groups = new Set(workspace.getUndoStack().map(event => event.group));
+        expect(groups.size).toBe(1);
+        expect(groups.has('')).toBe(false);
         workspace.undo(false);
         expect(ids(commentChains(wrapper).inside)).toEqual(['a', 'b']);
         expect(ids(commentChains(wrapper).outside)).toEqual(['c', 'd']);
         workspace.undo(true);
         expect(ids(commentChains(wrapper).inside)).toEqual(['a', 'b', 'c', 'd']);
         expect(ids(commentChains(wrapper).outside)).toEqual([]);
-    });
+    }, 15000);
 });
