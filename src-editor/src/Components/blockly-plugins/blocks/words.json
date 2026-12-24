@@ -2170,6 +2170,19 @@
         "uk": "Додає вбудований блоковий коментар до значення, не змінюючи його",
         "zh-cn": "为值添加行内块注释，而不更改该值"
     },
+    "comment_statement_resize": {
+        "en": "Drag down to include statements or up to release them. Arrow keys also resize.",
+        "de": "Nach unten ziehen, um Anweisungen aufzunehmen, oder nach oben, um sie freizugeben. Auch mit Pfeiltasten möglich.",
+        "ru": "Перетяните вниз, чтобы добавить инструкции, или вверх, чтобы исключить их. Можно использовать клавиши со стрелками.",
+        "pt": "Arraste para baixo para incluir instruções ou para cima para as libertar. Também pode usar as setas.",
+        "nl": "Sleep omlaag om instructies op te nemen of omhoog om ze vrij te geven. Dit kan ook met de pijltjestoetsen.",
+        "fr": "Faites glisser vers le bas pour inclure des instructions ou vers le haut pour les libérer. Utilisez aussi les touches fléchées.",
+        "it": "Trascina in basso per includere istruzioni o in alto per escluderle. Puoi usare anche i tasti freccia.",
+        "es": "Arrastra hacia abajo para incluir instrucciones o hacia arriba para liberarlas. También puedes usar las flechas.",
+        "pl": "Przeciągnij w dół, aby dołączyć instrukcje, lub w górę, aby je zwolnić. Możesz również użyć klawiszy strzałek.",
+        "uk": "Перетягніть униз, щоб додати інструкції, або вгору, щоб звільнити їх. Також можна використовувати клавіші зі стрілками.",
+        "zh-cn": "向下拖动以包含语句，向上拖动以释放语句。也可以使用方向键调整。"
+    },
     "comment_statement_tooltip": {
         "en": "Wraps a sequence of statements with a comment without changing its execution",
         "de": "Umschließt eine Anweisungsfolge mit einem Kommentar, ohne ihre Ausführung zu verändern",

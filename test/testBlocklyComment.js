@@ -55,6 +55,46 @@ describe('Blockly comment block', function () {
         assert.ok(field.textGroup, 'the field has no text group');
     });
 
+    it('focuses the statement resize handle on pointer click and supports arrow keys', () => {
+        const wrapper = workspace.newBlock('comment_statement');
+        const next = workspace.newBlock('comment');
+        wrapper.initSvg();
+        next.initSvg();
+        wrapper.render();
+        next.render();
+        wrapper.nextConnection.connect(next.previousConnection);
+        const grip = wrapper.getInput('RESIZE').fieldRow[0].getSvgRoot();
+        const pointer = type =>
+            new env.window.PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+                pointerId: 1,
+                pointerType: 'mouse',
+                isPrimary: true,
+                clientY: 10,
+            });
+        try {
+            grip.dispatchEvent(pointer('pointerdown'));
+            env.window.dispatchEvent(pointer('pointerup'));
+            assert.equal(env.window.document.activeElement, grip, 'click must focus the grip');
+            grip.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+            assert.equal(wrapper.getInputTargetBlock('STACK'), next);
+            grip.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+            assert.equal(wrapper.getNextBlock(), next);
+        } finally {
+            Blockly.Events.disable();
+            try {
+                if (next.workspace) {
+                    next.dispose(false);
+                }
+                wrapper.dispose(false);
+            } finally {
+                Blockly.Events.enable();
+            }
+        }
+    });
+
     describe('text colour', () => {
         /**
          * Blockly colours field text with a *direct* child selector, so the group holding the lines

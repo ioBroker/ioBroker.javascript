@@ -15,10 +15,20 @@
  * both of which are installed *after* this file. That works because the lookup happens inside
  * `init()`, i.e. when a block is created, not while this module installs.
  */
-import { Blocks, FieldCheckbox, FieldDropdown, FieldTextInput, Msg, type Block, type Field } from 'blockly/core';
+import {
+    Blocks,
+    FieldCheckbox,
+    FieldDropdown,
+    FieldTextInput,
+    Msg,
+    inputs,
+    type Block,
+    type Field,
+} from 'blockly/core';
 import { javascriptGenerator, Order } from 'blockly/javascript';
 
 import { FieldOID } from './field_oid';
+import { CommentResizeField } from './comment_resize';
 import { isTrue, objectNameById, quote, toMilliseconds } from './helpers';
 
 /** A block whose shape follows the "with delay" checkbox */
@@ -306,6 +316,9 @@ export function install(): void {
                 'COMMENT',
             );
             this.appendStatementInput('STACK');
+            this.appendDummyInput('RESIZE')
+                .setAlign(inputs.Align.CENTRE)
+                .appendField(new CommentResizeField(translate('comment_statement_resize')));
 
             this.setInputsInline(false);
             this.setPreviousStatement(true, null);
