@@ -2915,7 +2915,7 @@ describe('Test JS', function () {
     });
 
     it('Test JS: a script started while the instance loads its scripts runs once (#2561)', async function () {
-        this.timeout(60000);
+        this.timeout(120000);
         const since = Date.now();
         const setObject = obj =>
             new Promise((resolve, reject) => objects.setObject(obj._id, obj, err => (err ? reject(err) : resolve())));
@@ -2969,26 +2969,39 @@ describe('Test JS', function () {
         };
         addStateChangedHandler(onStateChanged);
 
-        const alive = new Promise(resolve => {
-            const handler = (id, state) => {
-                if (id === 'system.adapter.javascript.0.alive' && state?.val) {
-                    removeStateChangedHandler(handler);
-                    resolve();
-                }
-            };
-            addStateChangedHandler(handler);
-        });
-        setup.startAdapter(objects, states);
-        await alive;
+        try {
+            const alive = new Promise(resolve => {
+                const handler = (id, state) => {
+                    if (id === 'system.adapter.javascript.0.alive' && state?.val) {
+                        removeStateChangedHandler(handler);
+                        resolve();
+                    }
+                };
+                addStateChangedHandler(handler);
+            });
+            setup.startAdapter(objects, states);
+            await alive;
 
-        // what startScript() of a script on another instance does, and a disable, while the scripts are loaded
-        await extendObject('script.js.test_bootStart', { common: { enabled: false } });
-        await extendObject('script.js.test_bootStart', { common: { enabled: true } });
-        await extendObject('script.js.test_bootDisable', { common: { enabled: false } });
+            // what startScript() of a script on another instance does, and a disable, while the scripts are loaded
+            await extendObject('script.js.test_bootStart', { common: { enabled: false } });
+            await extendObject('script.js.test_bootStart', { common: { enabled: true } });
+            await extendObject('script.js.test_bootDisable', { common: { enabled: false } });
 
-        // wait until the instance has loaded everything
-        await new Promise(resolve => setTimeout(resolve, 15000));
-        removeStateChangedHandler(onStateChanged);
+            // wait until the instance has loaded everything; what is missing after that is reported by the checks below
+            const deadline = Date.now() + 60000;
+            while (
+                Date.now() < deadline &&
+                (value !== expected ||
+                    (await getState('javascript.0.scriptEnabled.test_bootStart'))?.val !== true ||
+                    (await getState('javascript.0.scriptEnabled.test_bootDisable'))?.val !== false)
+            ) {
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+            // a second start would come only now
+            await new Promise(resolve => setTimeout(resolve, 5000));
+        } finally {
+            removeStateChangedHandler(onStateChanged);
+        }
 
         assert.equal(runs, 1, 'the script must be started exactly once');
         assert.equal(value, expected, 'the script must see the function of the global script');
