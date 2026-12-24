@@ -62,9 +62,17 @@ export function install(): void {
     /** Whether an attribute is read off the object instead of the state */
     const isObjectAttr = (attr: string): boolean => attr === 'type' || attr.startsWith('common.');
 
+    const getParentIgnoringInlineComments = (block: Block): Block | null => {
+        let parent = block.getParent();
+        while (parent?.type === 'comment_inline') {
+            parent = parent.getParent();
+        }
+        return parent;
+    };
+
     /** Warns when the block hangs directly under a trigger, where its value would be misleading */
     const warnOnTriggerParent = function (this: Block): void {
-        const parent = this.getParent();
+        const parent = getParentIgnoringInlineComments(this);
 
         if (parent && Blockly.System.WARNING_PARENTS.includes(parent.type)) {
             this.setWarningText(translate('false_connection_trigger_warning'), this.id);
@@ -286,6 +294,59 @@ export function install(): void {
 
     javascriptGenerator.forBlock['comment'] = function (block: Block): string {
         return `${javascriptGenerator.prefixLines(block.getFieldValue('COMMENT'), '// ')}\n`;
+    };
+
+    // --- statement comment wrapper --------------------------------------
+    Blockly.System.blocks['comment_statement'] = '<block type="comment_statement"></block>';
+
+    Blocks['comment_statement'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput('COMMENT').appendField(
+                new Blockly.FieldMultilineInput(translate('comment')) as unknown as Field,
+                'COMMENT',
+            );
+            this.appendStatementInput('STACK');
+
+            this.setInputsInline(false);
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+            this.setColour('#FFFF00');
+            this.setTooltip(translate('comment_statement_tooltip'));
+        },
+    };
+
+    javascriptGenerator.forBlock['comment_statement'] = function (block: Block): string {
+        const comment = javascriptGenerator.prefixLines(block.getFieldValue('COMMENT'), '// ');
+        const first = block.getInputTargetBlock('STACK');
+        const code = first ? javascriptGenerator.blockToCode(first) : '';
+        const statements = typeof code === 'string' ? code : code[0];
+
+        return `${comment}\n${statements}`;
+    };
+
+    // --- inline comment --------------------------------------------------
+    Blockly.System.blocks['comment_inline'] = '<block type="comment_inline"></block>';
+
+    Blocks['comment_inline'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput().appendField(
+                new Blockly.FieldMultilineInput(translate('comment')) as unknown as Field,
+                'COMMENT',
+            );
+            this.appendValueInput('VALUE').setCheck(null);
+
+            this.setInputsInline(true);
+            this.setOutput(true);
+            this.setColour('#FFFF00');
+            this.setTooltip(translate('comment_inline_tooltip'));
+        },
+    };
+
+    javascriptGenerator.forBlock['comment_inline'] = function (block: Block): [string, Order] {
+        const comment = String(block.getFieldValue('COMMENT') ?? '').replace(/\*\//g, '* /');
+        const value = javascriptGenerator.valueToCode(block, 'VALUE', Order.NONE) || 'undefined';
+
+        return [`(/* ${comment} */ ${value})`, Order.ATOMIC];
     };
 
     // --- control -----------------------------------------------------------
@@ -802,7 +863,7 @@ export function install(): void {
 
         /** Warn about a trigger parent, and about the blocks that expect a plain ID instead */
         onchange: function (this: Block): void {
-            const parent = this.getParent();
+            const parent = getParentIgnoringInlineComments(this);
 
             if (parent && Blockly.System.WARNING_PARENTS.includes(parent.type)) {
                 this.setWarningText(translate('false_connection_trigger_warning'), this.id);

@@ -10,7 +10,7 @@
  * Run: mocha test/testBlocklyComment.js --exit
  */
 const assert = require('node:assert').strict;
-const { createBlocklyEnvironment, runInEnvironment } = require('./blockly/env');
+const { createBlocklyEnvironment, installMultilineField } = require('./blockly/env');
 
 describe('Blockly comment block', function () {
     // Loading Blockly plus the block definitions into jsdom is not instant
@@ -26,14 +26,7 @@ describe('Blockly comment block', function () {
         env = createBlocklyEnvironment();
         Blockly = env.Blockly;
 
-        // The multiline field is installed by `initBlockly()`, not by `loadOwnBlocks()`, so the
-        // corpus environment does not have it
-        runInEnvironment(
-            env,
-            `import { FieldMultilineInput } from './field-multilineinput/src/field_multilineinput';
-             window.Blockly.fieldRegistry.register('field_multilinetext', FieldMultilineInput);
-             window.Blockly.FieldMultilineInput = FieldMultilineInput;\n`,
-        );
+        installMultilineField(env);
 
         const container = env.window.document.createElement('div');
         container.style.width = '800px';
