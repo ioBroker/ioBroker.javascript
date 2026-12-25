@@ -2084,6 +2084,8 @@ Waits until instances are connected and states have a usable value, e.g. after a
 - **instance** - the instance runs and, if checked, is connected (`info.connection`)
 - **state** - the state has a value of good quality that is, if checked, confirmed and not older than the given time (0 = any age). An updated value counts as fresh even if it did not change.
 
+- **state = / ≥ / ≤** - the state has this value (`true`, `false`, a number or a text), or a number in this range
+
 All conditions must be met at the same time, without interruption for the time given in "met for at least". Then the blocks at "when ready" are executed. If that does not happen within the time limit, a warning with the missing conditions comes to the log and the blocks at "if not in time" are executed. With the time limit 0 the block waits without end.
 
 As with the block "pause", the blocks below it have to wait, too.
@@ -2111,6 +2113,23 @@ if (await waitForReady({
 ```
 
 If the whole script should wait, use the [start condition](javascript.md#start-condition-of-a-script) instead: it needs no block.
+
+### Pause script and resume script
+"Pause script" from the group "System" stops a script and starts it again after the time or when the conditions are met, whatever comes first. The conditions are the same blocks as in [Wait until ready](#wait-until-ready). With the time 0 only the conditions count. "Resume script" ends the pause at once.
+
+Generated code:
+```
+await pauseScript('script.js.common.Garage', {
+  durationMs: 2700000,
+  until: [
+    { id: 'alias.0.garage.open', q: 0, equals: false },
+  ],
+  stableMs: 2000,
+  reason: 'Party',
+});
+```
+
+See [pauseScript](javascript.md#pausescript) for what happens to the script meanwhile.
 
 ## Logic
 

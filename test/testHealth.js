@@ -32,6 +32,18 @@ describe('Findings for the system health of admin', () => {
         }
     });
 
+    it('reports a pause whose condition was not met in time as a warning (#2569)', () => {
+        const findings = healthFindings({
+            scripts: [script('Garage', { problem: { kind: 'paused', detail: 'alias.0.door has the value true' } })],
+        });
+        assert.deepEqual(checks(findings), [['scriptNotRunning', 'warning', 'running', 'script.js.common.Garage']]);
+        assert.equal(Object.keys(findings[0].message).length, 11);
+        for (const text of Object.values(findings[0].message)) {
+            assert.ok(text.includes('alias.0.door has the value true'), text);
+            assert.ok(!text.includes('%s'), text);
+        }
+    });
+
     it('reports enabled scripts that do not run, with the reason, and links to them', () => {
         const findings = healthFindings({
             scripts: [

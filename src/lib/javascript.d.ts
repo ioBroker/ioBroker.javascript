@@ -501,6 +501,8 @@ declare global {
             instance?: undefined;
         }
 
+        type ReadyCondition = ReadyInstanceCondition | ReadyStateCondition;
+
         interface WaitForReadyOptions {
             /** All of them must be met at the same time */
             all: (ReadyInstanceCondition | ReadyStateCondition)[];
@@ -508,6 +510,28 @@ declare global {
             stableMs?: number;
             /** After this time the promise is rejected with a {@link ReadyTimeoutError}. Default: no limit */
             timeoutMs?: number;
+        }
+
+        /** When a pause ends, see `pauseScript()`. It needs `durationMs` or `until` */
+        interface PauseScriptOptions {
+            /** The script starts again after this time */
+            durationMs?: number;
+            /** The script starts again when this condition is met, or all of them. With `durationMs`: whatever comes first */
+            until?: ReadyCondition | ReadyCondition[];
+            /** How long the condition must be met without interruption. Default: 0 */
+            stableMs?: number;
+            /** What if the condition is not met after this time, see `onTimeout`. Default: no limit */
+            timeoutMs?: number;
+            /** `stayPaused` (default): warn and keep waiting for the condition; `resume`: start the script anyway */
+            onTimeout?: 'stayPaused' | 'resume';
+            /** Shown in the editor */
+            reason?: string;
+        }
+
+        interface PauseScriptResult {
+            paused: boolean;
+            /** The condition was met already: the script goes on without a restart */
+            alreadyMet?: boolean;
         }
 
         interface ReadyTimeoutError extends Error {
@@ -3561,4 +3585,35 @@ declare global {
      *   `timeoutMs`: after this time the promise is rejected with a `iobJS.ReadyTimeoutError`. Default: no limit
      */
     function waitForReady(options: iobJS.WaitForReadyOptions): Promise<void>;
+
+    /**
+     * Lets this flow of the script wait until a condition is met, e.g. until a door is closed. Other triggers of the
+     * script stay active. To pause a whole script use `pauseScript()`.
+     *
+     * @param condition one condition or several that must be met at the same time, e.g. `{ id: 'alias.0.door', equals: false }`
+     * @param options the limits
+     * @param options.stableMs how long the condition must be met without interruption. Default: 0
+     * @param options.timeoutMs after this time the promise is rejected with a `iobJS.ReadyTimeoutError`. Default: no limit
+     */
+    function waitUntil(
+        condition: iobJS.ReadyCondition | iobJS.ReadyCondition[],
+        options?: { stableMs?: number; timeoutMs?: number },
+    ): Promise<void>;
+
+    /**
+     * Pauses a script: its current run ends, and later it starts anew. Its local variables are lost. The pause
+     * survives a restart of the instance.
+     *
+     * @param scriptName name of the script, e.g. `script.js.common.Shading`
+     * @param options when the pause ends: after `durationMs`, as soon as the condition `until` is met, or whatever comes first
+     */
+    function pauseScript(scriptName: string, options: iobJS.PauseScriptOptions): Promise<iobJS.PauseScriptResult>;
+
+    /**
+     * Ends the pause of a script now
+     *
+     * @param scriptName name of the script, e.g. `script.js.common.Shading`
+     * @returns false if the script was not paused
+     */
+    function resumeScript(scriptName: string): Promise<boolean>;
 }

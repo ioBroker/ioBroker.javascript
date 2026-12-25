@@ -28,9 +28,10 @@ export interface HealthFinding {
  * - `compile` - the TypeScript cannot be compiled
  * - `start` - the code threw an error while it started (the script is loaded, but did not get to its end)
  * - `waiting` - its start condition was not met in time (#2568)
+ * - `paused` - it is paused, and the condition that ends the pause was not met in time (#2569)
  * - `other` - e.g. an unknown engine type
  */
-export type ScriptProblemKind = 'limit' | 'syntax' | 'compile' | 'start' | 'waiting' | 'other';
+export type ScriptProblemKind = 'limit' | 'syntax' | 'compile' | 'start' | 'waiting' | 'paused' | 'other';
 
 export interface HealthScriptProblem {
     kind: ScriptProblemKind;
@@ -185,6 +186,19 @@ const TEXTS = {
         pl: 'Skrypt "%s" nie działa, ponieważ jego warunek uruchomienia nie jest spełniony',
         uk: 'Скрипт "%s" не працює, оскільки не виконано його умову запуску',
         'zh-cn': '脚本"%s"未运行，因为其启动条件未满足',
+    },
+    scriptPaused: {
+        en: 'The script "%s" is still paused, because the condition to resume it is not met',
+        de: 'Das Skript "%s" ist immer noch pausiert, weil die Bedingung zum Fortsetzen nicht erfüllt ist',
+        ru: 'Скрипт "%s" всё ещё приостановлен, так как не выполнено условие продолжения',
+        pt: 'O script "%s" continua em pausa porque a condição para o retomar não está satisfeita',
+        nl: 'Het script "%s" is nog steeds gepauzeerd omdat niet aan de voorwaarde om te hervatten is voldaan',
+        fr: 'Le script "%s" est toujours en pause, car la condition de reprise n\'est pas remplie',
+        it: 'Lo script "%s" è ancora in pausa perché la condizione per riprenderlo non è soddisfatta',
+        es: 'El script "%s" sigue en pausa porque no se cumple la condición para reanudarlo',
+        pl: 'Skrypt "%s" jest nadal wstrzymany, ponieważ warunek wznowienia nie jest spełniony',
+        uk: 'Скрипт "%s" досі призупинено, оскільки не виконано умову продовження',
+        'zh-cn': '脚本"%s"仍处于暂停状态，因为恢复条件未满足',
     },
     scriptOther: {
         en: 'The script "%s" is enabled but does not run',
@@ -389,6 +403,7 @@ const SCRIPT_TEXTS: Record<ScriptProblemKind, Texts> = {
     compile: TEXTS.scriptCompile,
     start: TEXTS.scriptStart,
     waiting: TEXTS.scriptWaiting,
+    paused: TEXTS.scriptPaused,
     other: TEXTS.scriptOther,
 };
 
@@ -499,8 +514,8 @@ export function healthFindings(input: HealthInput): HealthFinding[] {
         }
         findings.push({
             check: 'scriptNotRunning',
-            // a waiting script still starts by itself, or it was configured not to start
-            severity: problem.kind === 'waiting' ? 'warning' : 'error',
+            // a waiting or paused script still starts by itself, or it was configured not to start
+            severity: problem.kind === 'waiting' || problem.kind === 'paused' ? 'warning' : 'error',
             lens: 'running',
             subject: script.id,
             title: TEXTS.scriptNotRunningTitle,

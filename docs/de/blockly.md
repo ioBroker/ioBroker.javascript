@@ -2229,6 +2229,8 @@ Wartet, bis Instanzen verbunden sind und Datenpunkte einen brauchbaren Wert habe
 - **Instanz** - die Instanz läuft und ist, wenn angehakt, verbunden (`info.connection`)
 - **Datenpunkt** - der Datenpunkt hat einen Wert guter Qualität, der, wenn angehakt, bestätigt und nicht älter als die angegebene Zeit ist (0 = beliebig alt). Ein aktualisierter Wert gilt auch dann als frisch, wenn er sich nicht geändert hat.
 
+- **Datenpunkt = / ≥ / ≤** - der Datenpunkt hat diesen Wert (`true`, `false`, eine Zahl oder ein Text) oder eine Zahl in diesem Bereich
+
 Alle Bedingungen müssen gleichzeitig erfüllt sein, und zwar ohne Unterbrechung für die Zeit bei "erfüllt seit mindestens". Dann werden die Blöcke bei "wenn bereit" ausgeführt. Passiert das nicht innerhalb des Zeitlimits, kommt eine Warnung mit den fehlenden Bedingungen ins Log, und die Blöcke bei "wenn nicht rechtzeitig" werden ausgeführt. Mit dem Zeitlimit 0 wartet der Block unbegrenzt.
 
 Wie beim Block "Pause" müssen auch die Blöcke darunter warten.
@@ -2256,6 +2258,23 @@ if (await waitForReady({
 ```
 
 Soll das ganze Skript warten, ist die [Startbedingung](javascript.md#startbedingung-eines-skripts) besser geeignet: Sie braucht keinen Block.
+
+### Skript pausieren und Skript fortsetzen
+"Skript pausieren" aus der Gruppe "System" stoppt ein Skript und startet es wieder, wenn die Zeit um ist oder die Bedingungen erfüllt sind, je nachdem, was zuerst eintritt. Die Bedingungen sind dieselben Blöcke wie bei [Warten, bis bereit](#warten-bis-bereit). Mit der Zeit 0 zählen nur die Bedingungen. "Skript fortsetzen" beendet die Pause sofort.
+
+Erzeugter Code:
+```
+await pauseScript('script.js.common.Garage', {
+  durationMs: 2700000,
+  until: [
+    { id: 'alias.0.garage.open', q: 0, equals: false },
+  ],
+  stableMs: 2000,
+  reason: 'Party',
+});
+```
+
+Was währenddessen mit dem Skript passiert, steht bei [pauseScript](javascript.md#pausescript).
 
 
 &nbsp;

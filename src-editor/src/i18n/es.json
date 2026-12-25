@@ -636,5 +636,22 @@
     "startCondition_confirmed": "está confirmado",
     "startCondition_quality": "tiene la calidad %s",
     "startCondition_tooOld": "es más antiguo que %s segundos",
-    "startCondition_value": "tiene el valor %s"
+    "startCondition_value": "tiene el valor %s",
+    "pauseScript_title": "Pausar el script temporalmente",
+    "pauseScript_help": "La ejecución actual del script termina y sus variables locales se pierden. Tras la pausa, el script empieza desde el principio. Los disparadores y las programaciones que ocurran entretanto no se recuperan.",
+    "pauseScript_duration": "Durante (minutos)",
+    "pauseScript_until": "O hasta que se cumplan estas condiciones:",
+    "pauseScript_both": "La pausa termina con lo que ocurra primero: el tiempo o las condiciones.",
+    "pauseScript_timeout": "Límite de tiempo (minutos, opcional)",
+    "pauseScript_onTimeout_stayPaused": "avisar y seguir en pausa",
+    "pauseScript_onTimeout_resume": "iniciar el script de todos modos",
+    "pauseScript_reason": "Motivo (opcional)",
+    "pauseScript_pause": "Pausar",
+    "pauseScript_resume": "Reanudar ahora",
+    "pauseScript_alreadyMet": "Las condiciones ya se cumplen. El script no se ha pausado.",
+    "pauseScript_paused": "En pausa",
+    "pauseScript_pausedFor": "En pausa durante %s más",
+    "pauseScript_by": "por %s",
+    "pauseScript_waitsFor": "Espera:",
+    "pauseScript_noAnswer": "%s no responde"
 }
