@@ -38,7 +38,13 @@ import * as axios from 'axios';
 import * as wake_on_lan from 'wake_on_lan';
 import * as nodeSchedule from 'node-schedule';
 
-import { getAbsoluteDefaultDataDir, Adapter, EXIT_CODES, type AdapterOptions } from '@iobroker/adapter-core';
+import {
+    getAbsoluteDefaultDataDir,
+    getAbsoluteInstanceDataDir,
+    Adapter,
+    EXIT_CODES,
+    type AdapterOptions,
+} from '@iobroker/adapter-core';
 import type SentryPlugin from '@iobroker/plugin-sentry';
 import type { GetTimesResult } from 'suncalc';
 import type { CompileResult } from 'virtual-tsc/build/util';
@@ -90,6 +96,13 @@ import {
     type ScriptProblemKind,
 } from './lib/health';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
+import {
+    MAX_STATISTICS_DAYS,
+    onlyReadable,
+    resolveStatisticsDays,
+    RunStatistics,
+    type RunStatisticsResult,
+} from './lib/runStatistics';
 import {
     collectStateUsages,
     MAX_RUNTIME_READS,
@@ -580,6 +593,7 @@ class JavaScript extends Adapter {
                         let scriptName = err.stack.substring(scriptCodeMarkerIndex);
                         scriptName = scriptName.substring(0, scriptName.indexOf(':'));
                         this.logError(scriptName, 'Error:', err);
+                        this.context.runStatistics?.unhandledError(scriptName, err);
 
                         // Leave the script running for now
                         // signal to the JS-Controller that we handled the error ourselves
@@ -704,6 +718,7 @@ class JavaScript extends Adapter {
             fbdWatch: new Map(),
             fbdDebug: new Map(),
             fbdDebugSettings: new Map(),
+            runStatistics: null,
             language: this.language || 'en',
 
             updateLogSubscriptions: this.updateLogSubscriptions.bind(this),
@@ -1061,7 +1076,7 @@ class JavaScript extends Adapter {
         if (objSubs) {
             for (const sub of objSubs) {
                 try {
-                    sub.callback(id, obj);
+                    this.callObjectTrigger(sub, id, obj);
                 } catch (err: any) {
                     this.log.error(`Error in callback: ${err.toString()}`);
                 }
@@ -1071,7 +1086,7 @@ class JavaScript extends Adapter {
         for (const sub of this.subscriptionsObjectWildcard) {
             if (sub.regex!.test(id)) {
                 try {
-                    sub.callback(id, obj);
+                    this.callObjectTrigger(sub, id, obj);
                 } catch (err: any) {
                     this.log.error(`Error in callback: ${err.toString()}`);
                 }
@@ -1337,6 +1352,7 @@ class JavaScript extends Adapter {
             this.tsServer.destroy();
             jsDeclarationServer.destroy();
             await this.stopAllScripts();
+            await this.context.runStatistics?.stop();
         } catch (err: unknown) {
             this.log.error(`Error during unload: ${(err as Error).message}`);
         } finally {
@@ -1782,21 +1798,17 @@ class JavaScript extends Adapter {
                                 }
 
                                 try {
-                                    if (obj.callback) {
+                                    this.callTrigger(name, () =>
                                         handler.cb.call(sandbox, obj.message.data, (result: any) => {
                                             if (sandbox.verbose) {
                                                 sandbox.log(`onMessage result: ${JSON.stringify(result)}`, 'info');
                                             }
 
-                                            this.sendTo(obj.from, obj.command, result, obj.callback);
-                                        });
-                                    } else {
-                                        handler.cb.call(sandbox, obj.message.data, (result: any) => {
-                                            if (sandbox.verbose) {
-                                                sandbox.log(`onMessage result: ${JSON.stringify(result)}`, 'info');
+                                            if (obj.callback) {
+                                                this.sendTo(obj.from, obj.command, result, obj.callback);
                                             }
-                                        });
-                                    }
+                                        }),
+                                    );
                                 } catch (err: unknown) {
                                     void this.setState(
                                         `scriptProblem.${name.substring(SCRIPT_CODE_MARKER.length)}`,
@@ -2236,6 +2248,16 @@ class JavaScript extends Adapter {
                 break;
             }
 
+            case 'getRunStatistics': {
+                if (obj.callback) {
+                    // `user` is not in the older `@iobroker/types` this adapter builds against
+                    void this.getRunStatistics(obj.message, (obj as { user?: string }).user)
+                        .catch((err: unknown): { error: string } => ({ error: String(err) }))
+                        .then(answer => this.sendTo(obj.from, obj.command, answer, obj.callback));
+                }
+                break;
+            }
+
             case 'getHealth': {
                 // the system health of admin 8.4 (common.supportedMessages.health) asks during its deep check: the
                 // answer comes from what the instance already knows
@@ -2389,7 +2411,7 @@ class JavaScript extends Adapter {
                     (handler.severity === '*' || handler.severity === msg.severity)
                 ) {
                     handler.sandbox.logHandler = handler.severity || '*';
-                    handler.cb.call(handler.sandbox, msg);
+                    this.callTrigger(name, () => handler.cb.call(handler.sandbox, msg));
                     handler.sandbox.logHandler = undefined;
                 }
             }
@@ -2403,6 +2425,81 @@ class JavaScript extends Adapter {
                 }
             }
         }
+    }
+
+    /**
+     * Calls the callback of a trigger of a script and counts it as one run in the statistics
+     *
+     * @param name ID of the script
+     * @param call calls the callback and returns its result
+     */
+    private callTrigger(name: string, call: () => unknown): void {
+        const statistics = this.context.runStatistics;
+        // a script that is only executed once by a message is not in the list
+        if (!statistics || !this.scripts[name]) {
+            call();
+            return;
+        }
+        try {
+            statistics.run(name, 'event', call);
+        } catch (err: unknown) {
+            statistics.error(name);
+            throw err;
+        }
+    }
+
+    private callObjectTrigger(sub: SubscribeObject, id: string, obj: ioBroker.Object | null | undefined): void {
+        if (sub.internal) {
+            sub.callback(id, obj);
+        } else {
+            this.callTrigger(sub.name, () => sub.callback(id, obj));
+        }
+    }
+
+    /** Starts to count the runs of the scripts, or deletes what was counted if it is switched off */
+    private async startRunStatistics(): Promise<void> {
+        // the process that debugs one script must not write into the files of the instance
+        if (this.context.debugMode) {
+            return;
+        }
+        const dir = join(getAbsoluteInstanceDataDir(this), 'statistics');
+        const days = resolveStatisticsDays(this.config.statisticsDays);
+        try {
+            if (days) {
+                const statistics = new RunStatistics({ dir, days, warn: text => this.log.warn(text) });
+                this.context.runStatistics = statistics;
+                await statistics.start();
+            } else {
+                await RunStatistics.clear(dir);
+            }
+        } catch (err: unknown) {
+            this.log.warn(`Statistics of the scripts: ${err as Error}`);
+        }
+    }
+
+    /**
+     * How often the scripts of this instance ran and failed, by weekday and hour (message `getRunStatistics`).
+     * Scripts the user may not read are left out.
+     *
+     * @param request `{days?}`: how many days up to now, 7 by default
+     * @param user who asks, if the controller tells it
+     */
+    async getRunStatistics(
+        request: { days?: number } | null | undefined,
+        user?: string,
+    ): Promise<{ enabled: boolean; keepDays: number } & Partial<RunStatisticsResult>> {
+        const statistics = this.context.runStatistics;
+        const keepDays = resolveStatisticsDays(this.config.statisticsDays);
+        if (!statistics) {
+            return { enabled: false, keepDays };
+        }
+        const days = Math.min(Math.max(Math.round(Number(request?.days) || 7), 1), MAX_STATISTICS_DAYS);
+        const result = await onlyReadable(
+            await statistics.query(days),
+            user,
+            async id => !!(await this.getForeignObjectAsync(id, { user })),
+        );
+        return { enabled: true, keepDays, ...result };
     }
 
     logError(scriptName: string, msg: string, e: Error, offs?: number): void {
@@ -2536,6 +2633,8 @@ class JavaScript extends Adapter {
         // they are never read. See `prepareTypings()`.
 
         await this.getData();
+        await this.startRunStatistics();
+
         this.context.scheduler = new Scheduler(
             this.log,
             Date,
@@ -3703,6 +3802,8 @@ class JavaScript extends Adapter {
                     if (this.scripts[name] === script) {
                         this.noteScriptProblem(name, 'start', this.errorDetail(err));
                     }
+                    // the start of a script is not a run
+                    this.context.runStatistics?.ignore(err);
                     // stays unhandled, so it is logged as before (option `error` of the adapter)
                     throw err;
                 });

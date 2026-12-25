@@ -31,6 +31,7 @@ import {
     type PatternEventCompareFunction,
 } from './patternCompareFunctions';
 import type { ScheduleName, SchedulerRule } from './scheduler';
+import type { RunKind } from './runStatistics';
 import type { EventObj } from './eventObj';
 import type { AstroEvent } from './consts';
 
@@ -277,7 +278,11 @@ export function sandBox(
     // eslint-disable-next-line prefer-const
     let sandbox: SandboxType;
 
+    /** Counts the runs and errors of this script. Not for a script that is only executed once by a message */
+    const runStatistics = logCollector ? null : context.runStatistics;
+
     function errorInCallback(e: Error): void {
+        runStatistics?.error(name);
         void adapter.setState(`scriptProblem.${name.substring(SCRIPT_CODE_MARKER.length)}`, {
             val: true,
             ack: true,
@@ -285,6 +290,24 @@ export function sandBox(
         });
         context.logError(name, 'Error in callback:', e);
         context.debugMode && console.log(`error$$${name}$$Exception in callback: ${e}`, Date.now());
+    }
+
+    /**
+     * Calls the callback of a trigger of the script: this is what counts as one run in the statistics
+     *
+     * @param kind What started the callback
+     * @param call Calls the callback and returns its result
+     */
+    function runTrigger(kind: RunKind, call: () => unknown): void {
+        try {
+            if (runStatistics) {
+                runStatistics.run(name, kind, call);
+            } else {
+                call();
+            }
+        } catch (err: unknown) {
+            errorInCallback(err as Error);
+        }
     }
 
     let stoppedWarned = false;
@@ -2187,10 +2210,10 @@ export function sandBox(
                 pattern: oPattern,
                 callback: (obj: EventObj) => {
                     if (typeof callback === 'function') {
-                        try {
+                        if (subs.internal) {
                             callback.call(sandbox, obj);
-                        } catch (err: unknown) {
-                            errorInCallback(err as Error);
+                        } else {
+                            runTrigger('event', () => callback.call(sandbox, obj));
                         }
                     }
                 },
@@ -2397,7 +2420,10 @@ export function sandBox(
 
                 init();
 
-                sandbox.subscribeObject(enumId, obj => obj && init());
+                const subs = sandbox.subscribeObject(enumId, obj => obj && init()) as SubscribeObject | null;
+                if (subs) {
+                    subs.internal = true;
+                }
             } else {
                 sandbox.log(`onEnumMembers: enum with id "${enumId}" doesn't exists`, 'error');
             }
@@ -2501,16 +2527,14 @@ export function sandBox(
                         if (withFile && (size || 0) > 0) {
                             adapter
                                 .readFileAsync(id, fileName)
-                                .then(data => {
-                                    try {
-                                        callback.call(sandbox, id, fileName, size, data.file, data.mimeType);
-                                    } catch (err: unknown) {
-                                        errorInCallback(err as Error);
-                                    }
-                                })
+                                .then(data =>
+                                    runTrigger('event', () =>
+                                        callback.call(sandbox, id, fileName, size, data.file, data.mimeType),
+                                    ),
+                                )
                                 .catch(error => errorInCallback(error));
                         } else {
-                            callback.call(sandbox, id, fileName, size);
+                            runTrigger('event', () => callback.call(sandbox, id, fileName, size));
                         }
                     } catch (err: unknown) {
                         errorInCallback(err as Error);
@@ -2623,7 +2647,10 @@ export function sandBox(
                 let subscription: string | SubscriptionResult;
                 const handler = (obj?: EventObj): void => {
                     subscription && sandbox.unsubscribe(subscription);
-                    typeof cb === 'function' && cb(obj);
+                    if (typeof cb === 'function') {
+                        // an async callback returns a promise: its errors are counted in the statistics
+                        return cb(obj);
+                    }
                 };
                 subscription = sandbox.subscribe(pattern, handler) as string | SubscriptionResult;
                 return subscription;
@@ -2671,7 +2698,7 @@ export function sandBox(
                 const schedule: string | null = context.scheduler.add(
                     pattern as SchedulerRule | string,
                     sandbox.scriptName,
-                    callback,
+                    () => runTrigger('schedule', () => callback.call(sandbox)),
                 );
                 if (schedule) {
                     script.wizards.push(schedule);
@@ -2799,11 +2826,7 @@ export function sandBox(
                 }
 
                 sandbox.setTimeout(() => {
-                    try {
-                        callback.call(sandbox);
-                    } catch (err: unknown) {
-                        errorInCallback(err as Error);
-                    }
+                    runTrigger('schedule', () => callback.call(sandbox));
                     // Reschedule in 2 seconds
                     sandbox.setTimeout(() => {
                         if (sandbox.__engine.__schedules > 0) {
@@ -2835,13 +2858,9 @@ export function sandBox(
                     pattern = new Date(pattern as Date);
                 }
 
-                const schedule: IobSchedule = mods.nodeSchedule.scheduleJob(pattern, (): void => {
-                    try {
-                        callback.call(sandbox);
-                    } catch (err: unknown) {
-                        errorInCallback(err as Error);
-                    }
-                });
+                const schedule: IobSchedule = mods.nodeSchedule.scheduleJob(pattern, (): void =>
+                    runTrigger('schedule', () => callback.call(sandbox)),
+                );
                 if (schedule) {
                     sandbox.__engine.__schedules += 1;
 
@@ -2926,11 +2945,7 @@ export function sandBox(
 
                             scheduleId = sandbox.schedule(cronExp, () => {
                                 if (typeof callback === 'function') {
-                                    try {
-                                        callback.call(sandbox);
-                                    } catch (err: unknown) {
-                                        errorInCallback(err as Error);
-                                    }
+                                    return callback.call(sandbox);
                                 }
                             });
                         }
@@ -2962,14 +2977,17 @@ export function sandBox(
                 triggerDef.ack = ack;
             }
 
-            sandbox.on(triggerDef, obj => {
+            const subs = sandbox.on(triggerDef, obj => {
                 if (obj?.state?.val) {
                     if (sandbox.verbose) {
                         sandbox.log(`scheduleById(id=${id}): Update with value ${obj.state.val}`, 'info');
                     }
                     init(obj.state.val.toString());
                 }
-            });
+            }) as SubscriptionResult | undefined;
+            if (subs) {
+                subs.internal = true;
+            }
         },
         getAstroDate: function (pattern: AstroEvent, date?: Date | number, offsetMinutes?: number): Date | undefined {
             if (date === undefined) {

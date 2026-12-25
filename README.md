@@ -22,6 +22,8 @@ Executes JavaScript, TypeScript Scripts.
 - 🇩🇪 [Funktionspläne](docs/de/fbd.md)
 - 🇺🇸 [Recipes: ready-made automations](docs/en/recipes.md)
 - 🇩🇪 [Rezepte: fertige Automationen](docs/de/recipes.md)
+- 🇺🇸 [Statistics: when scripts run and fail](docs/en/statistics.md)
+- 🇩🇪 [Statistik: wann Skripte laufen und Fehler haben](docs/de/statistics.md)
 - Blockly
   - 🇺🇸 Here you can find the description of [blockly](docs/en/blockly.md). 
   - 🇩🇪 Hier kann man die Beschreibung von [Blockly](docs/de/blockly.md) finden. 
@@ -38,6 +40,7 @@ Executes JavaScript, TypeScript Scripts.
 ## Changelog
 ### **WORK IN PROGRESS**
 * (Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
+* (@GermanBluefox) Added: a heatmap in the menu of the script editor shows by weekday and hour how often the scripts run and fail (#2570)
 
 ### 10.8.0 (2026-12-21)
 * (@GermanBluefox) Fixed: the states `scriptEnabled.*` and `scriptProblem.*` get folder objects above them, empty ones are deleted

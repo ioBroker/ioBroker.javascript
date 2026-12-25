@@ -2936,6 +2936,100 @@ describe('Test JS', function () {
         objects.setObject(script._id, script, err => assert.equal(err, null));
     });
 
+    it('Test JS: getRunStatistics counts the triggers of a script, not its start and its own writes (#2570)', async function () {
+        this.timeout(30000);
+        const setObject = obj =>
+            new Promise((resolve, reject) => objects.setObject(obj._id, obj, err => (err ? reject(err) : resolve())));
+        const getState = id =>
+            new Promise((resolve, reject) => states.getState(id, (err, state) => (err ? reject(err) : resolve(state))));
+        const setState = (id, state) =>
+            new Promise((resolve, reject) => states.setState(id, state, err => (err ? reject(err) : resolve())));
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const script = (name, source) => ({
+            _id: `script.js.${name}`,
+            type: 'script',
+            common: {
+                name,
+                enabled: true,
+                verbose: false,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source,
+            },
+            native: {},
+        });
+        await setObject(
+            script(
+                'test_statRuns',
+                `await createStateAsync('test_statIn', 0);\n` +
+                    `await createStateAsync('test_statTime', '23:59');\n` +
+                    `await createStateAsync('test_statOut', 0);\n` +
+                    // runs: 5 events, one throws, one rejects
+                    `on({ id: 'javascript.0.test_statIn', change: 'any' }, async obj => {\n` +
+                    `    if (obj.state.val === 2) throw new Error('rejected');\n` +
+                    `    await wait(50);\n` +
+                    `    setState('test_statOut', obj.state.val, true);\n` +
+                    `});\n` +
+                    `on({ id: 'javascript.0.test_statIn', change: 'any' }, obj => {\n` +
+                    `    if (obj.state.val === 1) throw new Error('thrown');\n` +
+                    `});\n` +
+                    // no runs: the function listens itself for a changed time, and a timer is no trigger
+                    `scheduleById('javascript.0.test_statTime', () => log('never'));\n` +
+                    `setInterval(() => {}, 100);\n` +
+                    // one run
+                    `onMessage('statPing', (data, callback) => callback(data));\n` +
+                    `await createStateAsync('test_statReady', true);\n` +
+                    `setState('test_statReady', true, true);`,
+            ),
+        );
+        await setObject(
+            script(
+                'test_statSchedule',
+                `let n = 0;\nconst s = schedule('* * * * * *', () => { if (++n === 2) { clearSchedule(s); setState('test_statDone', true, true); } });\n` +
+                    `createState('test_statDone', false);`,
+            ),
+        );
+        const until = async (what, check) => {
+            for (let i = 0; i < 80; i++) {
+                if (await check()) {
+                    return;
+                }
+                await pause(100);
+            }
+            throw new Error(`Timeout: ${what}`);
+        };
+        await until('ready', async () => (await getState('javascript.0.test_statReady'))?.ack);
+        for (const val of [1, 2]) {
+            await setState('javascript.0.test_statIn', { val, ack: true });
+        }
+        await setState('javascript.0.test_statTime', { val: '23:58', ack: true });
+        await until('schedule', async () => (await getState('javascript.0.test_statDone'))?.val);
+        await setObject(
+            script(
+                'test_statAsker',
+                `await createStateAsync('test_statAnswer', '');\n` +
+                    `await messageToAsync({ instance: 0, script: 'script.js.test_statRuns', message: 'statPing' }, 1);\n` +
+                    `const answer = await sendToAsync('javascript.0', 'getRunStatistics', { days: 7 });\n` +
+                    `setState('test_statAnswer', JSON.stringify(answer), true);`,
+            ),
+        );
+        await until('answer', async () => (await getState('javascript.0.test_statAnswer'))?.val);
+        const answer = JSON.parse((await getState('javascript.0.test_statAnswer')).val);
+        const total = name =>
+            Object.values(answer.scripts[`script.js.${name}`] || {}).reduce(
+                (sum, counts) => sum.map((value, i) => value + counts[i]),
+                [0, 0, 0, 0, 0],
+            );
+        assert.equal(answer.enabled, true);
+        assert.equal(answer.recorded.length, 168);
+        assert.ok(answer.recorded.some(Boolean));
+        // two states * two triggers + one message; one call was thrown, one rejected
+        const [events, schedules, errors, finished] = total('test_statRuns');
+        assert.deepEqual([events, schedules, errors, finished], [5, 0, 2, 3], JSON.stringify(answer.scripts));
+        assert.deepEqual(total('test_statSchedule').slice(0, 4), [0, 2, 0, 2]);
+        assert.equal(answer.scripts['script.js.test_statAsker'], undefined);
+    });
+
     after('Test JS: Stop js-controller', function (done) {
         this.timeout(6000);
 

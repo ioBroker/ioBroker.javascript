@@ -38,6 +38,7 @@ import {
     UnfoldLess as IconCollapseAll,
     BugReport as IconDebug,
     Lock as IconProtected,
+    CalendarViewMonth as IconStatistics,
 } from '@mui/icons-material';
 
 import { FaFileExport as IconExport, FaFileImport as IconImport } from 'react-icons/fa';
@@ -68,6 +69,7 @@ import DialogAddNewScript from './Dialogs/AddNewScript';
 import DialogNew from './Dialogs/New';
 import DialogError from './Dialogs/Error';
 import DialogAdapterDebug from './Dialogs/AdapterDebug';
+import DialogRunStatistics from './Dialogs/RunStatistics';
 import type { ScriptType } from '@/types';
 import { decryptText, encryptText } from './Components/crypto';
 import { flash, growAllIn, shrinkOut } from './Components/Motion';
@@ -590,6 +592,7 @@ interface SideDrawerState {
     showAdapterDebug: boolean;
     isAllZeroInstances: boolean;
     showExportDialog: boolean;
+    showRunStatistics: boolean;
 }
 
 export default class SideDrawer extends React.Component<SideDrawerProps, SideDrawerState> {
@@ -648,6 +651,7 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
             showAdapterDebug: false,
             isAllZeroInstances: false,
             showExportDialog: false,
+            showRunStatistics: false,
         };
 
         const newExp = this.ensureSelectedIsVisible();
@@ -1734,6 +1738,17 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
                     />
                     {I18n.t('Expert mode')}
                 </MenuItem>
+                <MenuItem
+                    key="runStatistics"
+                    onClick={event => {
+                        event.stopPropagation();
+                        event.preventDefault();
+                        this.onCloseMenu(() => this.setState({ showRunStatistics: true }));
+                    }}
+                >
+                    <IconStatistics style={styles.iconDropdownMenu} />
+                    {I18n.t('stat_title')}
+                </MenuItem>
                 {this.props.onExport && (
                     <MenuItem
                         key="exportAll"
@@ -2448,6 +2463,17 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
             ) : null,
 
             this.getAdapterDebugDialog(),
+
+            this.state.showRunStatistics ? (
+                <DialogRunStatistics
+                    key="run-statistics"
+                    socket={this.props.socket}
+                    instances={this.props.instances}
+                    scripts={this.props.scripts}
+                    onEdit={this.props.onEdit}
+                    onClose={() => this.setState({ showRunStatistics: false })}
+                />
+            ) : null,
 
             this.state.showExportDialog ? (
                 <Dialog
