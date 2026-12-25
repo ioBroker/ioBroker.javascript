@@ -12,7 +12,7 @@
         "@iobroker/ai-gui": "^0.0.5",
         "@iobroker/gui-components": "^10.4.10",
         "@iobroker/javascript-rules-dev": "^1.1.0",
-        "@iobroker/type-detector": "^6.2.0",
+        "@iobroker/type-detector": "^6.4.0",
         "@iobroker/types": "^7.2.5",
         "@module-federation/runtime": "^2.9.5",
         "@module-federation/vite": "^1.25.3",
