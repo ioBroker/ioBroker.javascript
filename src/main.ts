@@ -433,6 +433,13 @@ class JavaScript extends Adapter {
 
     private objectsInitDone = false;
     private statesInitDone = false;
+    /**
+     * Set by main() once the global scripts are assembled and all scripts were loaded. Until then a start
+     * command does not start a script itself: the global scripts may not be there yet, and main() loads it
+     * anyway (#2561). The scripts concerned are remembered and checked by main() afterwards.
+     */
+    private scriptsLoaded = false;
+    private readonly scriptsChangedWhileLoading = new Set<string>();
 
     private objects: Record<string, ioBroker.Object> = {};
     private states: Record<string, ioBroker.State> = {};
@@ -1135,6 +1142,8 @@ class JavaScript extends Adapter {
                 // It was a non-global Script and deleted => stop and remove it
                 this.pauses.drop(id);
                 await this.stopScript(id);
+                // main() may still be loading it: then it is stopped there afterwards
+                this.postponeWhileLoading(id);
 
                 // delete scriptEnabled.blabla variable
                 const idActive = `scriptEnabled.${id.substring(SCRIPT_CODE_MARKER.length)}`;
@@ -1161,7 +1170,7 @@ class JavaScript extends Adapter {
                 // new non-global script - create states for scripts
                 await this.createActiveObject(id, !!obj.common.enabled);
                 await this.createProblemObject(id);
-                if (obj.common.enabled) {
+                if (obj.common.enabled && !this.postponeWhileLoading(id)) {
                     // if enabled => Start a script
                     await this.loadScriptById(id);
                 }
@@ -1193,7 +1202,9 @@ class JavaScript extends Adapter {
                     if (formerObj.common.enabled && formerObj.common.engine === `system.adapter.${this.namespace}`) {
                         // Remove it from executing. Disabled by hand counts more than a pause
                         this.pauses.drop(id);
-                        await this.stopScript(id);
+                        if (!this.postponeWhileLoading(id)) {
+                            await this.stopScript(id);
+                        }
                     }
                 } else if (
                     (!formerObj.common.enabled && obj.common.enabled) ||
@@ -1202,13 +1213,18 @@ class JavaScript extends Adapter {
                 ) {
                     // Script enabled
 
-                    if (obj.common.enabled && obj.common.engine === `system.adapter.${this.namespace}`) {
+                    if (
+                        obj.common.enabled &&
+                        obj.common.engine === `system.adapter.${this.namespace}` &&
+                        !this.postponeWhileLoading(id)
+                    ) {
                         // Start script
                         await this.loadScriptById(id);
                     }
                 } else if (
-                    obj.common.engine === `system.adapter.${this.namespace}` ||
-                    formerObj.common.engine === `system.adapter.${this.namespace}`
+                    (obj.common.engine === `system.adapter.${this.namespace}` ||
+                        formerObj.common.engine === `system.adapter.${this.namespace}`) &&
+                    !this.postponeWhileLoading(id)
                 ) {
                     // Source changed => restart the script (only on the relevant instance)
                     this.restartRunningScript(id);
@@ -1259,7 +1275,9 @@ class JavaScript extends Adapter {
                     ) {
                         // Already enabled => the object does not change, so restart the script directly
                         this.pauses.drop(scriptId);
-                        this.restartRunningScript(scriptId);
+                        if (!this.postponeWhileLoading(scriptId)) {
+                            this.restartRunningScript(scriptId);
+                        }
                     } else {
                         void this.extendForeignObject(scriptId, {
                             common: { enabled: state.val },
@@ -1523,7 +1541,9 @@ class JavaScript extends Adapter {
             return { result: 'instance' };
         }
         this.pauses.drop(id);
-        this.restartRunningScript(id);
+        if (!this.postponeWhileLoading(id)) {
+            this.restartRunningScript(id);
+        }
         return { result: 'script' };
     }
 
@@ -1590,6 +1610,57 @@ class JavaScript extends Adapter {
      */
     private resumeScript(id: string): Promise<boolean> {
         return this.pauses.resume(id);
+    }
+
+    /**
+     * While main() still loads the scripts, a script is not started or stopped here: the global scripts may
+     * not be ready yet, and main() loads the script anyway. The ID is remembered, main() checks it afterwards (#2561).
+     *
+     * @param id The ID of the script
+     * @returns true if the start or stop was postponed
+     */
+    private postponeWhileLoading(id: string): boolean {
+        if (this.scriptsLoaded) {
+            return false;
+        }
+        this.log.debug(`${id}: scripts are still being loaded, the script is checked afterwards`);
+        this.scriptsChangedWhileLoading.add(id);
+        return true;
+    }
+
+    /**
+     * Brings the scripts, that were started, stopped or changed while main() loaded the scripts, to the
+     * state of their current object: each one runs once if it is enabled for this instance (#2561).
+     *
+     * @param loadedWith The objects main() loaded the scripts with
+     */
+    private async checkScriptsChangedWhileLoading(loadedWith: Map<string, ioBroker.ScriptObject>): Promise<void> {
+        const ids = [...this.scriptsChangedWhileLoading];
+        this.scriptsChangedWhileLoading.clear();
+        for (const id of ids) {
+            const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+            const ownScript =
+                obj?.type === 'script' &&
+                obj.common?.engine === `system.adapter.${this.namespace}` &&
+                !checkIsGlobal(obj);
+            const shouldRun = ownScript && !!obj?.common?.enabled;
+            const formerObj = loadedWith.get(id);
+            // a script that waits for its start condition or is paused is loaded too
+            const isLoaded = (): boolean => !!this.scripts[id] || this.waitingScripts.has(id) || this.pauses.has(id);
+            if (shouldRun && !isLoaded()) {
+                await this.loadScriptById(id);
+            } else if (!shouldRun && isLoaded()) {
+                await this.stopScript(id);
+            } else if (shouldRun && obj && formerObj && scriptChanged(obj, formerObj)) {
+                // the source changed while it was loaded
+                this.restartRunningScript(id);
+                continue;
+            }
+            if (ownScript) {
+                const idActive = `scriptEnabled.${id.substring(SCRIPT_CODE_MARKER.length)}`;
+                await this.setState(idActive, isLoaded(), true);
+            }
+        }
     }
 
     private async mayExecuteFor(obj: ioBroker.Message): Promise<string | null> {
@@ -2888,17 +2959,38 @@ class JavaScript extends Adapter {
         this.globalScript = this.globalScript.replace(/\r\n/g, '\n');
         this.globalScriptLines = this.globalScript.split(/\n/g).length - 1;
 
-        if (doc?.rows?.length) {
-            // load all scripts
-            const loading: Promise<boolean>[] = [];
-            for (let i = 0; i < doc.rows.length; i++) {
-                if (!checkIsGlobal(doc.rows[i].value)) {
-                    loading.push(this.loadScript(doc.rows[i].value));
+        // The objects the scripts were loaded with, to find what changed meanwhile
+        const loadedWith = new Map<string, ioBroker.ScriptObject>();
+        try {
+            if (doc?.rows?.length) {
+                // load all scripts, each with its current object: the view may be older than a change in between
+                const loading: Promise<boolean>[] = [];
+                for (let i = 0; i < doc.rows.length; i++) {
+                    const obj = this.objects[doc.rows[i].value._id] as ioBroker.ScriptObject | undefined;
+                    if (obj?.type === 'script' && !checkIsGlobal(obj)) {
+                        loadedWith.set(obj._id, obj);
+                        // prepareScript() decrypts the source in the given object, the cached one must stay as it is
+                        loading.push(
+                            this.loadScript({ ...obj, common: { ...obj.common } }).catch((err: unknown) => {
+                                this.log.error(`${obj._id}: cannot load script: ${err as Error}`);
+                                return false;
+                            }),
+                        );
+                    }
                 }
+                await Promise.all(loading);
             }
-            // A pause may end only now: before, the script would be loaded twice
-            void Promise.allSettled(loading).then(() => this.pauses.start());
+        } finally {
+            // From now on a start command starts a script itself again
+            this.scriptsLoaded = true;
         }
+        try {
+            await this.checkScriptsChangedWhileLoading(loadedWith);
+        } catch (err: unknown) {
+            this.log.error(`Cannot check the scripts changed while loading: ${err as Error}`);
+        }
+        // A pause may end only now: before, the script would be loaded twice
+        this.pauses.start();
 
         // The process started for debugging of one script must not synchronize the scripts with the disk
         if (this.config.mirrorPath?.trim() && !this.context.debugMode) {
@@ -4631,6 +4723,11 @@ class JavaScript extends Adapter {
      * @param waited set if the start condition of the script was waited for and is met now
      */
     async prepareScript(obj: ioBroker.ScriptObject, waited?: WaitingScript): Promise<boolean> {
+        // A restart stops the script first: one that still runs must not be loaded a second time (#2561)
+        if (obj?._id && obj.common?.enabled && this.scripts[obj._id]) {
+            this.log.debug(`${obj._id}: script is already running, not started again`);
+            return false;
+        }
         const isPaused = (): boolean => !this.context.debugMode && this.pauses.has(obj._id);
         const attempt = (this.startAttempts.get(obj?._id) || 0) + 1;
         if (obj?._id) {
