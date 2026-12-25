@@ -11,6 +11,8 @@ import type { Secrets } from './lib/secrets';
 import type { FbDebugCommand, FbDebugStatus } from './lib/fb/types';
 import type { FbDebugSettings } from './lib/fb/runtime';
 import type { StateAccessRecorder } from './lib/stateUsages';
+import type { ReadinessCallbacks, ReadinessWatcher } from './lib/readiness';
+import type { PauseResult } from './lib/scriptPauses';
 import type { RunStatistics } from './lib/runStatistics';
 
 /** ECMAScript version the user scripts are compiled for */
@@ -239,6 +241,8 @@ export interface JsScript {
     wrappedAsync?: boolean;
     /** The outdated functions the script called, e.g. `request`, for the system health of admin */
     deprecated?: Set<string>;
+    /** The running calls of `waitForReady()`, canceled when the script stops */
+    readyWatchers?: Set<ReadinessWatcher>;
     /** Notes the states the script reads and writes, for `getStateUsages`; not set for the scripts of `execute` */
     stateAccess?: StateAccessRecorder;
 }
@@ -733,6 +737,10 @@ export type SandboxType = {
     jsonataExpression: (data: any, expression: string) => any;
     wait: (ms: number) => Promise<void>;
     sleep: (ms: number) => Promise<void>;
+    waitForReady: (options: unknown) => Promise<void>;
+    waitUntil: (condition: unknown, options?: Record<string, unknown>) => Promise<void>;
+    pauseScript: (scriptName: string, options: unknown) => Promise<PauseResult>;
+    resumeScript: (scriptName: string) => Promise<boolean>;
     onObject: (
         pattern: string | string[],
         callback: (id: string, obj?: ioBroker.Object | null) => void,
@@ -917,6 +925,12 @@ export interface JavascriptContext {
     getAbsoluteDefaultDataDir: () => string;
     logError: (scriptName: string, msg: string, e: Error, offs?: number) => void;
     logWithLineInfo: (message: string) => void;
+    /** Watches the conditions of `waitForReady()`; throws if the options are wrong */
+    watchReadiness: (options: unknown, callbacks: ReadinessCallbacks) => ReadinessWatcher;
+    /** Pauses a script of this instance */
+    pauseScript: (id: string, options: unknown, by?: string) => Promise<PauseResult>;
+    /** Ends the pause of a script of this instance; false if it was not paused */
+    resumeScript: (id: string) => Promise<boolean>;
     schedules?: string[];
     allowSelfSignedCerts: boolean;
     /** Decrypted credentials of the central ioBroker credential store, exposed to the scripts as `SECRETS` */

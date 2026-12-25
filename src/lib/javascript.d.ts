@@ -473,6 +473,87 @@ declare global {
         }
 
         type ReadyHandler = () => void | Promise<void>;
+
+        /** An instance that must run and be connected, see `waitForReady()` */
+        interface ReadyInstanceCondition {
+            /** e.g. `modbus.0` */
+            instance: string;
+            /** `false`: it is enough that the instance runs. Default: `<instance>.info.connection` must be set, too */
+            connected?: boolean;
+            id?: undefined;
+        }
+
+        /** A state that must have a usable value, see `waitForReady()` */
+        interface ReadyStateCondition {
+            id: string;
+            /** The value must be confirmed (`true`) or a command (`false`). Default: both are accepted */
+            ack?: boolean;
+            /** The quality the value must have, 0 is good. Default: every quality is accepted */
+            q?: number;
+            /** The last update (`ts`) must not be older. A value that is written again without a change counts as new */
+            maxAgeMs?: number;
+            /** The value must be exactly this one */
+            equals?: string | number | boolean;
+            /** The smallest plausible value */
+            min?: number;
+            /** The greatest plausible value */
+            max?: number;
+            instance?: undefined;
+        }
+
+        type ReadyCondition = ReadyInstanceCondition | ReadyStateCondition;
+
+        interface WaitForReadyOptions {
+            /** All of them must be met at the same time */
+            all: (ReadyInstanceCondition | ReadyStateCondition)[];
+            /** How long all conditions must be met without interruption. Default: 0 */
+            stableMs?: number;
+            /** After this time the promise is rejected with a {@link ReadyTimeoutError}. Default: no limit */
+            timeoutMs?: number;
+        }
+
+        /** When a pause ends, see `pauseScript()`. It needs `durationMs` or `until` */
+        interface PauseScriptOptions {
+            /** The script starts again after this time */
+            durationMs?: number;
+            /** The script starts again when this condition is met, or all of them. With `durationMs`: whatever comes first */
+            until?: ReadyCondition | ReadyCondition[];
+            /** How long the condition must be met without interruption. Default: 0 */
+            stableMs?: number;
+            /** What if the condition is not met after this time, see `onTimeout`. Default: no limit */
+            timeoutMs?: number;
+            /** `stayPaused` (default): warn and keep waiting for the condition; `resume`: start the script anyway */
+            onTimeout?: 'stayPaused' | 'resume';
+            /** Shown in the editor */
+            reason?: string;
+        }
+
+        interface PauseScriptResult {
+            paused: boolean;
+            /** The condition was met already: the script goes on without a restart */
+            alreadyMet?: boolean;
+        }
+
+        interface ReadyTimeoutError extends Error {
+            name: 'ReadyTimeoutError';
+            code: 'ERR_READY_TIMEOUT';
+            /** What was not met; empty if the conditions were met, but not yet for `stableMs` */
+            missing: {
+                condition: ReadyInstanceCondition | ReadyStateCondition;
+                reason:
+                    | 'reading'
+                    | 'error'
+                    | 'notRunning'
+                    | 'noIndicator'
+                    | 'notConnected'
+                    | 'noValue'
+                    | 'ack'
+                    | 'quality'
+                    | 'tooOld'
+                    | 'value';
+                detail?: string;
+            }[];
+        }
         type ObjectChangeHandler = (id: string, obj: iobJS.Object | null | undefined) => void | Promise<void>;
         type OriginalStateChangeHandler = (id: string, obj: State | null | undefined) => void | Promise<void>;
         type OriginalFileChangeHandler = (id: string, fileName: string, size: number | null) => void;
@@ -3495,4 +3576,44 @@ declare global {
 
     /** `await` this method to pause for the given number of milliseconds */
     function sleep(ms: number): Promise<void>;
+
+    /**
+     * Waits until all instances and states can be used.
+     *
+     * @param options `all`: the conditions, e.g. `{ instance: 'modbus.0' }` or `{ id: 'alias.0.battery.soc', maxAgeMs: 30000 }`
+     *   `stableMs`: how long all conditions must be met without interruption. Default: 0
+     *   `timeoutMs`: after this time the promise is rejected with a `iobJS.ReadyTimeoutError`. Default: no limit
+     */
+    function waitForReady(options: iobJS.WaitForReadyOptions): Promise<void>;
+
+    /**
+     * Lets this flow of the script wait until a condition is met, e.g. until a door is closed. Other triggers of the
+     * script stay active. To pause a whole script use `pauseScript()`.
+     *
+     * @param condition one condition or several that must be met at the same time, e.g. `{ id: 'alias.0.door', equals: false }`
+     * @param options the limits
+     * @param options.stableMs how long the condition must be met without interruption. Default: 0
+     * @param options.timeoutMs after this time the promise is rejected with a `iobJS.ReadyTimeoutError`. Default: no limit
+     */
+    function waitUntil(
+        condition: iobJS.ReadyCondition | iobJS.ReadyCondition[],
+        options?: { stableMs?: number; timeoutMs?: number },
+    ): Promise<void>;
+
+    /**
+     * Pauses a script: its current run ends, and later it starts anew. Its local variables are lost. The pause
+     * survives a restart of the instance.
+     *
+     * @param scriptName name of the script, e.g. `script.js.common.Shading`
+     * @param options when the pause ends: after `durationMs`, as soon as the condition `until` is met, or whatever comes first
+     */
+    function pauseScript(scriptName: string, options: iobJS.PauseScriptOptions): Promise<iobJS.PauseScriptResult>;
+
+    /**
+     * Ends the pause of a script now
+     *
+     * @param scriptName name of the script, e.g. `script.js.common.Shading`
+     * @returns false if the script was not paused
+     */
+    function resumeScript(scriptName: string): Promise<boolean>;
 }
