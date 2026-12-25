@@ -2941,8 +2941,8 @@ describe('Test JS', function () {
         const since = Date.now();
         const setObject = obj =>
             new Promise((resolve, reject) => objects.setObject(obj._id, obj, err => (err ? reject(err) : resolve())));
-        const extendObject = (id, obj) =>
-            new Promise((resolve, reject) => objects.extendObject(id, obj, err => (err ? reject(err) : resolve())));
+        // the method with a callback is gone in newer js-controllers
+        const extendObject = (id, obj) => objects.extendObjectAsync(id, obj);
         const getState = id =>
             new Promise((resolve, reject) => states.getState(id, (err, state) => (err ? reject(err) : resolve(state))));
         const script = (id, enabled, source) => ({
@@ -2964,6 +2964,12 @@ describe('Test JS', function () {
 
         // the instance would restart itself on a new global script: stop it before
         await new Promise(resolve => setup.stopAdapter(() => resolve()));
+        // on Windows the process is killed without a shutdown: then the next start would find it still "alive"
+        await new Promise((resolve, reject) =>
+            states.setState('system.adapter.javascript.0.alive', { val: false, ack: true }, err =>
+                err ? reject(err) : resolve(),
+            ),
+        );
 
         // a new global script: its declarations are generated on the start, which keeps the instance loading a while
         await setObject(script('script.js.global.test_bootGlobal', true, globalSource));
