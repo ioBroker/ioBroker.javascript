@@ -38,6 +38,7 @@ Executes JavaScript, TypeScript Scripts.
 ## Changelog
 ### **WORK IN PROGRESS**
 * (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
+* (Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
 
 ### 10.8.0 (2026-12-21)
 * (@GermanBluefox) Fixed: the states `scriptEnabled.*` and `scriptProblem.*` get folder objects above them, empty ones are deleted

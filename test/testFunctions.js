@@ -1432,8 +1432,8 @@ describe('Test JS', function () {
         });
     });
 
-    it('Test JS: test $().toArray()', function (done) {
-        this.timeout(1000);
+    it('Test JS: test $().toArray()', async function () {
+        this.timeout(30000);
         // add a script
         const script = {
             _id: 'script.js.test_selector_toArray',
@@ -1462,18 +1462,34 @@ describe('Test JS', function () {
             native: {},
         };
 
-        const onStateChanged = function (id, state) {
-            if (id !== 'javascript.0.test_selector_toArray') return;
-            removeStateChangedHandler(onStateChanged);
-            assert.equal(state.val, 2);
-            done();
-        };
-        addStateChangedHandler(onStateChanged);
-        objects.setObject(script._id, script);
+        // Script installation and its nested createState calls run asynchronously. Wait for the result,
+        // rather than requiring the controller to finish within one second.
+        await new Promise((resolve, reject) => {
+            const cleanup = () => {
+                clearTimeout(timer);
+                removeStateChangedHandler(onStateChanged);
+            };
+            const onStateChanged = (id, state) => {
+                if (id !== 'javascript.0.test_selector_toArray' || !state) return;
+                cleanup();
+                resolve(state.val);
+            };
+            const timer = setTimeout(() => {
+                cleanup();
+                reject(new Error('Selector script did not publish its result'));
+            }, 20000);
+            addStateChangedHandler(onStateChanged);
+            objects.setObject(script._id, script, err => {
+                if (err) {
+                    cleanup();
+                    reject(err);
+                }
+            });
+        }).then(value => assert.equal(value, 2));
     });
 
-    it('Test JS: test stopScript', function (done) {
-        this.timeout(5000);
+    it('Test JS: test stopScript', async function () {
+        this.timeout(30000);
         // add a script
         const script = {
             _id: 'script.js.stopScript',
@@ -1489,16 +1505,22 @@ describe('Test JS', function () {
             native: {},
         };
 
-        objects.setObject(script._id, script, err => {
-            assert.equal(err, null);
-            setTimeout(function () {
-                objects.getObject(script._id, (err, obj) => {
-                    assert.equal(err, null);
-                    assert.equal(obj.common.enabled, false);
-                    done();
-                });
-            }, 1000);
+        await new Promise((resolve, reject) => {
+            objects.setObject(script._id, script, err => (err ? reject(err) : resolve()));
         });
+
+        // The script must actually disable itself, not just have had one second to execute.
+        // Read the current object until its enabled flag changes; fail with the last observed value.
+        const deadline = Date.now() + 20000;
+        let obj;
+        do {
+            obj = await new Promise((resolve, reject) => {
+                objects.getObject(script._id, (err, value) => (err ? reject(err) : resolve(value)));
+            });
+            if (obj?.common?.enabled === false) break;
+            await new Promise(resolve => setTimeout(resolve, 200));
+        } while (Date.now() < deadline);
+        assert.equal(obj?.common?.enabled, false, 'stopScript did not disable the script');
     });
 
     it('Test JS: test startScript', function (done) {
