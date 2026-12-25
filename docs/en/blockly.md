@@ -61,6 +61,7 @@
         - [Clear delayed execution](#clear-delayed-execution)
         - [Execution by interval](#execution-by-interval)
         - [Stop execution by interval](#stop-execution-by-interval)
+        - [Wait until ready](#wait-until-ready)
     - [Logic](#logic)
         - [If else block](#if-else-block)
         - [Comparision block](#comparision-block)
@@ -2076,6 +2077,40 @@ An additional feature is to set the interval by using a variable, just replace t
 ![Stop execution by interval](img/timeouts_interval_clear_en.png)
 
 With the help of this block you can cancel periodically execution of interval block by its name.
+
+### Wait until ready
+Waits until instances are connected and states have a usable value, e.g. after a restart. Put the conditions into the upper part of the block:
+
+- **instance** - the instance runs and, if checked, is connected (`info.connection`)
+- **state** - the state has a value of good quality that is, if checked, confirmed and not older than the given time (0 = any age). An updated value counts as fresh even if it did not change.
+
+All conditions must be met at the same time, without interruption for the time given in "met for at least". Then the blocks at "when ready" are executed. If that does not happen within the time limit, a warning with the missing conditions comes to the log and the blocks at "if not in time" are executed. With the time limit 0 the block waits without end.
+
+As with the block "pause", the blocks below it have to wait, too.
+
+Generated code:
+```
+if (await waitForReady({
+  all: [
+    { instance: 'modbus.0', connected: true },
+    { id: 'alias.0.battery.soc', ack: true, q: 0, maxAgeMs: 30000 },
+  ],
+  stableMs: 2000,
+  timeoutMs: 60000,
+}).then(() => true, e => {
+  if (e.code !== 'ERR_READY_TIMEOUT') {
+    throw e;
+  }
+  log(e.message, 'warn');
+  return false;
+})) {
+  // when ready
+} else {
+  // if not in time
+}
+```
+
+If the whole script should wait, use the [start condition](javascript.md#start-condition-of-a-script) instead: it needs no block.
 
 ## Logic
 

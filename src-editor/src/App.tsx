@@ -26,6 +26,7 @@ import SideMenu from './SideMenu';
 import Log from './Log';
 import { reveal } from './Components/Motion';
 import Editor from './Editor';
+import type { StartCondition } from './startCondition';
 import DialogError from './Dialogs/Error';
 import DialogImportFile from './Dialogs/ImportFile';
 import { ContextWrapper } from './Components/RulesEditor/components/ContextWrapper';
@@ -1008,6 +1009,7 @@ export default class App extends GenericApp<AppProps, AppState> {
         instance?: number,
         type?: ScriptType | 'folder',
         source?: string,
+        startCondition?: StartCondition | null,
     ): void {
         const reg = new RegExp(`^${id}\\.`);
 
@@ -1056,6 +1058,7 @@ export default class App extends GenericApp<AppProps, AppState> {
                         source: source || '',
                         debug: false,
                         verbose: false,
+                        ...(startCondition ? { startCondition } : undefined),
                     },
                     native: {},
                 })
@@ -1094,6 +1097,14 @@ export default class App extends GenericApp<AppProps, AppState> {
             obj.common.verbose = newCommon.verbose;
         }
 
+        // `null` removes it; without the key the caller knows nothing about it
+        const { startCondition } = newCommon as { startCondition?: StartCondition | null };
+        const oldStartCondition = (_obj?.common as { startCondition?: StartCondition | null } | undefined)
+            ?.startCondition;
+        const startConditionChanged =
+            startCondition !== undefined &&
+            JSON.stringify(startCondition) !== JSON.stringify(oldStartCondition ?? null);
+
         obj.from = 'system.adapter.admin.0'; // we must distinguish between GUI(admin.0) and disk(javascript.0)
 
         if (oldId === newId && _obj?.common && newCommon.name === _obj.common.name) {
@@ -1103,6 +1114,13 @@ export default class App extends GenericApp<AppProps, AppState> {
                 }
             }
             obj.type = 'script';
+            if (startConditionChanged) {
+                // extendObject() merges the lists of conditions, so that no condition could be deleted
+                Object.assign(_obj.common, obj.common, { startCondition });
+                _obj.from = obj.from;
+                await this.socket.setObject(oldId, _obj);
+                return;
+            }
             await this.socket.extendObject(oldId, obj);
             return;
         }
@@ -1130,6 +1148,10 @@ export default class App extends GenericApp<AppProps, AppState> {
                 _obj.common.verbose = obj.common.verbose;
             }
 
+            if (startConditionChanged) {
+                Object.assign(_obj.common, { startCondition });
+            }
+
             // @ts-expect-error deprecated
             if (_obj._rev !== undefined) {
                 // @ts-expect-error deprecated
@@ -1147,6 +1169,9 @@ export default class App extends GenericApp<AppProps, AppState> {
             return;
         }
         _obj = obj;
+        if (startCondition) {
+            Object.assign(_obj.common, { startCondition });
+        }
 
         // Name must always exist
         _obj.common.name = newCommon.name;

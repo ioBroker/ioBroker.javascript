@@ -89,6 +89,8 @@
     - [onLogUnregister](#onlogunregister)
     - [wait](#wait)
     - [sleep](#sleep)
+    - [waitForReady](#waitforready)
+        - [Startbedingung eines Skripts](#startbedingung-eines-skripts)
     - [httpGet](#httpget)
     - [httpPost](#httppost)
     - [createTempFile](#createtempfile)
@@ -1863,6 +1865,55 @@ await wait(1000);
 
 ### sleep
 Wie [wait](#wait)
+
+### waitForReady
+Wartet, bis Instanzen verbunden sind und Datenpunkte einen brauchbaren Wert haben. Eine laufende Instanz allein sagt das nicht aus: Nach einem Neustart kann die Verbindung noch fehlen, und die Datenpunkte haben noch die Werte von vorher.
+
+```js
+try {
+    await waitForReady({
+        all: [
+            { instance: 'modbus.0' },
+            { id: 'alias.0.battery.soc', ack: true, q: 0, maxAgeMs: 30000, min: 0, max: 100 },
+        ],
+        stableMs: 2000,
+        timeoutMs: 60000,
+    });
+    log('Die Batterie kann verwendet werden');
+} catch (e) {
+    if (e.code !== 'ERR_READY_TIMEOUT') {
+        throw e;
+    }
+    // e.missing ist die Liste der nicht erfüllten Bedingungen, jeweils mit Grund
+    log(e.message, 'warn');
+}
+```
+
+Alle Bedingungen in `all` müssen gleichzeitig erfüllt sein:
+
+- `{ instance: 'modbus.0' }` - die Instanz läuft und ist verbunden (`modbus.0.info.connection`). Manche Instanzen haben diesen Datenpunkt nicht; dann ist nicht erkennbar, ob sie verbunden sind, und die Bedingung wird nie erfüllt. Mit `connected: false` genügt es, dass die Instanz läuft, oder man nimmt einen ihrer Datenpunkte als Bedingung.
+- `{ id: 'alias.0.battery.soc' }` - der Datenpunkt hat einen Wert. `0`, `false` und ein leerer Text sind Werte, `null` nicht. Zusätzlich kann verlangt werden:
+    - `ack` - `true`: der Wert ist vom Gerät bestätigt, `false`: er ist ein Befehl
+    - `q` - die Qualität, `0` ist gut
+    - `maxAgeMs` - die letzte Aktualisierung darf nicht älter sein. Es zählt `ts`: Auch ein Wert, der aktualisiert wurde und gleich geblieben ist, ist frisch
+    - `equals` - der Wert ist genau dieser
+    - `min`, `max` - der Wert ist eine Zahl in diesem Bereich
+
+Optionen:
+
+- `stableMs` - alle Bedingungen müssen so lange ohne Unterbrechung erfüllt sein, z.B. wenn eine Verbindung kommt und geht. Standard: `0`
+- `timeoutMs` - nach dieser Zeit wird das Promise mit einem Fehler mit dem `code` `ERR_READY_TIMEOUT` und der Liste `missing` abgelehnt. Standard: kein Limit
+
+Sind die Bedingungen schon erfüllt, geht es sofort weiter. Die Funktion wartet einmal: Fällt die Verbindung später weg, passiert nichts. Wird das Skript gestoppt, während es wartet, läuft es nicht weiter.
+
+#### Startbedingung eines Skripts
+Auch ein ganzes Skript kann so warten: Mit der Sanduhr in der Werkzeugleiste des Editors legt man fest, was verfügbar sein muss, bevor die erste Zeile des Skripts ausgeführt wird. Der Quelltext muss dafür nicht geändert werden.
+
+- Solange das Skript wartet, zeigt die Skriptliste eine Sanduhr. Ihr Tooltip nennt die nicht erfüllten Bedingungen. Dasselbe steht als JSON im Datenpunkt `javascript.X.info.waitingScripts`.
+- Nach dem Zeitlimit (standardmäßig 60 Sekunden) wartet das Skript entweder weiter, mit einer Warnung im Log und im System-Health des Admin, oder es wird gar nicht gestartet.
+- Das Skript startet einmal. Fällt später eine Bedingung weg, läuft es weiter.
+- Globale Skripte haben keine Startbedingung, und der Debugger beachtet sie nicht.
+- Zwei Skripte dürfen nicht auf Datenpunkte warten, die nur das jeweils andere schreibt: Keines von beiden würde starten.
 
 ### messageTo
 ```js

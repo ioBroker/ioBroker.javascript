@@ -34,6 +34,7 @@ import {
     MdSave as IconSave,
     MdCompareArrows as IconDiff,
     MdHistory as IconHistory,
+    MdHourglassEmpty as IconStartCondition,
     MdCancel as IconCancel,
     MdClose as IconClose,
     MdInput as IconDoEdit,
@@ -95,6 +96,7 @@ import steps, { STEPS } from './Components/RulesEditor/helpers/Tour';
 import type { AstroTimes, ScriptType } from './types';
 import Connecting from './Components/Connecting';
 import { decryptText, encryptText } from './Components/crypto';
+import { getStartCondition, type StartCondition } from './startCondition';
 import { loadFbEditor } from './FbEditor/preload';
 import { getScriptName } from './scriptNames';
 import type { RecipeKind, ScriptRecipe } from './Recipes/types';
@@ -115,6 +117,7 @@ const AiChatPanel = React.lazy(() => import('./AiChat/AiChatPanel'));
 const AiDiffView = React.lazy(() => import('./AiChat/AiDiffView'));
 const DialogDiff = React.lazy(() => import('./Dialogs/Diff'));
 const DialogHistory = React.lazy(() => import('./Dialogs/History'));
+const DialogStartCondition = React.lazy(() => import('./Dialogs/StartCondition'));
 const RecipeDialog = React.lazy(() => import('./Recipes/RecipeDialog'));
 const RecipeBanner = React.lazy(() => import('./Recipes/RecipeBanner'));
 const RecipeExportDialog = React.lazy(() => import('./Recipes/ExportDialog'));
@@ -342,6 +345,7 @@ interface EditorState {
     showDiff: boolean;
     /** The list of saved versions of the selected script */
     showHistory: boolean;
+    showStartCondition: boolean;
     /** The dialog to update the script to the newest version of its recipe */
     showRecipeUpdate: boolean;
     /** The script for "Export as recipe": its Blockly XML, or its code */
@@ -516,6 +520,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
             showCron: false,
             showDiff: false,
             showHistory: false,
+            showStartCondition: false,
             showRecipeUpdate: false,
             recipeExport: null,
             showDebugMenu: false,
@@ -1250,7 +1255,12 @@ class Editor extends React.Component<EditorProps, EditorState> {
         });
     }
 
-    onChange(options: { script?: string; debug?: boolean; verbose?: boolean }): void {
+    onChange(options: {
+        script?: string;
+        debug?: boolean;
+        verbose?: boolean;
+        startCondition?: StartCondition | null;
+    }): void {
         if (options.script !== undefined) {
             if (options.script === this.scripts[this.state.selected].source) {
                 return;
@@ -1262,6 +1272,16 @@ class Editor extends React.Component<EditorProps, EditorState> {
         }
         if (options.verbose !== undefined) {
             this.scripts[this.state.selected].verbose = options.verbose;
+        }
+        if (options.startCondition !== undefined) {
+            const common = this.scripts[this.state.selected] as { startCondition?: StartCondition | null };
+            const saved = this.getScriptFromObject(this.state.selected) as typeof common | undefined;
+            if (options.startCondition || saved?.startCondition !== undefined) {
+                common.startCondition = options.startCondition;
+            } else {
+                // never saved: nothing to remove in the object
+                delete common.startCondition;
+            }
         }
         const _changed =
             JSON.stringify(this.scripts[this.state.selected]) !==
@@ -2296,6 +2316,24 @@ class Editor extends React.Component<EditorProps, EditorState> {
                             />
                         </Button>
                     )}
+                    {this.state.selected && !this.state.selected.startsWith('script.js.global.') ? (
+                        <IconButton
+                            key="startCondition"
+                            disabled={this.props.debugMode}
+                            aria-label="Start condition"
+                            title={
+                                getStartCondition(this.scripts[this.state.selected])
+                                    ? I18n.t('startCondition_active')
+                                    : I18n.t('Start condition')
+                            }
+                            color={getStartCondition(this.scripts[this.state.selected]) ? 'primary' : 'default'}
+                            style={styles.toolbarButtons}
+                            onClick={() => this.setState({ showStartCondition: true })}
+                            size="medium"
+                        >
+                            <IconStartCondition />
+                        </IconButton>
+                    ) : null}
                     <IconButton
                         key="debug"
                         disabled={this.props.debugMode}
@@ -3226,6 +3264,28 @@ class Editor extends React.Component<EditorProps, EditorState> {
         );
     }
 
+    getStartConditionDialog(): React.JSX.Element | null {
+        if (!this.state.showStartCondition || !this.scripts[this.state.selected]) {
+            return null;
+        }
+        return (
+            <Suspense
+                key="startCondition"
+                fallback={<Connecting />}
+            >
+                <DialogStartCondition
+                    socket={this.props.socket}
+                    theme={this.props.theme}
+                    themeName={this.props.themeName}
+                    themeType={this.state.themeType}
+                    startCondition={getStartCondition(this.scripts[this.state.selected])}
+                    onChange={startCondition => this.onChange({ startCondition })}
+                    onClose={() => this.setState({ showStartCondition: false })}
+                />
+            </Suspense>
+        );
+    }
+
     getDocumentationDialog(): React.JSX.Element | null {
         if (this.state.showDoc) {
             return (
@@ -3456,6 +3516,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
             this.getAstroDialog(),
             this.getDiffDialog(),
             this.getHistoryDialog(),
+            this.getStartConditionDialog(),
             this.getRecipeDialogs(),
             this.getDocumentationDialog(),
             this.getDebugMenu(),

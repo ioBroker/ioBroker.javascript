@@ -21,6 +21,17 @@ describe('Findings for the system health of admin', () => {
         assert.deepEqual(healthFindings({ scripts: [restarted] }), []);
     });
 
+    it('reports a script that still waits for its start condition as a warning (#2568)', () => {
+        const findings = healthFindings({
+            scripts: [script('Heating', { problem: { kind: 'waiting', detail: 'modbus.0 is not connected' } })],
+        });
+        assert.deepEqual(checks(findings), [['scriptNotRunning', 'warning', 'running', 'script.js.common.Heating']]);
+        for (const text of Object.values(findings[0].message)) {
+            assert.ok(text.includes('modbus.0 is not connected'), text);
+            assert.ok(!text.includes('%s'), text);
+        }
+    });
+
     it('reports enabled scripts that do not run, with the reason, and links to them', () => {
         const findings = healthFindings({
             scripts: [

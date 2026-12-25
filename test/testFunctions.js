@@ -2936,6 +2936,180 @@ describe('Test JS', function () {
         objects.setObject(script._id, script, err => assert.equal(err, null));
     });
 
+    describe('Waiting for instances and states (#2568)', () => {
+        const setObject = (id, obj) =>
+            new Promise((resolve, reject) => objects.setObject(id, obj, err => (err ? reject(err) : resolve())));
+        const setState = (id, state) =>
+            new Promise((resolve, reject) => states.setState(id, state, err => (err ? reject(err) : resolve())));
+        const getState = id =>
+            new Promise((resolve, reject) => states.getState(id, (err, state) => (err ? reject(err) : resolve(state))));
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        async function until(what, check) {
+            for (let i = 0; i < 100; i++) {
+                if (await check()) {
+                    return;
+                }
+                await sleep(100);
+            }
+            assert.fail(`timeout: ${what}`);
+        }
+        const waitingScripts = async () => JSON.parse((await getState('javascript.0.info.waitingScripts'))?.val || '{}');
+
+        /** A script that counts in the state `<name>` how often it was started */
+        const countingScript = (name, startCondition, step = 1) => ({
+            _id: `script.js.${name}`,
+            type: 'script',
+            common: {
+                name,
+                enabled: true,
+                verbose: false,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source: `setState('${name}', { val: (getState('${name}').val || 0) + ${step}, ack: true });`,
+                startCondition,
+            },
+            native: {},
+        });
+        const createCounter = name =>
+            setObject(`javascript.0.${name}`, {
+                type: 'state',
+                common: { name, type: 'number', role: 'value', read: true, write: true },
+                native: {},
+            }).then(() => setState(`javascript.0.${name}`, { val: 0, ack: true }));
+
+        it('Test JS: a script starts once, when its start condition is met', async function () {
+            this.timeout(30000);
+            const name = 'test_startCondition';
+            const id = `script.js.${name}`;
+            await createCounter(name);
+            await setState('system.adapter.waitfor.0.alive', { val: true, ack: true });
+            await setObject(
+                id,
+                countingScript(name, {
+                    all: [{ instance: 'waitfor.0' }, { id: 'waitfor.0.soc', ack: true, q: 0, maxAgeMs: 20000 }],
+                    stableMs: 500,
+                }),
+            );
+            await until('listed as waiting', async () => (await waitingScripts())[id]?.missing.length === 2);
+            assert.deepEqual(
+                (await waitingScripts())[id].missing.map(m => m.reason),
+                ['noIndicator', 'noValue'],
+            );
+            assert.equal((await getState(`javascript.0.scriptEnabled.${name}`)).val, true);
+
+            await setState('waitfor.0.info.connection', { val: true, ack: true });
+            await setState('waitfor.0.soc', { val: 50, ack: true, ts: Date.now() - 60000 });
+            await until('too old', async () => (await waitingScripts())[id]?.missing[0]?.reason === 'tooOld');
+            assert.equal((await getState(`javascript.0.${name}`)).val, 0);
+
+            await setState('waitfor.0.soc', { val: 0, ack: true });
+            await until('started', async () => (await getState(`javascript.0.${name}`)).val === 1);
+            await until('not listed anymore', async () => !(await waitingScripts())[id]);
+
+            // a lost connection does not start it again
+            await setState('waitfor.0.info.connection', { val: false, ack: true });
+            await setState('waitfor.0.info.connection', { val: true, ack: true });
+            await sleep(1000);
+            assert.equal((await getState(`javascript.0.${name}`)).val, 1);
+        });
+
+        it('Test JS: a script that is stopped while it waits does not start', async function () {
+            this.timeout(30000);
+            const name = 'test_startConditionStopped';
+            const id = `script.js.${name}`;
+            await createCounter(name);
+            const script = countingScript(name, { all: [{ id: 'waitfor.0.stopped' }] });
+            await setObject(id, script);
+            await until('waiting', async () => !!(await waitingScripts())[id]);
+
+            await setObject(id, { ...script, common: { ...script.common, enabled: false } });
+            await until('stopped', async () => (await getState(`javascript.0.scriptEnabled.${name}`)).val === false);
+            await until('not listed anymore', async () => !(await waitingScripts())[id]);
+            await setState('waitfor.0.stopped', { val: true, ack: true });
+            await sleep(1000);
+            assert.equal((await getState(`javascript.0.${name}`)).val, 0);
+        });
+
+        it('Test JS: a script that is changed while it waits starts once with its last source', async function () {
+            this.timeout(30000);
+            const name = 'test_startConditionChanged';
+            const id = `script.js.${name}`;
+            await createCounter(name);
+            const startCondition = { all: [{ id: 'waitfor.0.changed' }] };
+            for (const step of [1, 10, 100]) {
+                await setObject(id, countingScript(name, startCondition, step));
+            }
+            await until('waiting', async () => !!(await waitingScripts())[id]);
+            await sleep(500);
+            await setState('waitfor.0.changed', { val: true, ack: true });
+            await until('started', async () => (await getState(`javascript.0.${name}`)).val > 0);
+            await sleep(500);
+            assert.equal((await getState(`javascript.0.${name}`)).val, 100);
+        });
+
+        it('Test JS: a script can end instead of waiting on, and an invalid condition is a problem', async function () {
+            this.timeout(30000);
+            for (const [name, startCondition] of [
+                ['test_startConditionFail', { all: [{ id: 'waitfor.0.fail' }], timeoutMs: 300, onTimeout: 'fail' }],
+                ['test_startConditionInvalid', { all: [] }],
+            ]) {
+                await createCounter(name);
+                await setObject(`script.js.${name}`, countingScript(name, startCondition));
+                await until(
+                    `problem of ${name}`,
+                    async () => (await getState(`javascript.0.scriptProblem.${name}`))?.val === true,
+                );
+                // the list is written with a short delay
+                await until(`${name} waits no longer`, async () => !(await waitingScripts())[`script.js.${name}`]);
+                await setState('waitfor.0.fail', { val: true, ack: true });
+                await sleep(500);
+                assert.equal((await getState(`javascript.0.${name}`)).val, 0);
+            }
+        });
+
+        it('Test JS: waitForReady() names what is missing and returns when it is there', async function () {
+            this.timeout(30000);
+            const name = 'test_waitForReady';
+            await setObject(`javascript.0.${name}`, {
+                type: 'state',
+                common: { name, type: 'string', role: 'json', read: true, write: true },
+                native: {},
+            });
+            const script = countingScript(name);
+            delete script.common.startCondition;
+            script.common.source = `
+                const result = [];
+                try {
+                    await waitForReady({ all: [{ id: 'waitfor.0.ready' }], timeoutMs: 200 });
+                } catch (e) {
+                    result.push(e.name, e.missing[0].reason);
+                }
+                try {
+                    await waitForReady({ all: [] });
+                } catch (e) {
+                    result.push(e.name);
+                }
+                setTimeout(() => setState('waitfor.0.ready', false, true), 300);
+                await waitForReady({ all: [{ id: 'waitfor.0.ready', equals: false }], stableMs: 100 });
+                result.push('ready');
+                setState('${name}', JSON.stringify(result), true);`;
+            await setObject('waitfor.0.ready', {
+                type: 'state',
+                common: { name: 'ready', type: 'boolean', role: 'indicator', read: true, write: true },
+                native: {},
+            });
+            await setObject(script._id, script);
+            await until('finished', async () => !!(await getState(`javascript.0.${name}`))?.val);
+            assert.deepEqual(JSON.parse((await getState(`javascript.0.${name}`)).val), [
+                'ReadyTimeoutError',
+                'noValue',
+                'TypeError',
+                'ready',
+            ]);
+        });
+    });
+
     it('Test JS: a script started while the instance loads its scripts runs once (#2561)', async function () {
         this.timeout(120000);
         const since = Date.now();
