@@ -26,6 +26,7 @@ import * as wordsMod from './words';
 import * as eventObjMod from './eventObj';
 import * as fbRuntime from './fb/runtime';
 import { FB_RUNTIME_MODULE } from './fb/types';
+import { ReadyTimeoutError } from './readiness';
 import {
     patternCompareFunctions as patternCompareFunctionsMod,
     type PatternEventCompareFunction,
@@ -6113,6 +6114,31 @@ export function sandBox(
         },
         sleep: function (ms: number): Promise<void> {
             return sandbox.wait(ms);
+        },
+        waitForReady: function (options: unknown): Promise<void> {
+            return new Promise((resolve, reject): void => {
+                // like wait(): the promise of a stopped script is never settled
+                if (refusedAfterStop('waitForReady()')) {
+                    return;
+                }
+                if (sandbox.verbose) {
+                    sandbox.log(`waitForReady(${JSON.stringify(options)})`, 'info');
+                }
+                const watchers = (script.readyWatchers ??= new Set());
+                // throws if the options are wrong, and that rejects the promise
+                const watcher = context.watchReadiness(options, {
+                    onReady: () => {
+                        watchers.delete(watcher);
+                        resolve();
+                    },
+                    onTimeout: missing => {
+                        watchers.delete(watcher);
+                        watcher.cancel();
+                        reject(new ReadyTimeoutError(watcher.timeoutMs, missing));
+                    },
+                });
+                watchers.add(watcher);
+            });
         },
         onObject: function (
             pattern: string | string[],

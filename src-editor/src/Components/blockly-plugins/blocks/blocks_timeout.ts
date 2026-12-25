@@ -11,9 +11,10 @@
  * The `else` branch of the original defined `window.goog` for adapter block modules. That now lives
  * in `bridge.ts`, which installs it before any block file runs.
  */
-import { Blocks, FieldDropdown, FieldTextInput, Names, type Block, type Field, type Workspace } from 'blockly/core';
+import { Blocks, FieldCheckbox, FieldDropdown, FieldTextInput, Names, type Block, type Field, type Workspace } from 'blockly/core';
 import { javascriptGenerator, Order } from 'blockly/javascript';
-import { namedResourceOptions, namedResourceVariableModel, type NamedResourceVariableModel } from './helpers';
+import { FieldOID } from './field_oid';
+import { quote, namedResourceOptions, namedResourceVariableModel, type NamedResourceVariableModel } from './helpers';
 
 /** A block that owns a named timer */
 type TimerBlock = Block & {
@@ -58,6 +59,10 @@ function delayCode(delay: string | null | undefined, unit: string): string {
     }
     return factor === 1 ? text : `(${text}) * ${factor}`;
 }
+
+/** The code for a time in seconds, in milliseconds. A decimal comma is one, too: `0,5` */
+const secondsCode = (seconds: string | null | undefined): string =>
+    delayCode(String(seconds ?? '').replace(/^(\s*\d*),(\d+\s*)$/, '$1.$2'), 'sec');
 
 function safeName(block: Block): string {
     // `safeName` is not public in the typings, but it is what the legacy blocks used
@@ -194,6 +199,152 @@ export function install(): void {
     javascriptGenerator.forBlock['timeouts_wait'] = function (block: Block): string {
         return `await wait(${delayCode(block.getFieldValue('DELAY'), block.getFieldValue('UNIT'))});\n`;
     };
+
+    // --- wait until ready -------------------------------------------------
+    // The conditions are blocks of their own, that fit only into this one. They give no code themselves:
+    // `timeouts_wait_ready` reads their fields, so that a condition somewhere else does no harm.
+    const READY_CONDITION = 'ready_condition';
+
+    Blockly.Timeouts.blocks['timeouts_wait_ready'] =
+        '<block type="timeouts_wait_ready">' +
+        '  <field name="STABLE">2</field>' +
+        '  <field name="TIMEOUT">60</field>' +
+        '  <statement name="CONDITIONS">' +
+        '    <block type="timeouts_ready_instance">' +
+        '      <next>' +
+        '        <block type="timeouts_ready_state"></block>' +
+        '      </next>' +
+        '    </block>' +
+        '  </statement>' +
+        '</block>';
+
+    Blocks['timeouts_wait_ready'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput().appendField(translate('timeouts_wait_ready'));
+            this.appendStatementInput('CONDITIONS').setCheck(READY_CONDITION);
+            this.appendDummyInput()
+                .appendField(translate('timeouts_wait_ready_stable'))
+                .appendField(new FieldTextInput('2'), 'STABLE')
+                .appendField(translate('timeouts_settimeout_sec'));
+            this.appendDummyInput()
+                .appendField(translate('timeouts_wait_ready_timeout'))
+                .appendField(new FieldTextInput('60'), 'TIMEOUT')
+                .appendField(translate('timeouts_settimeout_sec'));
+            this.appendStatementInput('DO').appendField(translate('timeouts_wait_ready_do'));
+            this.appendStatementInput('ELSE').appendField(translate('timeouts_wait_ready_else'));
+
+            this.setInputsInline(false);
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+
+            this.setColour(Blockly.Timeouts.HUE);
+
+            this.setTooltip(translate('timeouts_wait_ready_tooltip'));
+            this.setHelpUrl(getHelp('timeouts_wait_ready_help'));
+        },
+    };
+
+    const readyCondition = (block: Block): string => {
+        if (block.type === 'timeouts_ready_instance') {
+            return `{ instance: ${quote(block.getFieldValue('INSTANCE'))}, connected: ${block.getFieldValue('CONNECTED') === 'TRUE'} }`;
+        }
+        const maxAge = secondsCode(block.getFieldValue('MAX_AGE'));
+        return `{ id: ${quote(block.getFieldValue('OID'))}${block.getFieldValue('ACK') === 'TRUE' ? ', ack: true' : ''}, q: 0${
+            maxAge === '0' ? '' : `, maxAgeMs: ${maxAge}`
+        } }`;
+    };
+
+    javascriptGenerator.forBlock['timeouts_wait_ready'] = function (block: Block): string {
+        const indent = javascriptGenerator.INDENT;
+        const conditions: string[] = [];
+        for (let child = block.getInputTargetBlock('CONDITIONS'); child; child = child.getNextBlock()) {
+            if (child.isEnabled()) {
+                conditions.push(`${indent.repeat(2)}${readyCondition(child)},\n`);
+            }
+        }
+        const onReady = javascriptGenerator.statementToCode(block, 'DO');
+        const onTimeout = javascriptGenerator.statementToCode(block, 'ELSE');
+        if (!conditions.length) {
+            // nothing to wait for
+            return onReady ? `{\n${onReady}}\n` : '';
+        }
+        const timeout = secondsCode(block.getFieldValue('TIMEOUT'));
+
+        return (
+            `if (await waitForReady({\n${indent}all: [\n${conditions.join('')}${indent}],\n` +
+            `${indent}stableMs: ${secondsCode(block.getFieldValue('STABLE'))},\n` +
+            `${indent}timeoutMs: ${timeout},\n` +
+            `}).then(() => true, e => {\n` +
+            `${indent}if (e.code !== 'ERR_READY_TIMEOUT') {\n${indent.repeat(2)}throw e;\n${indent}}\n` +
+            `${indent}log(e.message, 'warn');\n` +
+            `${indent}return false;\n` +
+            `})) {\n${onReady}}${onTimeout ? ` else {\n${onTimeout}}` : ''}\n`
+        );
+    };
+
+    // --- condition: instance ----------------------------------------------
+    Blockly.Timeouts.blocks['timeouts_ready_instance'] =
+        '<block type="timeouts_ready_instance">' +
+        '  <field name="CONNECTED">TRUE</field>' +
+        '</block>';
+
+    Blocks['timeouts_ready_instance'] = {
+        init: function (this: Block): void {
+            const options: [string, string][] = (window.main?.instances || []).map((instance: string) => {
+                const id = instance.substring('system.adapter.'.length);
+                return [id, id];
+            });
+
+            this.appendDummyInput()
+                .appendField(translate('timeouts_ready_instance'))
+                .appendField(options.length ? new FieldDropdown(options) : new FieldTextInput('adapter.0'), 'INSTANCE')
+                .appendField(translate('timeouts_ready_connected'))
+                .appendField(new FieldCheckbox('TRUE'), 'CONNECTED');
+
+            this.setInputsInline(true);
+            this.setPreviousStatement(true, READY_CONDITION);
+            this.setNextStatement(true, READY_CONDITION);
+
+            this.setColour(Blockly.Timeouts.HUE);
+
+            this.setTooltip(translate('timeouts_ready_instance_tooltip'));
+            this.setHelpUrl(getHelp('timeouts_wait_ready_help'));
+        },
+    };
+
+    javascriptGenerator.forBlock['timeouts_ready_instance'] = (): string => '';
+
+    // --- condition: state -------------------------------------------------
+    Blockly.Timeouts.blocks['timeouts_ready_state'] =
+        '<block type="timeouts_ready_state">' +
+        '  <field name="OID">ID</field>' +
+        '  <field name="ACK">TRUE</field>' +
+        '  <field name="MAX_AGE">30</field>' +
+        '</block>';
+
+    Blocks['timeouts_ready_state'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput()
+                .appendField(translate('timeouts_ready_state'))
+                .appendField(new FieldOID(translate('select_id'), 'state'), 'OID')
+                .appendField(translate('timeouts_ready_ack'))
+                .appendField(new FieldCheckbox('TRUE'), 'ACK')
+                .appendField(translate('timeouts_ready_max_age'))
+                .appendField(new FieldTextInput('30'), 'MAX_AGE')
+                .appendField(translate('timeouts_settimeout_sec'));
+
+            this.setInputsInline(true);
+            this.setPreviousStatement(true, READY_CONDITION);
+            this.setNextStatement(true, READY_CONDITION);
+
+            this.setColour(Blockly.Timeouts.HUE);
+
+            this.setTooltip(translate('timeouts_ready_state_tooltip'));
+            this.setHelpUrl(getHelp('timeouts_wait_ready_help'));
+        },
+    };
+
+    javascriptGenerator.forBlock['timeouts_ready_state'] = (): string => '';
 
     /**
      * Registers the "set" block of one timer kind, either with a fixed delay field or with a value

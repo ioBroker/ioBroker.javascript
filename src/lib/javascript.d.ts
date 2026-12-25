@@ -473,6 +473,63 @@ declare global {
         }
 
         type ReadyHandler = () => void | Promise<void>;
+
+        /** An instance that must run and be connected, see `waitForReady()` */
+        interface ReadyInstanceCondition {
+            /** e.g. `modbus.0` */
+            instance: string;
+            /** `false`: it is enough that the instance runs. Default: `<instance>.info.connection` must be set, too */
+            connected?: boolean;
+            id?: undefined;
+        }
+
+        /** A state that must have a usable value, see `waitForReady()` */
+        interface ReadyStateCondition {
+            id: string;
+            /** The value must be confirmed (`true`) or a command (`false`). Default: both are accepted */
+            ack?: boolean;
+            /** The quality the value must have, 0 is good. Default: every quality is accepted */
+            q?: number;
+            /** The last update (`ts`) must not be older. A value that is written again without a change counts as new */
+            maxAgeMs?: number;
+            /** The value must be exactly this one */
+            equals?: string | number | boolean;
+            /** The smallest plausible value */
+            min?: number;
+            /** The greatest plausible value */
+            max?: number;
+            instance?: undefined;
+        }
+
+        interface WaitForReadyOptions {
+            /** All of them must be met at the same time */
+            all: (ReadyInstanceCondition | ReadyStateCondition)[];
+            /** How long all conditions must be met without interruption. Default: 0 */
+            stableMs?: number;
+            /** After this time the promise is rejected with a {@link ReadyTimeoutError}. Default: no limit */
+            timeoutMs?: number;
+        }
+
+        interface ReadyTimeoutError extends Error {
+            name: 'ReadyTimeoutError';
+            code: 'ERR_READY_TIMEOUT';
+            /** What was not met; empty if the conditions were met, but not yet for `stableMs` */
+            missing: {
+                condition: ReadyInstanceCondition | ReadyStateCondition;
+                reason:
+                    | 'reading'
+                    | 'error'
+                    | 'notRunning'
+                    | 'noIndicator'
+                    | 'notConnected'
+                    | 'noValue'
+                    | 'ack'
+                    | 'quality'
+                    | 'tooOld'
+                    | 'value';
+                detail?: string;
+            }[];
+        }
         type ObjectChangeHandler = (id: string, obj: iobJS.Object | null | undefined) => void | Promise<void>;
         type OriginalStateChangeHandler = (id: string, obj: State | null | undefined) => void | Promise<void>;
         type OriginalFileChangeHandler = (id: string, fileName: string, size: number | null) => void;
@@ -3495,4 +3552,13 @@ declare global {
 
     /** `await` this method to pause for the given number of milliseconds */
     function sleep(ms: number): Promise<void>;
+
+    /**
+     * Waits until all instances and states can be used.
+     *
+     * @param options `all`: the conditions, e.g. `{ instance: 'modbus.0' }` or `{ id: 'alias.0.battery.soc', maxAgeMs: 30000 }`
+     *   `stableMs`: how long all conditions must be met without interruption. Default: 0
+     *   `timeoutMs`: after this time the promise is rejected with a `iobJS.ReadyTimeoutError`. Default: no limit
+     */
+    function waitForReady(options: iobJS.WaitForReadyOptions): Promise<void>;
 }

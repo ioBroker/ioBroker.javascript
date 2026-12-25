@@ -27,9 +27,10 @@ export interface HealthFinding {
  * - `syntax` - the code cannot be parsed
  * - `compile` - the TypeScript cannot be compiled
  * - `start` - the code threw an error while it started (the script is loaded, but did not get to its end)
+ * - `waiting` - its start condition was not met in time (#2568)
  * - `other` - e.g. an unknown engine type
  */
-export type ScriptProblemKind = 'limit' | 'syntax' | 'compile' | 'start' | 'other';
+export type ScriptProblemKind = 'limit' | 'syntax' | 'compile' | 'start' | 'waiting' | 'other';
 
 export interface HealthScriptProblem {
     kind: ScriptProblemKind;
@@ -171,6 +172,19 @@ const TEXTS = {
         pl: 'Skrypt "%s" przerwał działanie przy starcie z błędem',
         uk: 'Скрипт "%s" перервався під час запуску з помилкою',
         'zh-cn': '脚本"%s"在启动时因错误中止',
+    },
+    scriptWaiting: {
+        en: 'The script "%s" is not running, because its start condition is not met',
+        de: 'Das Skript "%s" läuft nicht, weil seine Startbedingung nicht erfüllt ist',
+        ru: 'Скрипт "%s" не работает, так как не выполнено его условие запуска',
+        pt: 'O script "%s" não está em execução porque a sua condição de início não está satisfeita',
+        nl: 'Het script "%s" draait niet omdat niet aan de startvoorwaarde is voldaan',
+        fr: 'Le script "%s" ne s\'exécute pas, car sa condition de démarrage n\'est pas remplie',
+        it: 'Lo script "%s" non è in esecuzione perché la sua condizione di avvio non è soddisfatta',
+        es: 'El script "%s" no se ejecuta porque no se cumple su condición de inicio',
+        pl: 'Skrypt "%s" nie działa, ponieważ jego warunek uruchomienia nie jest spełniony',
+        uk: 'Скрипт "%s" не працює, оскільки не виконано його умову запуску',
+        'zh-cn': '脚本"%s"未运行，因为其启动条件未满足',
     },
     scriptOther: {
         en: 'The script "%s" is enabled but does not run',
@@ -374,6 +388,7 @@ const SCRIPT_TEXTS: Record<ScriptProblemKind, Texts> = {
     syntax: TEXTS.scriptSyntax,
     compile: TEXTS.scriptCompile,
     start: TEXTS.scriptStart,
+    waiting: TEXTS.scriptWaiting,
     other: TEXTS.scriptOther,
 };
 
@@ -484,7 +499,8 @@ export function healthFindings(input: HealthInput): HealthFinding[] {
         }
         findings.push({
             check: 'scriptNotRunning',
-            severity: 'error',
+            // a waiting script still starts by itself, or it was configured not to start
+            severity: problem.kind === 'waiting' ? 'warning' : 'error',
             lens: 'running',
             subject: script.id,
             title: TEXTS.scriptNotRunningTitle,

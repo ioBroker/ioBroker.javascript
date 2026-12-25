@@ -89,6 +89,8 @@
     - [onLogUnregister](#onlogunregister)
     - [wait](#wait)
     - [sleep](#sleep)
+    - [waitForReady](#waitforready)
+        - [Start condition of a script](#start-condition-of-a-script)
     - [httpGet](#httpget)
     - [httpPost](#httppost)
     - [createTempFile](#createtempfile)
@@ -1866,6 +1868,55 @@ await wait(1000);
 
 ### sleep
 Same as [wait](#wait)
+
+### waitForReady
+Waits until instances are connected and states have a usable value. A running instance alone does not say that: after a restart the connection may still be missing, and the states still have the values from before.
+
+```js
+try {
+    await waitForReady({
+        all: [
+            { instance: 'modbus.0' },
+            { id: 'alias.0.battery.soc', ack: true, q: 0, maxAgeMs: 30000, min: 0, max: 100 },
+        ],
+        stableMs: 2000,
+        timeoutMs: 60000,
+    });
+    log('The battery can be used');
+} catch (e) {
+    if (e.code !== 'ERR_READY_TIMEOUT') {
+        throw e;
+    }
+    // e.missing is the list of the conditions that are not met, each with its reason
+    log(e.message, 'warn');
+}
+```
+
+All conditions in `all` must be met at the same time:
+
+- `{ instance: 'modbus.0' }` - the instance runs and is connected (`modbus.0.info.connection`). Some instances have no such state; then nothing can tell whether they are connected, and the condition is never met. Use `connected: false` if it is enough that the instance runs, or one of its states as condition.
+- `{ id: 'alias.0.battery.soc' }` - the state has a value. `0`, `false` and an empty text are values, `null` is not. More can be asked for:
+    - `ack` - `true`: the value is confirmed by the device, `false`: it is a command
+    - `q` - the quality, `0` is good
+    - `maxAgeMs` - the last update must not be older. What counts is `ts`: a value that was updated and did not change is fresh, too
+    - `equals` - the value is exactly this one
+    - `min`, `max` - the value is a number in this range
+
+Options:
+
+- `stableMs` - all conditions must be met for this time without interruption, e.g. while a connection comes and goes. Default: `0`
+- `timeoutMs` - after this time the promise is rejected with an error with `code` `ERR_READY_TIMEOUT` and the list `missing`. Default: no limit
+
+If the conditions are met already, the script goes on at once. The function waits once: if the connection is lost later, nothing happens. If the script is stopped while it waits, it does not go on.
+
+#### Start condition of a script
+A whole script can wait in the same way: with the hourglass in the toolbar of the editor you define what must be available before the first line of the script runs. Nothing in the source has to be changed for that.
+
+- While the script waits, the script list shows an hourglass. Its tooltip tells which conditions are not met. The same is in the state `javascript.X.info.waitingScripts` as JSON.
+- After the time limit (60 seconds by default) the script either keeps waiting, with a warning in the log and in the system health of admin, or it is not started at all.
+- The script starts once. If a condition is lost later, the script keeps running.
+- Global scripts have no start condition, and the debugger ignores it.
+- Do not let two scripts wait for states that only the other one writes: neither of them would start.
 
 ### messageTo
 ```js
