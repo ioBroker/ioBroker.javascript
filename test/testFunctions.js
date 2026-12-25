@@ -2936,6 +2936,107 @@ describe('Test JS', function () {
         objects.setObject(script._id, script, err => assert.equal(err, null));
     });
 
+    it('Test JS: a script started while the instance loads its scripts runs once (#2561)', async function () {
+        this.timeout(120000);
+        const since = Date.now();
+        const setObject = obj =>
+            new Promise((resolve, reject) => objects.setObject(obj._id, obj, err => (err ? reject(err) : resolve())));
+        // the method with a callback is gone in newer js-controllers
+        const extendObject = (id, obj) => objects.extendObjectAsync(id, obj);
+        const getState = id =>
+            new Promise((resolve, reject) => states.getState(id, (err, state) => (err ? reject(err) : resolve(state))));
+        const script = (id, enabled, source) => ({
+            _id: id,
+            type: 'script',
+            common: {
+                name: id,
+                enabled,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source,
+            },
+            native: {},
+        });
+
+        const expected = (since % 1000) + 1;
+        const globalSource = `function bootGlobalValue() {\n    return ${expected};\n}`;
+
+        // the instance would restart itself on a new global script: stop it before
+        await new Promise(resolve => setup.stopAdapter(() => resolve()));
+        // on Windows the process is killed without a shutdown: then the next start would find it still "alive"
+        await new Promise((resolve, reject) =>
+            states.setState('system.adapter.javascript.0.alive', { val: false, ack: true }, err =>
+                err ? reject(err) : resolve(),
+            ),
+        );
+
+        // a new global script: its declarations are generated on the start, which keeps the instance loading a while
+        await setObject(script('script.js.global.test_bootGlobal', true, globalSource));
+        // writes the time of every start and a value from the global script
+        await setObject(
+            script(
+                'script.js.test_bootStart',
+                true,
+                `createState('test_bootStart_runs', 0, () => {\n` +
+                    `    setState('test_bootStart_runs', Date.now(), true);\n` +
+                    `    createState('test_bootStart_value', 0, () => setState('test_bootStart_value', bootGlobalValue(), true));\n` +
+                    `});`,
+            ),
+        );
+        await setObject(script('script.js.test_bootDisable', true, `log('running');`));
+
+        let runs = 0;
+        let value;
+        const onStateChanged = (id, state) => {
+            if (id === 'javascript.0.test_bootStart_runs' && state?.ack && state.val >= since) {
+                runs++;
+            } else if (id === 'javascript.0.test_bootStart_value' && state?.ack && state.val) {
+                value = state.val;
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+
+        try {
+            const alive = new Promise(resolve => {
+                const handler = (id, state) => {
+                    if (id === 'system.adapter.javascript.0.alive' && state?.val) {
+                        removeStateChangedHandler(handler);
+                        resolve();
+                    }
+                };
+                addStateChangedHandler(handler);
+            });
+            setup.startAdapter(objects, states);
+            await alive;
+
+            // what startScript() of a script on another instance does, and a disable, while the scripts are loaded
+            await extendObject('script.js.test_bootStart', { common: { enabled: false } });
+            await extendObject('script.js.test_bootStart', { common: { enabled: true } });
+            await extendObject('script.js.test_bootDisable', { common: { enabled: false } });
+
+            // wait until the instance has loaded everything; what is missing after that is reported by the checks below
+            const deadline = Date.now() + 60000;
+            while (
+                Date.now() < deadline &&
+                (value !== expected ||
+                    (await getState('javascript.0.scriptEnabled.test_bootStart'))?.val !== true ||
+                    (await getState('javascript.0.scriptEnabled.test_bootDisable'))?.val !== false)
+            ) {
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+            // a second start would come only now
+            await new Promise(resolve => setTimeout(resolve, 5000));
+        } finally {
+            removeStateChangedHandler(onStateChanged);
+        }
+
+        assert.equal(runs, 1, 'the script must be started exactly once');
+        assert.equal(value, expected, 'the script must see the function of the global script');
+        assert.equal((await getState('javascript.0.scriptEnabled.test_bootStart'))?.val, true);
+        assert.equal((await getState('javascript.0.scriptEnabled.test_bootDisable'))?.val, false);
+    });
+
     after('Test JS: Stop js-controller', function (done) {
         this.timeout(6000);
 
