@@ -141,3 +141,9 @@ messageTo({ instance: null, message: 'topic' }, { payload: true });
     // @ts-expect-error a condition needs an instance or an ID
     await waitForReady({ all: [{ connected: true }] });
 })();
+
+// A concise arrow handler may return a value, which is ignored (#2567)
+declare function returnsValue(): string[];
+on({ id: ['a', 'b'], change: 'ne' }, () => returnsValue());
+onStop(() => returnsValue(), 1000);
+existsState('id', () => returnsValue());
