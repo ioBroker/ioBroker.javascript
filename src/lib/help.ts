@@ -15,6 +15,8 @@ export const COMMANDS: { command: string; write: boolean }[] = [
     { command: 'calcAstro', write: false },
     { command: 'calcAstroAll', write: false },
     { command: 'restartScript', write: true },
+    { command: 'pauseScript', write: true },
+    { command: 'resumeScript', write: true },
     { command: 'getScriptVersions', write: false },
     { command: 'getScriptVersion', write: false },
     { command: 'getHistoryUsage', write: false },
@@ -25,6 +27,7 @@ export const COMMANDS: { command: string; write: boolean }[] = [
     { command: 'getRecipes', write: false },
     { command: 'getStateUsages', write: false },
     { command: 'getHealth', write: false },
+    { command: 'getRunStatistics', write: false },
     // the editor and the settings
     { command: 'editorPing', write: false },
     { command: 'loadTypings', write: false },
@@ -82,7 +85,16 @@ Commands (sendTo javascript.0):
   {<event>: {isValidDate, serverTime, date}}.
 - restartScript {script}: restarts a running script of this instance: {result: "script"}; a global script
   restarts the whole instance: {result: "instance"}; {error} if it does not run, is not of this instance or the
-  user the controller names may not write objects.
+  user the controller names may not write objects. An explicit restart also ends a pause.
+- pauseScript {script, options: {durationMs?, until?, stableMs?, timeoutMs?, onTimeout?, reason?}, by?}: stops a
+  script of this instance and starts it again after durationMs or when the conditions "until" are met, whatever
+  comes first (at least one of them): {result: {paused: true}}, or {result: {paused: false, alreadyMet: true}}
+  if the conditions are met already and nothing was done. A condition is {id, equals?, min?, max?, ack?, q?,
+  maxAgeMs?} for a state or {instance, connected?}; an array of them = all at the same time. The script stays
+  enabled, its local variables are lost, triggers in the meantime are dropped; the pause survives a restart of
+  the instance. onTimeout "stayPaused" (default) or "resume". Prefer this to disabling a script for a while.
+- resumeScript {script}: ends the pause and starts the script: {result: {resumed}}, false if it was not paused.
+  Both answer {error} as restartScript does. All pauses: state info.pausedScripts (JSON).
 - getScriptVersions {id}: the stored versions of a script (every change of its source, newest first; as many
   as the setting historyVersions, default 30, 0 = none, plus the oldest): {versions: [{ts, from, user, size,
   lines, protected?}]}, [] if none. getScriptVersion {id, ts}: {source} of one version (encrypted if protected)
@@ -105,6 +117,9 @@ Commands (sendTo javascript.0):
   message, link}] - enabled scripts that do not run (and why), global scripts with errors, npm modules of the
   settings that could not be installed, a mirror directory that does not work, Blockly scripts that wait "NaN"
   ms, scripts that call outdated functions. [] if all is well.
+- getRunStatistics {days?}: how often the scripts ran (triggers and schedules) and failed in the last days (7):
+  {enabled, keepDays, days, recorded: ms per cell, scripts: {<id>: {<cell>: [events, schedules, errors, finished,
+  elapsedMs]}}}. cell = weekday * 24 + hour in the time of the host, 0 = Sunday; recorded 0 = not recorded.
 - editorPing, loadTypings, debug, debugStop, rulesOn, rulesOff, fbdWatch, fbdDebug, ai:providers, ai:models,
   ai:chat, getAvailableAiProviders, testApiConnection, chatCompletion: for the editor and the settings, not for
   agents.

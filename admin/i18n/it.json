@@ -188,5 +188,7 @@
     "console.anthropic.com": "console.anthropic.com",
     "aistudio.google.com": "aistudio.google.com",
     "platform.deepseek.com": "platform.deepseek.com",
-    "https://api.openai.com/v1": "https://api.openai.com/v1"
+    "https://api.openai.com/v1": "https://api.openai.com/v1",
+    "Statistics of the runs: days to keep": "Statistica delle esecuzioni: giorni da conservare",
+    "How often scripts run and fail, for the heatmap in the script editor. 0: record nothing and delete the recorded data": "Quanto spesso gli script vengono eseguiti e falliscono, per la mappa di calore nell'editor. 0: non registrare nulla ed eliminare i dati registrati"
 }

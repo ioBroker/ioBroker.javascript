@@ -321,6 +321,19 @@ function patternToRegExp(pattern) {
     }
 }
 const WORDS = {
+    'Start condition': {
+        en: 'Start condition',
+        de: 'Startbedingung',
+        ru: 'Условие запуска',
+        pt: 'Condição de início',
+        nl: 'Startvoorwaarde',
+        fr: 'Condition de démarrage',
+        it: 'Condizione di avvio',
+        es: 'Condición de inicio',
+        pl: 'Warunek uruchomienia',
+        uk: 'Умова запуску',
+        'zh-cn': '启动条件',
+    },
     'Line %s': {
         en: 'Line %s',
         de: 'Zeile %s',
@@ -468,6 +481,18 @@ function collectStateUsages(options) {
         }
         const where = [...script.path, script.name];
         const link = `#${tab}/script/${encodeURIComponent(script.id)}`;
+        for (const id of new Set(script.startCondition)) {
+            if (matches(id)) {
+                result.push({
+                    id,
+                    access: ['trigger'],
+                    where: [...where, translate('Start condition', lang, '')],
+                    objectId: script.id,
+                    link,
+                    ...(script.enabled ? {} : { active: false }),
+                });
+            }
+        }
         for (const entry of byId.values()) {
             if (!matches(entry.id, entry.pattern)) {
                 continue;

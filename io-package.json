@@ -550,6 +550,7 @@
     "createAstroStates": true,
     "maxSetStatePerMinute": 1000,
     "maxTriggersPerScript": 100,
+    "statisticsDays": 30,
     "gptKey": "",
     "gptBaseUrl": "",
     "gptBaseUrlKey": "",
@@ -822,6 +823,78 @@
         "role": "state",
         "read": true,
         "write": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "info",
+      "type": "channel",
+      "common": {
+        "name": {
+          "en": "Information",
+          "de": "Information",
+          "ru": "Информация",
+          "pt": "Informação",
+          "nl": "Informatie",
+          "fr": "Information",
+          "it": "Informazioni",
+          "es": "Información",
+          "pl": "Informacje",
+          "uk": "Інформація",
+          "zh-cn": "信息"
+        }
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.waitingScripts",
+      "type": "state",
+      "common": {
+        "name": {
+          "en": "Scripts that wait for their start condition",
+          "de": "Skripte, die auf ihre Startbedingung warten",
+          "ru": "Скрипты, ожидающие своего условия запуска",
+          "pt": "Scripts que aguardam a sua condição de início",
+          "nl": "Scripts die op hun startvoorwaarde wachten",
+          "fr": "Scripts qui attendent leur condition de démarrage",
+          "it": "Script in attesa della loro condizione di avvio",
+          "es": "Scripts que esperan su condición de inicio",
+          "pl": "Skrypty czekające na swój warunek uruchomienia",
+          "uk": "Скрипти, що очікують на свою умову запуску",
+          "zh-cn": "等待启动条件的脚本"
+        },
+        "type": "string",
+        "role": "json",
+        "read": true,
+        "write": false,
+        "expert": true,
+        "def": "{}"
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.pausedScripts",
+      "type": "state",
+      "common": {
+        "name": {
+          "en": "Paused scripts",
+          "de": "Pausierte Skripte",
+          "ru": "Приостановленные скрипты",
+          "pt": "Scripts em pausa",
+          "nl": "Gepauzeerde scripts",
+          "fr": "Scripts en pause",
+          "it": "Script in pausa",
+          "es": "Scripts en pausa",
+          "pl": "Wstrzymane skrypty",
+          "uk": "Призупинені скрипти",
+          "zh-cn": "已暂停的脚本"
+        },
+        "type": "string",
+        "role": "json",
+        "read": true,
+        "write": false,
+        "expert": true,
+        "def": "{}"
       },
       "native": {}
     },

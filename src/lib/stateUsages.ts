@@ -373,6 +373,19 @@ export function patternToRegExp(pattern: string): RegExp | null {
 }
 
 const WORDS: Record<string, ioBroker.Translated> = {
+    'Start condition': {
+        en: 'Start condition',
+        de: 'Startbedingung',
+        ru: 'Условие запуска',
+        pt: 'Condição de início',
+        nl: 'Startvoorwaarde',
+        fr: 'Condition de démarrage',
+        it: 'Condizione di avvio',
+        es: 'Condición de inicio',
+        pl: 'Warunek uruchomienia',
+        uk: 'Умова запуску',
+        'zh-cn': '启动条件',
+    },
     'Line %s': {
         en: 'Line %s',
         de: 'Zeile %s',
@@ -421,6 +434,8 @@ export interface ScriptInfo {
     protected?: boolean;
     /** What the script read and wrote when it ran (`StateAccessRecorder.ids`) */
     accesses?: ReadonlyMap<string, number>;
+    /** The states that the start condition of the script needs (`common.startCondition`) */
+    startCondition?: string[];
 }
 
 /** One subscription of a running script */
@@ -574,6 +589,18 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
 
         const where = [...script.path, script.name];
         const link = `#${tab}/script/${encodeURIComponent(script.id)}`;
+        for (const id of new Set(script.startCondition)) {
+            if (matches(id)) {
+                result.push({
+                    id,
+                    access: ['trigger'],
+                    where: [...where, translate('Start condition', lang, '')],
+                    objectId: script.id,
+                    link,
+                    ...(script.enabled ? {} : { active: false }),
+                });
+            }
+        }
         for (const entry of byId.values()) {
             if (!matches(entry.id, entry.pattern)) {
                 continue;

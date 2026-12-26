@@ -1,0 +1,35 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <block type="timeouts_wait_ready">
+    <field name="STABLE">0,5</field>
+    <field name="TIMEOUT">myTimeout</field>
+    <statement name="CONDITIONS">
+      <block type="timeouts_ready_instance">
+        <field name="INSTANCE">modbus.0</field>
+        <field name="CONNECTED">FALSE</field>
+        <next>
+          <block type="timeouts_ready_state">
+            <field name="OID">alias.0.battery.soc</field>
+            <field name="ACK">FALSE</field>
+            <field name="MAX_AGE">0</field>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="DO">
+      <block type="timeouts_wait"></block>
+    </statement>
+    <statement name="ELSE">
+      <block type="timeouts_wait">
+        <field name="DELAY">5</field>
+        <field name="UNIT">sec</field>
+      </block>
+    </statement>
+    <next>
+      <block type="timeouts_wait_ready">
+        <statement name="DO">
+          <block type="timeouts_wait"></block>
+        </statement>
+      </block>
+    </next>
+  </block>
+</xml>

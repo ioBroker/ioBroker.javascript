@@ -38,6 +38,9 @@ import {
     UnfoldLess as IconCollapseAll,
     BugReport as IconDebug,
     Lock as IconProtected,
+    HourglassEmpty as IconWaiting,
+    Snooze as IconPaused,
+    CalendarViewMonth as IconStatistics,
 } from '@mui/icons-material';
 
 import { FaFileExport as IconExport, FaFileImport as IconImport } from 'react-icons/fa';
@@ -68,9 +71,18 @@ import DialogAddNewScript from './Dialogs/AddNewScript';
 import DialogNew from './Dialogs/New';
 import DialogError from './Dialogs/Error';
 import DialogAdapterDebug from './Dialogs/AdapterDebug';
+import DialogRunStatistics from './Dialogs/RunStatistics';
 import type { ScriptType } from '@/types';
 import { decryptText, encryptText } from './Components/crypto';
 import { flash, growAllIn, shrinkOut } from './Components/Motion';
+import {
+    describeWaiting,
+    getStartCondition,
+    parseScripts,
+    type StartCondition,
+    type WaitingScript,
+} from './startCondition';
+import { describePause, type ScriptPause } from './scriptPause';
 
 const MENU_ITEM_HEIGHT = 48;
 const COLOR_RUN = green[400];
@@ -554,6 +566,7 @@ interface SideDrawerProps {
         instance?: number,
         type?: ScriptType | 'folder',
         source?: string,
+        startCondition?: StartCondition | null,
     ) => void;
     onDebugInstance: (data: { instance: string; adapter: string }) => void;
     changedScripts: { [id: string]: boolean };
@@ -565,6 +578,10 @@ interface SideDrawerState {
     listItems: ListElement[];
     expanded: string[];
     problems: string[];
+    /** The scripts that wait for their start condition, by the instance they run in */
+    waiting: Record<string, Record<string, WaitingScript>>;
+    /** The paused scripts, in the same way */
+    paused: Record<string, Record<string, ScriptPause>>;
     reorder: boolean;
     themeName: ThemeName;
     selected: string | null;
@@ -590,6 +607,7 @@ interface SideDrawerState {
     showAdapterDebug: boolean;
     isAllZeroInstances: boolean;
     showExportDialog: boolean;
+    showRunStatistics: boolean;
 }
 
 export default class SideDrawer extends React.Component<SideDrawerProps, SideDrawerState> {
@@ -623,6 +641,8 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
             listItems: prepareList(props.scripts || {}),
             expanded,
             problems: [],
+            waiting: {},
+            paused: {},
             reorder: false,
             themeName: this.props.themeName,
             selected: window.localStorage ? window.localStorage.getItem('SideMenu.selected') || null : null,
@@ -648,6 +668,7 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
             showAdapterDebug: false,
             isAllZeroInstances: false,
             showExportDialog: false,
+            showRunStatistics: false,
         };
 
         const newExp = this.ensureSelectedIsVisible();
@@ -736,7 +757,32 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
         }
     }
 
+    /** `javascript.<n>.info.waitingScripts` tells which scripts wait for their start condition and what is missing */
+    onWaitingUpdated = (id: string, state: ioBroker.State | null | undefined): void =>
+        this.setState(({ waiting }) => ({ waiting: { ...waiting, [id]: parseScripts(state?.val) } }));
+
+    onPausedUpdated = (id: string, state: ioBroker.State | null | undefined): void =>
+        this.setState(({ paused }) => ({ paused: { ...paused, [id]: parseScripts<ScriptPause>(state?.val) } }));
+
+    getPause(item: ListElement): ScriptPause | undefined {
+        if (item.type === 'folder' || !item.enabled) {
+            return undefined;
+        }
+        return this.state.paused[`javascript.${item.instance}.info.pausedScripts`]?.[item.id];
+    }
+
+    getWaitingScript(item: ListElement): WaitingScript | undefined {
+        if (item.type === 'folder' || !item.enabled) {
+            return undefined;
+        }
+        return this.state.waiting[`javascript.${item.instance}.info.waitingScripts`]?.[item.id];
+    }
+
     componentDidMount(): void {
+        this.props.instances.forEach(instance => {
+            void this.props.socket.subscribeState(`javascript.${instance}.info.waitingScripts`, this.onWaitingUpdated);
+            void this.props.socket.subscribeState(`javascript.${instance}.info.pausedScripts`, this.onPausedUpdated);
+        });
         this.renderedRows = new Set(this.getRows().map(row => row.dataset.id!));
         this.readProblems(() => {
             this.props.instances.forEach(instance => {
@@ -751,6 +797,8 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
     componentWillUnmount(): void {
         this.props.instances.forEach(instance => {
             this.props.socket.unsubscribeState(`javascript.${instance}.scriptProblem.*`, this.onProblemUpdatedBound);
+            this.props.socket.unsubscribeState(`javascript.${instance}.info.waitingScripts`, this.onWaitingUpdated);
+            this.props.socket.unsubscribeState(`javascript.${instance}.info.pausedScripts`, this.onPausedUpdated);
         });
         if (this.filterTimer) {
             clearTimeout(this.filterTimer);
@@ -1400,6 +1448,9 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
             );
         }
 
+        const waiting = this.getWaitingScript(item);
+        const pause = this.getPause(item);
+
         const combinedStyle = {
             ...(item.type === 'folder' ? styles.folder : styles.script),
             ...(reorder ? styles.reorder : undefined),
@@ -1451,6 +1502,34 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
                         <span style={{ display: 'flex', alignItems: 'center' }}>
                             <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
                             {childrenCount}
+                            {pause ? (
+                                <span
+                                    title={describePause(pause, Date.now(), (text, ...args) => I18n.t(text, ...args))}
+                                    style={{ display: 'flex' }}
+                                >
+                                    <IconPaused
+                                        style={{
+                                            width: 16,
+                                            height: 16,
+                                            color: pause.timedOut ? COLOR_PROBLEM : undefined,
+                                        }}
+                                    />
+                                </span>
+                            ) : null}
+                            {waiting ? (
+                                <span
+                                    title={describeWaiting(waiting, (text, ...args) => I18n.t(text, ...args))}
+                                    style={{ display: 'flex' }}
+                                >
+                                    <IconWaiting
+                                        style={{
+                                            width: 16,
+                                            height: 16,
+                                            color: waiting.timedOut ? COLOR_PROBLEM : undefined,
+                                        }}
+                                    />
+                                </span>
+                            ) : null}
                         </span>
                     }
                 />
@@ -1733,6 +1812,17 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
                         }}
                     />
                     {I18n.t('Expert mode')}
+                </MenuItem>
+                <MenuItem
+                    key="runStatistics"
+                    onClick={event => {
+                        event.stopPropagation();
+                        event.preventDefault();
+                        this.onCloseMenu(() => this.setState({ showRunStatistics: true }));
+                    }}
+                >
+                    <IconStatistics style={styles.iconDropdownMenu} />
+                    {I18n.t('stat_title')}
                 </MenuItem>
                 {this.props.onExport && (
                     <MenuItem
@@ -2422,7 +2512,15 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
                             copingItem.common.enabled = false;
                         }
                         this.props.onAddNew &&
-                            this.props.onAddNew(id, name, false, instance, type, copingItem?.common?.source);
+                            this.props.onAddNew(
+                                id,
+                                name,
+                                false,
+                                instance,
+                                type,
+                                copingItem?.common?.source,
+                                getStartCondition(copingItem?.common),
+                            );
                     }}
                 />
             ) : null,
@@ -2448,6 +2546,17 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
             ) : null,
 
             this.getAdapterDebugDialog(),
+
+            this.state.showRunStatistics ? (
+                <DialogRunStatistics
+                    key="run-statistics"
+                    socket={this.props.socket}
+                    instances={this.props.instances}
+                    scripts={this.props.scripts}
+                    onEdit={this.props.onEdit}
+                    onClose={() => this.setState({ showRunStatistics: false })}
+                />
+            ) : null,
 
             this.state.showExportDialog ? (
                 <Dialog

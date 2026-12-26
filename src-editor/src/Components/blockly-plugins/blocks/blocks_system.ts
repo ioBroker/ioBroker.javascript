@@ -19,7 +19,16 @@ import { Blocks, FieldCheckbox, FieldDropdown, FieldTextInput, Msg, type Block, 
 import { javascriptGenerator, Order } from 'blockly/javascript';
 
 import { FieldOID } from './field_oid';
-import { isTrue, objectNameById, quote, toMilliseconds } from './helpers';
+import {
+    decimalDelayCode,
+    isTrue,
+    objectNameById,
+    quote,
+    READY_CONDITION,
+    readyConditions,
+    secondsCode,
+    toMilliseconds,
+} from './helpers';
 
 /** A block whose shape follows the "with delay" checkbox */
 type DelayedBlock = Block & {
@@ -1150,6 +1159,90 @@ export function install(): void {
 
     javascriptGenerator.forBlock['control_script'] = function (block: Block): string {
         return `await ${block.getFieldValue('ACTION')}(${quote(block.getFieldValue('OID'))});\n`;
+    };
+
+    // --- pause script -------------------------------------------------------------
+    Blockly.System.blocks['pause_script'] =
+        '<block type="pause_script">' +
+        '  <field name="DELAY">45</field>' +
+        '  <field name="UNIT">min</field>' +
+        '  <field name="STABLE">2</field>' +
+        '</block>';
+
+    Blocks['pause_script'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput('OID')
+                .appendField(translate('pause_script'))
+                .appendField(new FieldOID(translate('select_id'), 'script'), 'OID');
+
+            this.appendDummyInput('DURATION')
+                .appendField(translate('pause_script_for'))
+                .appendField(new FieldTextInput('45'), 'DELAY')
+                .appendField(
+                    new FieldDropdown([
+                        [translate('timeouts_settimeout_min'), 'min'],
+                        [translate('timeouts_settimeout_sec'), 'sec'],
+                    ]),
+                    'UNIT',
+                );
+
+            this.appendStatementInput('UNTIL').setCheck(READY_CONDITION).appendField(translate('pause_script_until'));
+            this.appendDummyInput()
+                .appendField(translate('timeouts_wait_ready_stable'))
+                .appendField(new FieldTextInput('2'), 'STABLE')
+                .appendField(translate('timeouts_settimeout_sec'));
+            this.appendDummyInput().appendField(translate('pause_script_reason')).appendField(new FieldTextInput(''), 'REASON');
+
+            this.setInputsInline(false);
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+
+            this.setColour(Blockly.System.HUE);
+
+            this.setTooltip(translate('pause_script_tooltip'));
+            this.setHelpUrl(getHelp('pause_script_help'));
+        },
+    };
+
+    javascriptGenerator.forBlock['pause_script'] = function (block: Block): string {
+        const indent = javascriptGenerator.INDENT;
+        const duration = decimalDelayCode(block.getFieldValue('DELAY'), block.getFieldValue('UNIT'));
+        const conditions = readyConditions(block, 'UNTIL').map(code => `${indent.repeat(2)}${code},\n`);
+        const reason = block.getFieldValue('REASON');
+
+        return (
+            `await pauseScript(${quote(block.getFieldValue('OID'))}, {\n` +
+            (duration === '0' ? '' : `${indent}durationMs: ${duration},\n`) +
+            (conditions.length
+                ? `${indent}until: [\n${conditions.join('')}${indent}],\n` +
+                  `${indent}stableMs: ${secondsCode(block.getFieldValue('STABLE'))},\n`
+                : '') +
+            (reason ? `${indent}reason: ${quote(reason)},\n` : '') +
+            '});\n'
+        );
+    };
+
+    // --- resume script ------------------------------------------------------------
+    Blockly.System.blocks['resume_script'] = '<block type="resume_script"></block>';
+
+    Blocks['resume_script'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput('OID')
+                .appendField(translate('resume_script'))
+                .appendField(new FieldOID(translate('select_id'), 'script'), 'OID');
+
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+
+            this.setColour(Blockly.System.HUE);
+
+            this.setTooltip(translate('resume_script_tooltip'));
+            this.setHelpUrl(getHelp('pause_script_help'));
+        },
+    };
+
+    javascriptGenerator.forBlock['resume_script'] = function (block: Block): string {
+        return `await resumeScript(${quote(block.getFieldValue('OID'))});\n`;
     };
 
     // --- regex --------------------------------------------------

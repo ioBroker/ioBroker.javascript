@@ -38,7 +38,13 @@ import * as axios from 'axios';
 import * as wake_on_lan from 'wake_on_lan';
 import * as nodeSchedule from 'node-schedule';
 
-import { getAbsoluteDefaultDataDir, Adapter, EXIT_CODES, type AdapterOptions } from '@iobroker/adapter-core';
+import {
+    getAbsoluteDefaultDataDir,
+    getAbsoluteInstanceDataDir,
+    Adapter,
+    EXIT_CODES,
+    type AdapterOptions,
+} from '@iobroker/adapter-core';
 import type SentryPlugin from '@iobroker/plugin-sentry';
 import type { GetTimesResult } from 'suncalc';
 import type { CompileResult } from 'virtual-tsc/build/util';
@@ -48,6 +54,18 @@ import { Mirror, mirrorInstanceNumber } from './lib/mirror';
 import ProtectFs from './lib/protectFs';
 import { setLanguage, getLanguage } from './lib/words';
 import { sandBox, removeFromDispatchIndex } from './lib/sandbox';
+import {
+    DEFAULT_START_TIMEOUT,
+    describeMissing,
+    isInstanceCondition,
+    normalizeReadyOptions,
+    ReadinessWatcher,
+    type MissingCondition,
+    type ReadinessCallbacks,
+    type ReadinessHost,
+    type StartCondition,
+} from './lib/readiness';
+import { ScriptPauses, type PauseResult } from './lib/scriptPauses';
 import { requestModuleNameByUrl } from './lib/nodeModulesManagement';
 import { SecretsManager, isSecretId } from './lib/secrets';
 import type { FbDebugCommand, FbDebugStatus } from './lib/fb/types';
@@ -90,6 +108,13 @@ import {
     type ScriptProblemKind,
 } from './lib/health';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
+import {
+    MAX_STATISTICS_DAYS,
+    onlyReadable,
+    resolveStatisticsDays,
+    RunStatistics,
+    type RunStatisticsResult,
+} from './lib/runStatistics';
 import {
     collectStateUsages,
     MAX_RUNTIME_READS,
@@ -256,6 +281,23 @@ function firstTsError(diagnostics: CompileResult['diagnostics']): string | undef
     return line ? `${error.description} (${line})` : error.description;
 }
 
+/** A script that waits for its start condition */
+interface WaitingScript {
+    watcher: ReadinessWatcher;
+    /** Since when, ms since the epoch */
+    since: number;
+    /** It waits longer than the start condition allows, and that was reported */
+    timedOut: boolean;
+}
+
+/** The states in the start condition of a script; what is no valid condition is left out */
+function startConditionIds(obj: ioBroker.ScriptObject): string[] {
+    const all = (obj.common as { startCondition?: Partial<StartCondition> | null }).startCondition?.all;
+    return Array.isArray(all)
+        ? all.map(condition => (condition as { id?: unknown })?.id).filter(id => typeof id === 'string')
+        : [];
+}
+
 /** The fields in which the instances store the compiled sources and the declarations of a script */
 const SCRIPT_CACHE_FIELDS = ['compiled', 'declarations', 'sourceHash'];
 
@@ -404,6 +446,13 @@ class JavaScript extends Adapter {
 
     private objectsInitDone = false;
     private statesInitDone = false;
+    /**
+     * Set by main() once the global scripts are assembled and all scripts were loaded. Until then a start
+     * command does not start a script itself: the global scripts may not be there yet, and main() loads it
+     * anyway (#2561). The scripts concerned are remembered and checked by main() afterwards.
+     */
+    private scriptsLoaded = false;
+    private readonly scriptsChangedWhileLoading = new Set<string>();
 
     private objects: Record<string, ioBroker.Object> = {};
     private states: Record<string, ioBroker.State> = {};
@@ -491,6 +540,13 @@ class JavaScript extends Adapter {
     private readonly scriptProblems = new Map<string, HealthScriptProblem>();
     /** Blockly scripts of this instance that wait "NaN" ms (#2471), until they are saved again */
     private readonly nanDelayScripts = new Set<string>();
+    /** The enabled scripts that wait for their start condition, see `waitForStartCondition` */
+    private readonly waitingScripts = new Map<string, WaitingScript>();
+    /** Who waits for an update of a state, by the ID of the state, see `readinessHost` */
+    private readonly readinessListeners = new Map<string, Set<(state: ioBroker.State | null) => void>>();
+    private waitingScriptsTimer: NodeJS.Timeout | null = null;
+    /** Counts the attempts to start a script: only the last one may start it, see `prepareScript` */
+    private readonly startAttempts = new Map<string, number>();
     /** Global scripts with errors: they change only with a restart of the instance */
     private readonly globalScriptProblems: GlobalScriptProblem[] = [];
     /** The npm modules of the setting `libraries` that could not be installed, with the error */
@@ -580,6 +636,7 @@ class JavaScript extends Adapter {
                         let scriptName = err.stack.substring(scriptCodeMarkerIndex);
                         scriptName = scriptName.substring(0, scriptName.indexOf(':'));
                         this.logError(scriptName, 'Error:', err);
+                        this.context.runStatistics?.unhandledError(scriptName, err);
 
                         // Leave the script running for now
                         // signal to the JS-Controller that we handled the error ourselves
@@ -698,12 +755,16 @@ class JavaScript extends Adapter {
             channels: null,
             devices: null,
             logWithLineInfo: this.logWithLineInfo.bind(this),
+            watchReadiness: this.watchReadiness.bind(this),
+            pauseScript: this.pauseScript.bind(this),
+            resumeScript: this.resumeScript.bind(this),
             scheduler: null,
             timerId: 0,
             rulesOpened: null, // opened rules
             fbdWatch: new Map(),
             fbdDebug: new Map(),
             fbdDebugSettings: new Map(),
+            runStatistics: null,
             language: this.language || 'en',
 
             updateLogSubscriptions: this.updateLogSubscriptions.bind(this),
@@ -1061,7 +1122,7 @@ class JavaScript extends Adapter {
         if (objSubs) {
             for (const sub of objSubs) {
                 try {
-                    sub.callback(id, obj);
+                    this.callObjectTrigger(sub, id, obj);
                 } catch (err: any) {
                     this.log.error(`Error in callback: ${err.toString()}`);
                 }
@@ -1071,7 +1132,7 @@ class JavaScript extends Adapter {
         for (const sub of this.subscriptionsObjectWildcard) {
             if (sub.regex!.test(id)) {
                 try {
-                    sub.callback(id, obj);
+                    this.callObjectTrigger(sub, id, obj);
                 } catch (err: any) {
                     this.log.error(`Error in callback: ${err.toString()}`);
                 }
@@ -1094,7 +1155,10 @@ class JavaScript extends Adapter {
                 }
             } else if (formerObj.common?.engine === `system.adapter.${this.namespace}`) {
                 // It was a non-global Script and deleted => stop and remove it
+                this.pauses.drop(id);
                 await this.stopScript(id);
+                // main() may still be loading it: then it is stopped there afterwards
+                this.postponeWhileLoading(id);
 
                 // delete scriptEnabled.blabla variable
                 const idActive = `scriptEnabled.${id.substring(SCRIPT_CODE_MARKER.length)}`;
@@ -1121,7 +1185,7 @@ class JavaScript extends Adapter {
                 // new non-global script - create states for scripts
                 await this.createActiveObject(id, !!obj.common.enabled);
                 await this.createProblemObject(id);
-                if (obj.common.enabled) {
+                if (obj.common.enabled && !this.postponeWhileLoading(id)) {
                     // if enabled => Start a script
                     await this.loadScriptById(id);
                 }
@@ -1151,8 +1215,11 @@ class JavaScript extends Adapter {
                 ) {
                     // Script disabled
                     if (formerObj.common.enabled && formerObj.common.engine === `system.adapter.${this.namespace}`) {
-                        // Remove it from executing
-                        await this.stopScript(id);
+                        // Remove it from executing. Disabled by hand counts more than a pause
+                        this.pauses.drop(id);
+                        if (!this.postponeWhileLoading(id)) {
+                            await this.stopScript(id);
+                        }
                     }
                 } else if (
                     (!formerObj.common.enabled && obj.common.enabled) ||
@@ -1161,13 +1228,18 @@ class JavaScript extends Adapter {
                 ) {
                     // Script enabled
 
-                    if (obj.common.enabled && obj.common.engine === `system.adapter.${this.namespace}`) {
+                    if (
+                        obj.common.enabled &&
+                        obj.common.engine === `system.adapter.${this.namespace}` &&
+                        !this.postponeWhileLoading(id)
+                    ) {
                         // Start script
                         await this.loadScriptById(id);
                     }
                 } else if (
-                    obj.common.engine === `system.adapter.${this.namespace}` ||
-                    formerObj.common.engine === `system.adapter.${this.namespace}`
+                    (obj.common.engine === `system.adapter.${this.namespace}` ||
+                        formerObj.common.engine === `system.adapter.${this.namespace}`) &&
+                    !this.postponeWhileLoading(id)
                 ) {
                     // Source changed => restart the script (only on the relevant instance)
                     this.restartRunningScript(id);
@@ -1202,6 +1274,7 @@ class JavaScript extends Adapter {
         }
 
         const oldState: ioBroker.State | null | undefined = this.states[id];
+        const deleted = !state;
         if (state) {
             if (oldState) {
                 // enable or disable script
@@ -1216,7 +1289,10 @@ class JavaScript extends Adapter {
                         !checkIsGlobal(scriptObj)
                     ) {
                         // Already enabled => the object does not change, so restart the script directly
-                        this.restartRunningScript(scriptId);
+                        this.pauses.drop(scriptId);
+                        if (!this.postponeWhileLoading(scriptId)) {
+                            this.restartRunningScript(scriptId);
+                        }
                     } else {
                         void this.extendForeignObject(scriptId, {
                             common: { enabled: state.val },
@@ -1249,6 +1325,14 @@ class JavaScript extends Adapter {
             if (pos !== -1) {
                 this.stateIds.splice(pos, 1);
                 this.stateIdSet.delete(id);
+            }
+        }
+
+        const listeners = this.readinessListeners.get(id);
+        if (listeners) {
+            // a listener may end itself or others while it is called
+            for (const listener of [...listeners]) {
+                listener(deleted ? null : state);
             }
         }
 
@@ -1336,7 +1420,17 @@ class JavaScript extends Adapter {
             }
             this.tsServer.destroy();
             jsDeclarationServer.destroy();
+            const wereWaiting = this.waitingScripts.size > 0;
+            this.pauses.close();
             await this.stopAllScripts();
+            if (this.waitingScriptsTimer) {
+                clearTimeout(this.waitingScriptsTimer);
+                this.waitingScriptsTimer = null;
+            }
+            if (wereWaiting) {
+                await this.setState('info.waitingScripts', '{}', true);
+            }
+            await this.context.runStatistics?.stop();
         } catch (err: unknown) {
             this.log.error(`Error during unload: ${(err as Error).message}`);
         } finally {
@@ -1462,8 +1556,127 @@ class JavaScript extends Adapter {
         if (checkIsGlobal(scriptObj)) {
             return { result: 'instance' };
         }
-        this.restartRunningScript(id);
+        this.pauses.drop(id);
+        if (!this.postponeWhileLoading(id)) {
+            this.restartRunningScript(id);
+        }
         return { result: 'script' };
+    }
+
+    /**
+     * The messages `pauseScript` and `resumeScript` of the editor or of a script in another instance (#2569). The
+     * user who sent it needs the right to write objects, as for `restartScript`, and to read the states of the
+     * condition: otherwise the pause would tell their values.
+     *
+     * @param obj the message, `{ script, options, by }`
+     */
+    private async pauseScriptFor(
+        obj: ioBroker.Message,
+    ): Promise<{ result?: PauseResult | { resumed: boolean }; error?: string }> {
+        const message = (obj.message || {}) as { script?: unknown; options?: { until?: unknown }; by?: unknown };
+        const id = message.script;
+        if (typeof id !== 'string' || !id.startsWith(SCRIPT_CODE_MARKER)) {
+            return { error: 'No script given' };
+        }
+        const user = (obj as { user?: string }).user as ioBroker.ObjectIDs.User | undefined;
+        try {
+            if (user) {
+                const permissions = await this.calculatePermissionsAsync(user, {
+                    pauseScript: { type: 'object', operation: 'write' },
+                } as const);
+                if (!permissions?.object?.write) {
+                    return { error: `User "${user}" has no permission to pause scripts` };
+                }
+            }
+            if (obj.command === 'resumeScript') {
+                return { result: { resumed: await this.resumeScript(id) } };
+            }
+            const until = message.options?.until;
+            if (user && until) {
+                for (const condition of Array.isArray(until) ? until : [until]) {
+                    const stateId = (condition as { id?: unknown } | null)?.id;
+                    if (typeof stateId === 'string') {
+                        await this.getForeignStateAsync(stateId, { user });
+                    }
+                }
+            }
+            const by = typeof message.by === 'string' && message.by ? message.by : user || obj.from;
+            return { result: await this.pauseScript(id, message.options, by) };
+        } catch (e) {
+            return { error: e instanceof Error ? e.message : String(e) };
+        }
+    }
+
+    /**
+     * Ends the current run of a script of this instance and starts it anew later, see {@link ScriptPauses}
+     *
+     * @param id the ID of the script
+     * @param options when the pause ends
+     * @param by who pauses it
+     */
+    private pauseScript(id: string, options: unknown, by?: string): Promise<PauseResult> {
+        return this.pauses.pause(id, options, by);
+    }
+
+    /**
+     * Ends the pause of a script of this instance now
+     *
+     * @param id the ID of the script
+     * @returns false if it was not paused
+     */
+    private resumeScript(id: string): Promise<boolean> {
+        return this.pauses.resume(id);
+    }
+
+    /**
+     * While main() still loads the scripts, a script is not started or stopped here: the global scripts may
+     * not be ready yet, and main() loads the script anyway. The ID is remembered, main() checks it afterwards (#2561).
+     *
+     * @param id The ID of the script
+     * @returns true if the start or stop was postponed
+     */
+    private postponeWhileLoading(id: string): boolean {
+        if (this.scriptsLoaded) {
+            return false;
+        }
+        this.log.debug(`${id}: scripts are still being loaded, the script is checked afterwards`);
+        this.scriptsChangedWhileLoading.add(id);
+        return true;
+    }
+
+    /**
+     * Brings the scripts, that were started, stopped or changed while main() loaded the scripts, to the
+     * state of their current object: each one runs once if it is enabled for this instance (#2561).
+     *
+     * @param loadedWith The objects main() loaded the scripts with
+     */
+    private async checkScriptsChangedWhileLoading(loadedWith: Map<string, ioBroker.ScriptObject>): Promise<void> {
+        const ids = [...this.scriptsChangedWhileLoading];
+        this.scriptsChangedWhileLoading.clear();
+        for (const id of ids) {
+            const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+            const ownScript =
+                obj?.type === 'script' &&
+                obj.common?.engine === `system.adapter.${this.namespace}` &&
+                !checkIsGlobal(obj);
+            const shouldRun = ownScript && !!obj?.common?.enabled;
+            const formerObj = loadedWith.get(id);
+            // a script that waits for its start condition or is paused is loaded too
+            const isLoaded = (): boolean => !!this.scripts[id] || this.waitingScripts.has(id) || this.pauses.has(id);
+            if (shouldRun && !isLoaded()) {
+                await this.loadScriptById(id);
+            } else if (!shouldRun && isLoaded()) {
+                await this.stopScript(id);
+            } else if (shouldRun && obj && formerObj && scriptChanged(obj, formerObj)) {
+                // the source changed while it was loaded
+                this.restartRunningScript(id);
+                continue;
+            }
+            if (ownScript) {
+                const idActive = `scriptEnabled.${id.substring(SCRIPT_CODE_MARKER.length)}`;
+                await this.setState(idActive, isLoaded(), true);
+            }
+        }
     }
 
     private async mayExecuteFor(obj: ioBroker.Message): Promise<string | null> {
@@ -1575,6 +1788,7 @@ class JavaScript extends Adapter {
                 enabled: !!obj.common.enabled,
                 protected: isProtected,
                 accesses: recorder?.ids,
+                startCondition: startConditionIds(obj),
             });
         }
         this.usageCache.keepOnly(scriptIds);
@@ -1782,21 +1996,17 @@ class JavaScript extends Adapter {
                                 }
 
                                 try {
-                                    if (obj.callback) {
+                                    this.callTrigger(name, () =>
                                         handler.cb.call(sandbox, obj.message.data, (result: any) => {
                                             if (sandbox.verbose) {
                                                 sandbox.log(`onMessage result: ${JSON.stringify(result)}`, 'info');
                                             }
 
-                                            this.sendTo(obj.from, obj.command, result, obj.callback);
-                                        });
-                                    } else {
-                                        handler.cb.call(sandbox, obj.message.data, (result: any) => {
-                                            if (sandbox.verbose) {
-                                                sandbox.log(`onMessage result: ${JSON.stringify(result)}`, 'info');
+                                            if (obj.callback) {
+                                                this.sendTo(obj.from, obj.command, result, obj.callback);
                                             }
-                                        });
-                                    }
+                                        }),
+                                    );
                                 } catch (err: unknown) {
                                     void this.setState(
                                         `scriptProblem.${name.substring(SCRIPT_CODE_MARKER.length)}`,
@@ -2236,6 +2446,16 @@ class JavaScript extends Adapter {
                 break;
             }
 
+            case 'getRunStatistics': {
+                if (obj.callback) {
+                    // `user` is not in the older `@iobroker/types` this adapter builds against
+                    void this.getRunStatistics(obj.message, (obj as { user?: string }).user)
+                        .catch((err: unknown): { error: string } => ({ error: String(err) }))
+                        .then(answer => this.sendTo(obj.from, obj.command, answer, obj.callback));
+                }
+                break;
+            }
+
             case 'getHealth': {
                 // the system health of admin 8.4 (common.supportedMessages.health) asks during its deep check: the
                 // answer comes from what the instance already knows
@@ -2335,6 +2555,16 @@ class JavaScript extends Adapter {
                 break;
             }
 
+            case 'pauseScript':
+            case 'resumeScript': {
+                void this.pauseScriptFor(obj).then(result => {
+                    if (obj.callback) {
+                        this.sendTo(obj.from, obj.command, result, obj.callback);
+                    }
+                });
+                break;
+            }
+
             case 'execute': {
                 if (obj.callback) {
                     /*
@@ -2389,7 +2619,7 @@ class JavaScript extends Adapter {
                     (handler.severity === '*' || handler.severity === msg.severity)
                 ) {
                     handler.sandbox.logHandler = handler.severity || '*';
-                    handler.cb.call(handler.sandbox, msg);
+                    this.callTrigger(name, () => handler.cb.call(handler.sandbox, msg));
                     handler.sandbox.logHandler = undefined;
                 }
             }
@@ -2403,6 +2633,81 @@ class JavaScript extends Adapter {
                 }
             }
         }
+    }
+
+    /**
+     * Calls the callback of a trigger of a script and counts it as one run in the statistics
+     *
+     * @param name ID of the script
+     * @param call calls the callback and returns its result
+     */
+    private callTrigger(name: string, call: () => unknown): void {
+        const statistics = this.context.runStatistics;
+        // a script that is only executed once by a message is not in the list
+        if (!statistics || !this.scripts[name]) {
+            call();
+            return;
+        }
+        try {
+            statistics.run(name, 'event', call);
+        } catch (err: unknown) {
+            statistics.error(name);
+            throw err;
+        }
+    }
+
+    private callObjectTrigger(sub: SubscribeObject, id: string, obj: ioBroker.Object | null | undefined): void {
+        if (sub.internal) {
+            sub.callback(id, obj);
+        } else {
+            this.callTrigger(sub.name, () => sub.callback(id, obj));
+        }
+    }
+
+    /** Starts to count the runs of the scripts, or deletes what was counted if it is switched off */
+    private async startRunStatistics(): Promise<void> {
+        // the process that debugs one script must not write into the files of the instance
+        if (this.context.debugMode) {
+            return;
+        }
+        const dir = join(getAbsoluteInstanceDataDir(this), 'statistics');
+        const days = resolveStatisticsDays(this.config.statisticsDays);
+        try {
+            if (days) {
+                const statistics = new RunStatistics({ dir, days, warn: text => this.log.warn(text) });
+                this.context.runStatistics = statistics;
+                await statistics.start();
+            } else {
+                await RunStatistics.clear(dir);
+            }
+        } catch (err: unknown) {
+            this.log.warn(`Statistics of the scripts: ${err as Error}`);
+        }
+    }
+
+    /**
+     * How often the scripts of this instance ran and failed, by weekday and hour (message `getRunStatistics`).
+     * Scripts the user may not read are left out.
+     *
+     * @param request `{days?}`: how many days up to now, 7 by default
+     * @param user who asks, if the controller tells it
+     */
+    async getRunStatistics(
+        request: { days?: number } | null | undefined,
+        user?: string,
+    ): Promise<{ enabled: boolean; keepDays: number } & Partial<RunStatisticsResult>> {
+        const statistics = this.context.runStatistics;
+        const keepDays = resolveStatisticsDays(this.config.statisticsDays);
+        if (!statistics) {
+            return { enabled: false, keepDays };
+        }
+        const days = Math.min(Math.max(Math.round(Number(request?.days) || 7), 1), MAX_STATISTICS_DAYS);
+        const result = await onlyReadable(
+            await statistics.query(days),
+            user,
+            async id => !!(await this.getForeignObjectAsync(id, { user })),
+        );
+        return { enabled: true, keepDays, ...result };
     }
 
     logError(scriptName: string, msg: string, e: Error, offs?: number): void {
@@ -2536,6 +2841,8 @@ class JavaScript extends Adapter {
         // they are never read. See `prepareTypings()`.
 
         await this.getData();
+        await this.startRunStatistics();
+
         this.context.scheduler = new Scheduler(
             this.log,
             Date,
@@ -2560,6 +2867,12 @@ class JavaScript extends Adapter {
         // Later changes are picked up in `onObjectChange`.
         await this.secretsManager.load(this.config.enableSecrets !== false);
         this.updateSecretsDeclarations();
+
+        // what waited before the last stop of the instance
+        if (!this.context.debugMode) {
+            await this.setState('info.waitingScripts', '{}', true);
+            this.pauses.restore((await this.getStateAsync('info.pausedScripts'))?.val);
+        }
 
         const doc = await this.getObjectViewAsync('script', 'javascript', {});
         if (doc?.rows?.length) {
@@ -2745,14 +3058,38 @@ class JavaScript extends Adapter {
         this.globalScript = this.globalScript.replace(/\r\n/g, '\n');
         this.globalScriptLines = this.globalScript.split(/\n/g).length - 1;
 
-        if (doc?.rows?.length) {
-            // load all scripts
-            for (let i = 0; i < doc.rows.length; i++) {
-                if (!checkIsGlobal(doc.rows[i].value)) {
-                    void this.loadScript(doc.rows[i].value);
+        // The objects the scripts were loaded with, to find what changed meanwhile
+        const loadedWith = new Map<string, ioBroker.ScriptObject>();
+        try {
+            if (doc?.rows?.length) {
+                // load all scripts, each with its current object: the view may be older than a change in between
+                const loading: Promise<boolean>[] = [];
+                for (let i = 0; i < doc.rows.length; i++) {
+                    const obj = this.objects[doc.rows[i].value._id] as ioBroker.ScriptObject | undefined;
+                    if (obj?.type === 'script' && !checkIsGlobal(obj)) {
+                        loadedWith.set(obj._id, obj);
+                        // prepareScript() decrypts the source in the given object, the cached one must stay as it is
+                        loading.push(
+                            this.loadScript({ ...obj, common: { ...obj.common } }).catch((err: unknown) => {
+                                this.log.error(`${obj._id}: cannot load script: ${err as Error}`);
+                                return false;
+                            }),
+                        );
+                    }
                 }
+                await Promise.all(loading);
             }
+        } finally {
+            // From now on a start command starts a script itself again
+            this.scriptsLoaded = true;
         }
+        try {
+            await this.checkScriptsChangedWhileLoading(loadedWith);
+        } catch (err: unknown) {
+            this.log.error(`Cannot check the scripts changed while loading: ${err as Error}`);
+        }
+        // A pause may end only now: before, the script would be loaded twice
+        this.pauses.start();
 
         // The process started for debugging of one script must not synchronize the scripts with the disk
         if (this.config.mirrorPath?.trim() && !this.context.debugMode) {
@@ -3045,12 +3382,204 @@ class JavaScript extends Adapter {
     }
 
     async stopAllScripts(): Promise<void> {
-        const scripts = Object.keys(this.scripts);
+        const scripts = [...new Set([...Object.keys(this.scripts), ...this.waitingScripts.keys()])];
         const promises: Promise<boolean>[] = [];
         for (let i = 0; i < scripts.length; i++) {
             promises.push(this.stopScript(scripts[i]));
         }
         return Promise.all(promises).then(() => {});
+    }
+
+    /** The paused scripts (#2569): they stay enabled, but `prepareScript()` does not start them */
+    private readonly pauses = new ScriptPauses({
+        whyNot: id => {
+            const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+            if (obj?.type !== 'script') {
+                return 'there is no such script';
+            }
+            if (checkIsGlobal(obj)) {
+                return 'it is a global script';
+            }
+            if (obj.common?.engine !== `system.adapter.${this.namespace}`) {
+                return `it does not belong to ${this.namespace}`;
+            }
+            return obj.common.enabled ? null : 'it is disabled';
+        },
+        stop: id => {
+            this.scriptProblems.delete(id);
+            return this.stopScript(id);
+        },
+        start: id => this.restartRunningScript(id),
+        save: json => this.setState('info.pausedScripts', json, true),
+        report: (id, problem) => {
+            if (problem) {
+                this.noteScriptProblem(id, 'paused', problem);
+            } else if (this.scriptProblems.get(id)?.kind === 'paused') {
+                this.scriptProblems.delete(id);
+            }
+        },
+        watch: (options, callbacks) => this.watchReadiness(options, callbacks),
+        log: {
+            info: text => this.log.info(text),
+            warn: text => this.log.warn(text),
+        },
+        now: () => Date.now(),
+        setTimeout: (callback, ms) => setTimeout(callback, ms),
+        clearTimeout: timer => clearTimeout(timer as NodeJS.Timeout),
+    });
+
+    /** What {@link ReadinessWatcher} needs of the adapter */
+    private readonly readinessHost: ReadinessHost = {
+        getState: id => this.getForeignStateAsync(id),
+        objectExists: id => Promise.resolve(!!this.objects[id]),
+        watch: (id, callback) => {
+            let listeners = this.readinessListeners.get(id);
+            if (!listeners) {
+                listeners = new Set();
+                this.readinessListeners.set(id, listeners);
+            }
+            listeners.add(callback);
+            if (this.config.subscribe) {
+                // only the states that somebody needs are subscribed: counted together with those of the scripts
+                if (!this.subscribedPatterns[id]) {
+                    this.subscribedPatterns[id] = 1;
+                    this.subscribeForeignStates(id);
+                    // a script that subscribes it later expects the current value here, see `subscribePattern`
+                    void this.getForeignState(id, (_err, state) => {
+                        if (state && this.subscribedPatterns[id]) {
+                            this.states[id] ||= state;
+                        }
+                    });
+                } else {
+                    this.subscribedPatterns[id]++;
+                }
+            }
+            return () => {
+                listeners.delete(callback);
+                if (!listeners.size && this.readinessListeners.get(id) === listeners) {
+                    this.readinessListeners.delete(id);
+                }
+                if (this.config.subscribe && this.subscribedPatterns[id] && !--this.subscribedPatterns[id]) {
+                    delete this.subscribedPatterns[id];
+                    this.unsubscribeForeignStates(id);
+                    delete this.states[id];
+                }
+            };
+        },
+        now: () => Date.now(),
+        monotonic: () => performance.now(),
+        setTimeout: (callback, ms) => setTimeout(callback, ms),
+        clearTimeout: timer => clearTimeout(timer as NodeJS.Timeout),
+    };
+
+    /**
+     * Watches the conditions of a script. A state ID without instance is one of this instance, as in `getState()`.
+     *
+     * @param options the options as the user gave them
+     * @param callbacks who wants to know
+     */
+    private watchReadiness(options: unknown, callbacks: ReadinessCallbacks): ReadinessWatcher {
+        const normalized = normalizeReadyOptions(options);
+        for (const condition of normalized.all) {
+            if (!isInstanceCondition(condition)) {
+                const own = `${this.namespace}.${condition.id}`;
+                if (!this.objects[condition.id] && (this.objects[own] || !condition.id.includes('.'))) {
+                    condition.id = own;
+                }
+            }
+        }
+        return new ReadinessWatcher(normalized, this.readinessHost, callbacks);
+    }
+
+    /**
+     * Starts a script as soon as its start condition is met (`common.startCondition`, #2568). Until then the script
+     * counts as enabled, but nothing of it runs. `stopScript()` ends the waiting.
+     *
+     * @param obj the object of the script, not decrypted yet
+     * @param startCondition its start condition
+     * @returns false if the start condition is invalid: then the script does not start at all
+     */
+    private async waitForStartCondition(obj: ioBroker.ScriptObject, startCondition: StartCondition): Promise<boolean> {
+        const id = obj._id;
+        const idProblem = `scriptProblem.${id.substring(SCRIPT_CODE_MARKER.length)}`;
+        // loaded twice in a row: only the last one counts
+        this.waitingScripts.get(id)?.watcher.cancel();
+        this.waitingScripts.delete(id);
+
+        const since = Date.now();
+        const timeoutMs = startCondition.timeoutMs || DEFAULT_START_TIMEOUT;
+        const describe = (missing: MissingCondition[]): string =>
+            missing.length ? missing.map(describeMissing).join('; ') : 'the conditions are not met for long enough';
+        let waiting: WaitingScript;
+        try {
+            const watcher = this.watchReadiness(
+                { ...startCondition, timeoutMs },
+                {
+                    onReady: () => {
+                        this.log.info(`${id}: start condition is met after ${Date.now() - since} ms`);
+                        // stays in the list until the script is loaded: a stop in between must not get lost
+                        this.prepareScript(obj, waiting)
+                            .catch((err: unknown) => this.log.error(`${id}: cannot start script: ${err as Error}`))
+                            .finally(() => {
+                                if (this.waitingScripts.get(id) === waiting) {
+                                    this.waitingScripts.delete(id);
+                                    this.publishWaitingScripts();
+                                }
+                            });
+                    },
+                    onChange: missing => {
+                        // while the conditions are met the last reason stays in the system health
+                        if (waiting.timedOut && missing.length) {
+                            this.noteScriptProblem(id, 'waiting', describe(missing));
+                        }
+                        this.publishWaitingScripts();
+                    },
+                    onTimeout: missing => {
+                        const text = describe(missing);
+                        this.noteScriptProblem(id, 'waiting', text);
+                        if (startCondition.onTimeout === 'fail') {
+                            this.log.error(
+                                `${id}: script is not started, its start condition is not met after ${timeoutMs} ms: ${text}`,
+                            );
+                            waiting.watcher.cancel();
+                            this.waitingScripts.delete(id);
+                            void this.setState(idProblem, { val: true, ack: true, c: 'startCondition' });
+                        } else {
+                            this.log.warn(
+                                `${id}: script still waits, its start condition is not met after ${timeoutMs} ms: ${text}`,
+                            );
+                            waiting.timedOut = true;
+                        }
+                        this.publishWaitingScripts();
+                    },
+                },
+            );
+            waiting = { watcher, since, timedOut: false };
+        } catch (err: unknown) {
+            const text = `Invalid start condition: ${(err as Error).message}`;
+            this.log.error(`${id}: ${text}`);
+            this.noteScriptProblem(id, 'other', text);
+            await this.setState(idProblem, { val: true, ack: true, c: 'startCondition' });
+            return false;
+        }
+        this.waitingScripts.set(id, waiting);
+        this.log.info(`${id}: waits for its start condition`);
+        this.publishWaitingScripts();
+        return true;
+    }
+
+    /** Tells the editor in `info.waitingScripts` which scripts wait and for what; several changes at once are one */
+    private publishWaitingScripts(): void {
+        this.waitingScriptsTimer ||= setTimeout(() => {
+            this.waitingScriptsTimer = null;
+            const scripts: Record<string, { since: number; timedOut: boolean; missing: MissingCondition[] }> = {};
+            for (const [id, { watcher, since, timedOut }] of this.waitingScripts) {
+                scripts[id] = { since, timedOut, missing: watcher.getMissing() };
+            }
+            this.setState('info.waitingScripts', JSON.stringify(scripts), true).catch((err: unknown) =>
+                this.log.warn(`Cannot write info.waitingScripts: ${err as Error}`),
+            );
+        }, 300);
     }
 
     /**
@@ -3703,6 +4232,8 @@ class JavaScript extends Adapter {
                     if (this.scripts[name] === script) {
                         this.noteScriptProblem(name, 'start', this.errorDetail(err));
                     }
+                    // the start of a script is not a run
+                    this.context.runStatistics?.ignore(err);
                     // stays unhandled, so it is logged as before (option `error` of the adapter)
                     throw err;
                 });
@@ -4033,6 +4564,21 @@ class JavaScript extends Adapter {
     }
 
     async stopScript(name: string, silent?: boolean): Promise<boolean> {
+        const waiting = this.waitingScripts.get(name);
+        if (waiting) {
+            waiting.watcher.cancel();
+            this.waitingScripts.delete(name);
+            this.publishWaitingScripts();
+            if (!this.scripts[name]) {
+                this.log.info(`${name}: Stopping script, it still waited for its start condition`);
+                await this.setState(
+                    `scriptEnabled.${name.substring(SCRIPT_CODE_MARKER.length)}`,
+                    this.pauses.has(name),
+                    true,
+                );
+                return true;
+            }
+        }
         if (!this.scripts[name]) {
             return false;
         }
@@ -4044,7 +4590,12 @@ class JavaScript extends Adapter {
 
             // also stopped by stopAllScripts() or the setState limit while the "execute" message waits for its output
             if (!name.startsWith(EXECUTE_SCRIPT_MARKER)) {
-                await this.setState(`scriptEnabled.${name.substring(SCRIPT_CODE_MARKER.length)}`, false, true);
+                // a paused script stays enabled
+                await this.setState(
+                    `scriptEnabled.${name.substring(SCRIPT_CODE_MARKER.length)}`,
+                    this.pauses.has(name),
+                    true,
+                );
             }
         }
 
@@ -4205,6 +4756,12 @@ class JavaScript extends Adapter {
             }
         }
 
+        // End all waitForReady()
+        for (const watcher of this.scripts[name].readyWatchers || []) {
+            watcher.cancel();
+        }
+        this.scripts[name].readyWatchers?.clear();
+
         // Stop all timeouts
         for (const t of this.scripts[name].timeouts) {
             clearTimeout(t);
@@ -4260,8 +4817,26 @@ class JavaScript extends Adapter {
         this.scripts[name].intervals.clear();
     }
 
-    async prepareScript(obj: ioBroker.ScriptObject): Promise<boolean> {
+    /**
+     * Compiles and starts an enabled script of this instance
+     *
+     * @param obj the object of the script
+     * @param waited set if the start condition of the script was waited for and is met now
+     */
+    async prepareScript(obj: ioBroker.ScriptObject, waited?: WaitingScript): Promise<boolean> {
+        // A restart stops the script first: one that still runs must not be loaded a second time (#2561)
+        if (obj?._id && obj.common?.enabled && this.scripts[obj._id]) {
+            this.log.debug(`${obj._id}: script is already running, not started again`);
+            return false;
+        }
+        const isPaused = (): boolean => !this.context.debugMode && this.pauses.has(obj._id);
+        const attempt = (this.startAttempts.get(obj?._id) || 0) + 1;
         if (obj?._id) {
+            this.startAttempts.set(obj._id, attempt);
+            if (obj.common?.enabled && obj.common.engine === `system.adapter.${this.namespace}` && isPaused()) {
+                this.log.debug(`${obj._id}: is paused, not started`);
+                return false;
+            }
             // started anew (or not at all): what was wrong is found again
             this.scriptProblems.delete(obj._id);
             this.nanDelayScripts.delete(obj._id);
@@ -4279,11 +4854,6 @@ class JavaScript extends Adapter {
             obj.common.engine === `system.adapter.${this.namespace}`
         ) {
             const name = obj._id;
-
-            if (this.password && obj.native?.protected) {
-                obj.common.source = decryptText(this.password, obj.common.source);
-            }
-
             const nameId = name.substring(SCRIPT_CODE_MARKER.length);
             if (!nameId.length || nameId.endsWith('.')) {
                 this.log.error(`${name}: Script name "${name}" is invalid!`);
@@ -4299,6 +4869,24 @@ class JavaScript extends Adapter {
                 );
             }
             await this.setState(idActive, true, true);
+
+            const startCondition = (obj.common as { startCondition?: StartCondition | null }).startCondition;
+            // The debugger starts the script at once
+            if (startCondition && !waited && !this.context.debugMode && !isPaused()) {
+                return this.waitForStartCondition(obj, startCondition);
+            }
+            // Paused, stopped or loaded again since this start began, or since the start condition is met
+            const isOutdated = (): boolean =>
+                isPaused() ||
+                this.startAttempts.get(name) !== attempt ||
+                (!!waited && this.waitingScripts.get(name) !== waited);
+            if (isOutdated()) {
+                return false;
+            }
+
+            if (this.password && obj.native?.protected) {
+                obj.common.source = decryptText(this.password, obj.common.source);
+            }
             obj.common.engineType ||= '' as 'TypeScript/ts' | 'Blockly' | 'Rules' | 'Javascript/js';
 
             if (
@@ -4385,6 +4973,9 @@ class JavaScript extends Adapter {
                                 compiled,
                             },
                         });
+                        if (isOutdated()) {
+                            return false;
+                        }
                     } else {
                         this.log.error(`${name}: TypeScript compilation failed:\n${errors}`);
                         this.noteScriptProblem(name, 'compile', firstTsError(tsCompiled.diagnostics));
