@@ -13,6 +13,7 @@ import type { FbDebugSettings } from './lib/fb/runtime';
 import type { StateAccessRecorder } from './lib/stateUsages';
 import type { ReadinessCallbacks, ReadinessWatcher } from './lib/readiness';
 import type { PauseResult } from './lib/scriptPauses';
+import type { RunStatistics } from './lib/runStatistics';
 
 /** ECMAScript version the user scripts are compiled for */
 export type TsTarget = 'es2018' | 'es2019' | 'es2020' | 'es2021' | 'es2022' | 'es2023' | 'es2024' | 'es2025' | 'esnext';
@@ -49,6 +50,8 @@ export interface JavaScriptAdapterConfig {
     createAstroStates: boolean;
     maxSetStatePerMinute: number;
     maxTriggersPerScript: number;
+    /** How many days the statistics of the runs are kept; 0: nothing is recorded */
+    statisticsDays: number;
     sortGlobalScriptsAlphabetically: boolean;
     /** Where the catalog of the recipes is; empty: the official one */
     recipesUrl: string;
@@ -160,6 +163,8 @@ export type SubscribeObject = {
     callback: (id: string, obj?: ioBroker.Object | null) => void;
     /** Only for patterns with `*`: the compiled pattern */
     regex?: RegExp;
+    /** Made by a function of the sandbox for itself: not a run of the script */
+    internal?: boolean;
 };
 
 export type IobSchedule = Job & { _ioBroker: { type: 'cron'; pattern: string | Date; scriptName: string; id: string } };
@@ -828,6 +833,8 @@ export type SubscriptionResult = {
     options?: Record<string, any>;
     patternCompareFunctions?: PatternEventCompareFunction[] & { logic?: 'and' | 'or' };
     callback: (obj: EventObj) => void;
+    /** Made by a function of the sandbox for itself: not a run of the script */
+    internal?: boolean;
 };
 
 export type FileSubscriptionResult = {
@@ -912,6 +919,8 @@ export interface JavascriptContext {
     fbdDebug: Map<string, (command: FbDebugCommand) => FbDebugStatus>;
     /** Forced values and breakpoints of the online view, kept while a diagram starts again */
     fbdDebugSettings: Map<string, FbDebugSettings>;
+    /** Counts the runs and errors of the scripts; null if it is switched off */
+    runStatistics: RunStatistics | null;
     language: ioBroker.Languages;
     getAbsoluteDefaultDataDir: () => string;
     logError: (scriptName: string, msg: string, e: Error, offs?: number) => void;

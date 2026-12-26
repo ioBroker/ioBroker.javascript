@@ -550,6 +550,7 @@
     "createAstroStates": true,
     "maxSetStatePerMinute": 1000,
     "maxTriggersPerScript": 100,
+    "statisticsDays": 30,
     "gptKey": "",
     "gptBaseUrl": "",
     "gptBaseUrlKey": "",

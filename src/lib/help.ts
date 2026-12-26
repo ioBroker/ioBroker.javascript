@@ -27,6 +27,7 @@ export const COMMANDS: { command: string; write: boolean }[] = [
     { command: 'getRecipes', write: false },
     { command: 'getStateUsages', write: false },
     { command: 'getHealth', write: false },
+    { command: 'getRunStatistics', write: false },
     // the editor and the settings
     { command: 'editorPing', write: false },
     { command: 'loadTypings', write: false },
@@ -116,6 +117,9 @@ Commands (sendTo javascript.0):
   message, link}] - enabled scripts that do not run (and why), global scripts with errors, npm modules of the
   settings that could not be installed, a mirror directory that does not work, Blockly scripts that wait "NaN"
   ms, scripts that call outdated functions. [] if all is well.
+- getRunStatistics {days?}: how often the scripts ran (triggers and schedules) and failed in the last days (7):
+  {enabled, keepDays, days, recorded: ms per cell, scripts: {<id>: {<cell>: [events, schedules, errors, finished,
+  elapsedMs]}}}. cell = weekday * 24 + hour in the time of the host, 0 = Sunday; recorded 0 = not recorded.
 - editorPing, loadTypings, debug, debugStop, rulesOn, rulesOff, fbdWatch, fbdDebug, ai:providers, ai:models,
   ai:chat, getAvailableAiProviders, testApiConnection, chatCompletion: for the editor and the settings, not for
   agents.
