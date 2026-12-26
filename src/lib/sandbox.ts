@@ -27,6 +27,7 @@ import * as eventObjMod from './eventObj';
 import * as fbRuntime from './fb/runtime';
 import { FB_RUNTIME_MODULE } from './fb/types';
 import { ReadyTimeoutError } from './readiness';
+import type { PauseResult } from './scriptPauses';
 import {
     patternCompareFunctions as patternCompareFunctionsMod,
     type PatternEventCompareFunction,
@@ -36,6 +37,9 @@ import type { EventObj } from './eventObj';
 import type { AstroEvent } from './consts';
 
 const SCRIPT_CODE_MARKER = 'script.js.';
+
+/** How long another instance may take to pause or resume a script. It waits for the onStop() of the script */
+const PAUSE_ANSWER_TIMEOUT = 30_000;
 
 /**
  * Lets the rejection of an asynchronous API function point to the script that called it.
@@ -311,6 +315,73 @@ export function sandBox(
     }
 
     /** Calls a callback of the script; an exception thrown there is reported as an error of the script */
+    /**
+     * Pauses or resumes a script. The instance that the script belongs to does it: this one or another one
+     *
+     * @param command what to do, also the name of the message to the other instance
+     * @param scriptName the script, with or without `script.js.`; empty for this script
+     * @param options the options of the pause
+     */
+    function controlPause(
+        command: 'pauseScript' | 'resumeScript',
+        scriptName: string,
+        options?: unknown,
+    ): Promise<PauseResult & { resumed?: boolean }> {
+        return new Promise((resolve, reject) => {
+            scriptName ||= name;
+            if (typeof scriptName !== 'string') {
+                throw new TypeError(`${command}: invalid name of the script`);
+            }
+            const id = scriptName.startsWith('script.js.') ? scriptName : `script.js.${scriptName}`;
+            const engine: string | undefined = objects[id]?.common?.engine;
+            if (objects[id]?.type !== 'script' || !engine) {
+                throw new Error(`${command}: script "${id}" not found`);
+            }
+            if (sandbox.verbose) {
+                sandbox.log(`${command}(scriptName=${id}, options=${JSON.stringify(options)})`, 'info');
+            }
+            if (debug) {
+                sandbox.log(
+                    `${command}(scriptName=${id}) - ${words._('was not executed, while debug mode is active')}`,
+                    'warn',
+                );
+                resolve({ paused: false, resumed: false });
+                return;
+            }
+            // like wait(): in a script that paused itself nothing goes on
+            const done = (action: () => void): void => {
+                if (!script.stopped) {
+                    action();
+                }
+            };
+            if (engine === `system.adapter.${adapter.namespace}`) {
+                (command === 'pauseScript'
+                    ? context.pauseScript(id, options, name)
+                    : context.resumeScript(id).then(resumed => ({ paused: false, resumed }))
+                ).then(
+                    result => done(() => resolve(result)),
+                    err => done(() => reject(err as Error)),
+                );
+                return;
+            }
+            const instance = engine.replace('system.adapter.', '');
+            const timeout = setTimeout(() => {
+                script.timeouts.delete(timeout);
+                reject(new Error(`${command}: no answer from ${instance}`));
+            }, PAUSE_ANSWER_TIMEOUT);
+            script.timeouts.add(timeout);
+            adapter.sendTo(instance, command, { script: id, options, by: name }, answer => {
+                clearTimeout(timeout);
+                script.timeouts.delete(timeout);
+                const { result, error } = (answer || {}) as {
+                    result?: PauseResult & { resumed?: boolean };
+                    error?: string;
+                };
+                done(() => (result ? resolve(result) : reject(new Error(error || `${command}: invalid answer`))));
+            });
+        });
+    }
+
     function callScriptCallback(callback: ((...args: any[]) => void) | undefined, ...args: any[]): void {
         if (typeof callback === 'function') {
             try {
@@ -5749,6 +5820,12 @@ export function sandBox(
                 }
             });
         },
+        pauseScript: function (scriptName: string, options: unknown): Promise<PauseResult> {
+            return controlPause('pauseScript', scriptName, options);
+        },
+        resumeScript: function (scriptName: string): Promise<boolean> {
+            return controlPause('resumeScript', scriptName).then(({ resumed }) => !!resumed);
+        },
         isScriptActive: function (scriptName: string): boolean {
             if (!scriptName.match(/^script\.js\./)) {
                 scriptName = `script.js.${scriptName}`;
@@ -6114,6 +6191,9 @@ export function sandBox(
         },
         sleep: function (ms: number): Promise<void> {
             return sandbox.wait(ms);
+        },
+        waitUntil: function (condition: unknown, options?: Record<string, unknown>): Promise<void> {
+            return sandbox.waitForReady({ ...options, all: Array.isArray(condition) ? condition : [condition] });
         },
         waitForReady: function (options: unknown): Promise<void> {
             return new Promise((resolve, reject): void => {

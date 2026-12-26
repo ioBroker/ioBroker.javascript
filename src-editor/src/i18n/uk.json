@@ -636,5 +636,22 @@
     "startCondition_confirmed": "підтверджено",
     "startCondition_quality": "має якість %s",
     "startCondition_tooOld": "старіше ніж %s секунд",
-    "startCondition_value": "має значення %s"
+    "startCondition_value": "має значення %s",
+    "pauseScript_title": "Тимчасово призупинити скрипт",
+    "pauseScript_help": "Поточне виконання скрипта завершується, локальні змінні втрачаються. Після паузи скрипт запускається спочатку. Пропущені за цей час тригери та розклади не надолужуються.",
+    "pauseScript_duration": "На (хвилин)",
+    "pauseScript_until": "Або доки не будуть виконані ці умови:",
+    "pauseScript_both": "Пауза закінчиться тим, що настане раніше: час або умови.",
+    "pauseScript_timeout": "Обмеження часу (хвилин, необов'язково)",
+    "pauseScript_onTimeout_stayPaused": "попередити й залишити на паузі",
+    "pauseScript_onTimeout_resume": "усе одно запустити скрипт",
+    "pauseScript_reason": "Причина (необов'язково)",
+    "pauseScript_pause": "Призупинити",
+    "pauseScript_resume": "Продовжити зараз",
+    "pauseScript_alreadyMet": "Умови вже виконані. Скрипт не призупинено.",
+    "pauseScript_paused": "Призупинено",
+    "pauseScript_pausedFor": "Призупинено ще на %s",
+    "pauseScript_by": "ким: %s",
+    "pauseScript_waitsFor": "Очікує на:",
+    "pauseScript_noAnswer": "%s не відповідає"
 }

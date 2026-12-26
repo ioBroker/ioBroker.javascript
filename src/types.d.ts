@@ -12,6 +12,7 @@ import type { FbDebugCommand, FbDebugStatus } from './lib/fb/types';
 import type { FbDebugSettings } from './lib/fb/runtime';
 import type { StateAccessRecorder } from './lib/stateUsages';
 import type { ReadinessCallbacks, ReadinessWatcher } from './lib/readiness';
+import type { PauseResult } from './lib/scriptPauses';
 
 /** ECMAScript version the user scripts are compiled for */
 export type TsTarget = 'es2018' | 'es2019' | 'es2020' | 'es2021' | 'es2022' | 'es2023' | 'es2024' | 'es2025' | 'esnext';
@@ -732,6 +733,9 @@ export type SandboxType = {
     wait: (ms: number) => Promise<void>;
     sleep: (ms: number) => Promise<void>;
     waitForReady: (options: unknown) => Promise<void>;
+    waitUntil: (condition: unknown, options?: Record<string, unknown>) => Promise<void>;
+    pauseScript: (scriptName: string, options: unknown) => Promise<PauseResult>;
+    resumeScript: (scriptName: string) => Promise<boolean>;
     onObject: (
         pattern: string | string[],
         callback: (id: string, obj?: ioBroker.Object | null) => void,
@@ -914,6 +918,10 @@ export interface JavascriptContext {
     logWithLineInfo: (message: string) => void;
     /** Watches the conditions of `waitForReady()`; throws if the options are wrong */
     watchReadiness: (options: unknown, callbacks: ReadinessCallbacks) => ReadinessWatcher;
+    /** Pauses a script of this instance */
+    pauseScript: (id: string, options: unknown, by?: string) => Promise<PauseResult>;
+    /** Ends the pause of a script of this instance; false if it was not paused */
+    resumeScript: (id: string) => Promise<boolean>;
     schedules?: string[];
     allowSelfSignedCerts: boolean;
     /** Decrypted credentials of the central ioBroker credential store, exposed to the scripts as `SECRETS` */

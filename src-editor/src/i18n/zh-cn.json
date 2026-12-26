@@ -636,5 +636,22 @@
     "startCondition_confirmed": "已确认",
     "startCondition_quality": "质量为 %s",
     "startCondition_tooOld": "早于 %s 秒",
-    "startCondition_value": "值为 %s"
+    "startCondition_value": "值为 %s",
+    "pauseScript_title": "暂时暂停脚本",
+    "pauseScript_help": "脚本的当前运行将结束，其局部变量会丢失。暂停结束后，脚本从头开始运行。期间的触发器和计划任务不会补执行。",
+    "pauseScript_duration": "时长（分钟）",
+    "pauseScript_until": "或直到满足以下条件：",
+    "pauseScript_both": "时间或条件，以先到者为准结束暂停。",
+    "pauseScript_timeout": "时间限制（分钟，可选）",
+    "pauseScript_onTimeout_stayPaused": "发出警告并保持暂停",
+    "pauseScript_onTimeout_resume": "仍然启动脚本",
+    "pauseScript_reason": "原因（可选）",
+    "pauseScript_pause": "暂停",
+    "pauseScript_resume": "立即恢复",
+    "pauseScript_alreadyMet": "条件已满足，脚本未暂停。",
+    "pauseScript_paused": "已暂停",
+    "pauseScript_pausedFor": "还将暂停 %s",
+    "pauseScript_by": "操作者：%s",
+    "pauseScript_waitsFor": "等待：",
+    "pauseScript_noAnswer": "%s 没有响应"
 }

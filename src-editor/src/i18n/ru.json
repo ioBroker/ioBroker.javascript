@@ -636,5 +636,22 @@
     "startCondition_confirmed": "подтверждено",
     "startCondition_quality": "имеет качество %s",
     "startCondition_tooOld": "старше %s секунд",
-    "startCondition_value": "имеет значение %s"
+    "startCondition_value": "имеет значение %s",
+    "pauseScript_title": "Временно приостановить скрипт",
+    "pauseScript_help": "Текущее выполнение скрипта завершается, локальные переменные теряются. После паузы скрипт запускается с начала. Пропущенные за это время триггеры и расписания не выполняются задним числом.",
+    "pauseScript_duration": "На (минут)",
+    "pauseScript_until": "Или пока не будут выполнены эти условия:",
+    "pauseScript_both": "Пауза закончится тем, что наступит раньше: время или условия.",
+    "pauseScript_timeout": "Лимит времени (минут, необязательно)",
+    "pauseScript_onTimeout_stayPaused": "предупредить и оставить на паузе",
+    "pauseScript_onTimeout_resume": "всё равно запустить скрипт",
+    "pauseScript_reason": "Причина (необязательно)",
+    "pauseScript_pause": "Приостановить",
+    "pauseScript_resume": "Продолжить сейчас",
+    "pauseScript_alreadyMet": "Условия уже выполнены. Скрипт не приостановлен.",
+    "pauseScript_paused": "Приостановлен",
+    "pauseScript_pausedFor": "Приостановлен ещё на %s",
+    "pauseScript_by": "кем: %s",
+    "pauseScript_waitsFor": "Ожидает:",
+    "pauseScript_noAnswer": "%s не отвечает"
 }

@@ -2716,6 +2716,97 @@
         "uk": "startscript",
         "zh-cn": "startscript"
     },
+    "pause_script": {
+        "en": "pause script",
+        "de": "Skript pausieren",
+        "ru": "приостановить скрипт",
+        "pt": "pausar script",
+        "nl": "script pauzeren",
+        "fr": "mettre le script en pause",
+        "it": "metti in pausa lo script",
+        "es": "pausar script",
+        "pl": "wstrzymaj skrypt",
+        "uk": "призупинити скрипт",
+        "zh-cn": "暂停脚本"
+    },
+    "pause_script_for": {
+        "en": "for",
+        "de": "für",
+        "ru": "на",
+        "pt": "durante",
+        "nl": "gedurende",
+        "fr": "pendant",
+        "it": "per",
+        "es": "durante",
+        "pl": "na",
+        "uk": "на",
+        "zh-cn": "时长"
+    },
+    "pause_script_until": {
+        "en": "or until",
+        "de": "oder bis",
+        "ru": "или пока не",
+        "pt": "ou até que",
+        "nl": "of totdat",
+        "fr": "ou jusqu'à",
+        "it": "o finché",
+        "es": "o hasta que",
+        "pl": "lub do momentu, gdy",
+        "uk": "або доки не",
+        "zh-cn": "或直到"
+    },
+    "pause_script_reason": {
+        "en": "reason",
+        "de": "Grund",
+        "ru": "причина",
+        "pt": "motivo",
+        "nl": "reden",
+        "fr": "raison",
+        "it": "motivo",
+        "es": "motivo",
+        "pl": "powód",
+        "uk": "причина",
+        "zh-cn": "原因"
+    },
+    "pause_script_tooltip": {
+        "en": "Stops the script and starts it again after the time or when the conditions are met, whatever comes first. Its local variables are lost. Time 0: only the conditions count",
+        "de": "Stoppt das Skript und startet es neu, wenn die Zeit um ist oder die Bedingungen erfüllt sind, je nachdem, was zuerst eintritt. Lokale Variablen gehen verloren. Zeit 0: Nur die Bedingungen zählen",
+        "ru": "Останавливает скрипт и запускает его снова, когда истечёт время или выполнятся условия, смотря что наступит раньше. Локальные переменные теряются. Время 0: учитываются только условия",
+        "pt": "Para o script e volta a iniciá-lo após o tempo ou quando as condições estiverem satisfeitas, o que ocorrer primeiro. As variáveis locais perdem-se. Tempo 0: só contam as condições",
+        "nl": "Stopt het script en start het opnieuw na de tijd of als aan de voorwaarden is voldaan, wat het eerst komt. Lokale variabelen gaan verloren. Tijd 0: alleen de voorwaarden tellen",
+        "fr": "Arrête le script et le redémarre après la durée ou lorsque les conditions sont remplies, selon ce qui arrive en premier. Ses variables locales sont perdues. Durée 0 : seules les conditions comptent",
+        "it": "Arresta lo script e lo riavvia dopo il tempo o quando le condizioni sono soddisfatte, a seconda di ciò che avviene prima. Le variabili locali vanno perse. Tempo 0: contano solo le condizioni",
+        "es": "Detiene el script y lo vuelve a iniciar tras el tiempo o cuando se cumplan las condiciones, lo que ocurra primero. Sus variables locales se pierden. Tiempo 0: solo cuentan las condiciones",
+        "pl": "Zatrzymuje skrypt i uruchamia go ponownie po upływie czasu lub po spełnieniu warunków, zależnie od tego, co nastąpi wcześniej. Zmienne lokalne przepadają. Czas 0: liczą się tylko warunki",
+        "uk": "Зупиняє скрипт і запускає його знову, коли мине час або виконаються умови, залежно від того, що настане раніше. Локальні змінні втрачаються. Час 0: враховуються лише умови",
+        "zh-cn": "停止脚本，并在时间结束或条件满足时（以先到者为准）重新启动。局部变量会丢失。时间为 0：仅条件有效"
+    },
+    "resume_script": {
+        "en": "resume script",
+        "de": "Skript fortsetzen",
+        "ru": "продолжить скрипт",
+        "pt": "retomar script",
+        "nl": "script hervatten",
+        "fr": "reprendre le script",
+        "it": "riprendi lo script",
+        "es": "reanudar script",
+        "pl": "wznów skrypt",
+        "uk": "продовжити скрипт",
+        "zh-cn": "恢复脚本"
+    },
+    "resume_script_tooltip": {
+        "en": "Ends the pause of a script and starts it",
+        "de": "Beendet die Pause eines Skripts und startet es",
+        "ru": "Завершает паузу скрипта и запускает его",
+        "pt": "Termina a pausa de um script e inicia-o",
+        "nl": "Beëindigt de pauze van een script en start het",
+        "fr": "Met fin à la pause d'un script et le démarre",
+        "it": "Termina la pausa di uno script e lo avvia",
+        "es": "Termina la pausa de un script y lo inicia",
+        "pl": "Kończy pauzę skryptu i uruchamia go",
+        "uk": "Завершує паузу скрипта та запускає його",
+        "zh-cn": "结束脚本的暂停并启动它"
+    },
     "control_ex": {
         "en": "write",
         "de": "schreibe",
@@ -7395,5 +7486,18 @@
         "pl": "Stan ma wartość dobrej jakości zaktualizowaną w tym czasie (0 = dowolny wiek)",
         "uk": "Стан має значення доброї якості, оновлене протягом цього часу (0 = будь-який вік)",
         "zh-cn": "该状态具有在此时间内更新的质量良好的值（0 = 不限）"
+    },
+    "timeouts_ready_value_tooltip": {
+        "en": "The state has this value, or a number in this range, with good quality",
+        "de": "Der Datenpunkt hat diesen Wert oder eine Zahl in diesem Bereich, mit guter Qualität",
+        "ru": "Состояние имеет это значение или число в этом диапазоне, с хорошим качеством",
+        "pt": "O estado tem este valor, ou um número neste intervalo, com boa qualidade",
+        "nl": "Het datapunt heeft deze waarde, of een getal in dit bereik, met goede kwaliteit",
+        "fr": "L'état a cette valeur, ou un nombre dans cette plage, avec une bonne qualité",
+        "it": "Lo stato ha questo valore, o un numero in questo intervallo, con buona qualità",
+        "es": "El estado tiene este valor, o un número en este rango, con buena calidad",
+        "pl": "Stan ma tę wartość lub liczbę w tym zakresie, z dobrą jakością",
+        "uk": "Стан має це значення або число в цьому діапазоні, з доброю якістю",
+        "zh-cn": "状态为此值或处于此范围内的数字，且质量良好"
     }
 }

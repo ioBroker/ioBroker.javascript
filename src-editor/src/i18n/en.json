@@ -636,5 +636,22 @@
     "startCondition_confirmed": "is confirmed",
     "startCondition_quality": "has the quality %s",
     "startCondition_tooOld": "is older than %s seconds",
-    "startCondition_value": "has the value %s"
+    "startCondition_value": "has the value %s",
+    "pauseScript_title": "Pause the script for a while",
+    "pauseScript_help": "The current run of the script ends and its local variables are lost. When the pause is over, the script starts from the beginning. Triggers and schedules in the meantime are not made up for.",
+    "pauseScript_duration": "For (minutes)",
+    "pauseScript_until": "Or until these conditions are met:",
+    "pauseScript_both": "The pause ends with whatever comes first: the time or the conditions.",
+    "pauseScript_timeout": "Time limit (minutes, optional)",
+    "pauseScript_onTimeout_stayPaused": "warn and stay paused",
+    "pauseScript_onTimeout_resume": "start the script anyway",
+    "pauseScript_reason": "Reason (optional)",
+    "pauseScript_pause": "Pause",
+    "pauseScript_resume": "Resume now",
+    "pauseScript_alreadyMet": "The conditions are met already. The script was not paused.",
+    "pauseScript_paused": "Paused",
+    "pauseScript_pausedFor": "Paused for another %s",
+    "pauseScript_by": "by %s",
+    "pauseScript_waitsFor": "Waits for:",
+    "pauseScript_noAnswer": "%s does not answer"
 }

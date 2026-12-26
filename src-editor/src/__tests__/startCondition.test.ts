@@ -5,7 +5,7 @@ import {
     getStartCondition,
     parseNumber,
     parseValue,
-    parseWaitingScripts,
+    parseScripts,
 } from '../startCondition';
 import en from '../i18n/en.json';
 
@@ -26,9 +26,9 @@ describe('start condition of a script', () => {
 
     it('reads what the adapter tells about the waiting scripts, and nothing from a broken state', () => {
         const script = { since: 1, timedOut: false, missing: [] };
-        expect(parseWaitingScripts(JSON.stringify({ 'script.js.A': script }))).toEqual({ 'script.js.A': script });
+        expect(parseScripts(JSON.stringify({ 'script.js.A': script }))).toEqual({ 'script.js.A': script });
         for (const value of [undefined, null, '', '{', '[]', 'null', 5]) {
-            expect(parseWaitingScripts(value)).toEqual({});
+            expect(parseScripts(value)).toEqual({});
         }
     });
 

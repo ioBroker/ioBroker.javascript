@@ -59,16 +59,16 @@ export function getStartCondition(common: unknown): StartCondition | null {
 }
 
 /**
- * Reads the state `info.waitingScripts` of an instance
+ * Reads the state `info.waitingScripts` or `info.pausedScripts` of an instance
  *
  * @param value the JSON
  */
-export function parseWaitingScripts(value: unknown): Record<string, WaitingScript> {
+export function parseScripts<T = WaitingScript>(value: unknown): Record<string, T> {
     if (typeof value === 'string' && value) {
         try {
             const scripts = JSON.parse(value) as unknown;
             if (scripts && typeof scripts === 'object' && !Array.isArray(scripts)) {
-                return scripts as Record<string, WaitingScript>;
+                return scripts as Record<string, T>;
             }
         } catch {
             // of a broken state nothing is shown
@@ -77,17 +77,16 @@ export function parseWaitingScripts(value: unknown): Record<string, WaitingScrip
     return {};
 }
 
+export type Translate = (text: string, ...args: (string | number)[]) => string;
+
 /**
- * What a waiting script waits for, one line per condition
+ * The conditions that are not met, one line for each
  *
- * @param script the script as the adapter tells it
+ * @param missing what the adapter tells
  * @param translate the translation of a text with `%s`
  */
-export function describeWaiting(
-    script: WaitingScript,
-    translate: (text: string, ...args: (string | number)[]) => string,
-): string {
-    const lines = (script.missing || []).map(({ condition, reason, detail }) => {
+export function describeMissing(missing: MissingCondition[] | undefined, translate: Translate): string[] {
+    return (missing || []).map(({ condition, reason, detail }) => {
         const name = isInstanceCondition(condition) ? condition.instance : condition.id;
         const seconds = ((condition as StateCondition).maxAgeMs || 0) / 1000;
         const texts: Record<string, string> = {
@@ -107,6 +106,16 @@ export function describeWaiting(
         };
         return `${name}: ${texts[reason] || detail || reason}`;
     });
+}
+
+/**
+ * What a waiting script waits for, one line per condition
+ *
+ * @param script the script as the adapter tells it
+ * @param translate the translation of a text with `%s`
+ */
+export function describeWaiting(script: WaitingScript, translate: Translate): string {
+    const lines = describeMissing(script.missing, translate);
     return [
         translate('startCondition_waits'),
         ...(lines.length ? lines : [translate('startCondition_stabilizing')]),

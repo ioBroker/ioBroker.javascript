@@ -97,6 +97,7 @@ import type { AstroTimes, ScriptType } from './types';
 import Connecting from './Components/Connecting';
 import { decryptText, encryptText } from './Components/crypto';
 import { getStartCondition, type StartCondition } from './startCondition';
+import ScriptPauseControl from './Components/ScriptPauseControl';
 import { loadFbEditor } from './FbEditor/preload';
 import { getScriptName } from './scriptNames';
 import type { RecipeKind, ScriptRecipe } from './Recipes/types';
@@ -1850,6 +1851,23 @@ class Editor extends React.Component<EditorProps, EditorState> {
                         <GrowIn key="notRunning">
                             <span style={styles.notRunning}>{I18n.t('Script is not running')}</span>
                         </GrowIn>
+                    ) : null}
+                    {!this.props.debugInstance &&
+                    showRunning &&
+                    isInstanceRunning &&
+                    this.state.selected &&
+                    !this.state.selected.startsWith('script.js.global.') ? (
+                        <ScriptPauseControl
+                            key="pauseForAWhile"
+                            id={this.state.selected}
+                            instance={(this.scripts[this.state.selected]?.engine || '').replace('system.adapter.', '')}
+                            socket={this.props.socket}
+                            theme={this.props.theme}
+                            themeName={this.props.themeName}
+                            themeType={this.state.themeType}
+                            buttonStyle={styles.toolbarButtons}
+                            textStyle={styles.notRunning}
+                        />
                     ) : null}
                     {!changed && showRunning && !isInstanceRunning ? (
                         <GrowIn key="instanceDisabled">

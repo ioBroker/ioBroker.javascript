@@ -636,5 +636,22 @@
     "startCondition_confirmed": "ist bestätigt",
     "startCondition_quality": "hat die Qualität %s",
     "startCondition_tooOld": "ist älter als %s Sekunden",
-    "startCondition_value": "hat den Wert %s"
+    "startCondition_value": "hat den Wert %s",
+    "pauseScript_title": "Skript vorübergehend pausieren",
+    "pauseScript_help": "Der aktuelle Lauf des Skripts wird beendet, lokale Variablen gehen verloren. Nach der Pause startet das Skript von vorn. Auslöser und Zeitpläne in der Zwischenzeit werden nicht nachgeholt.",
+    "pauseScript_duration": "Für (Minuten)",
+    "pauseScript_until": "Oder bis diese Bedingungen erfüllt sind:",
+    "pauseScript_both": "Die Pause endet mit dem, was zuerst eintritt: Zeit oder Bedingungen.",
+    "pauseScript_timeout": "Zeitlimit (Minuten, optional)",
+    "pauseScript_onTimeout_stayPaused": "warnen und pausiert bleiben",
+    "pauseScript_onTimeout_resume": "Skript trotzdem starten",
+    "pauseScript_reason": "Grund (optional)",
+    "pauseScript_pause": "Pausieren",
+    "pauseScript_resume": "Jetzt fortsetzen",
+    "pauseScript_alreadyMet": "Die Bedingungen sind schon erfüllt. Das Skript wurde nicht pausiert.",
+    "pauseScript_paused": "Pausiert",
+    "pauseScript_pausedFor": "Noch %s pausiert",
+    "pauseScript_by": "von %s",
+    "pauseScript_waitsFor": "Wartet auf:",
+    "pauseScript_noAnswer": "%s antwortet nicht"
 }

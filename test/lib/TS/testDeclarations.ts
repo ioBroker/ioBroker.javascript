@@ -141,3 +141,23 @@ messageTo({ instance: null, message: 'topic' }, { payload: true });
     // @ts-expect-error a condition needs an instance or an ID
     await waitForReady({ all: [{ connected: true }] });
 })();
+
+// #2569: pause a script or a flow
+(async () => {
+    const door: iobJS.ReadyStateCondition = { id: 'alias.0.door', equals: false };
+    const { paused, alreadyMet } = await pauseScript('script.js.garage', {
+        durationMs: 45 * 60000,
+        until: [door, { instance: 'modbus.0' }],
+        stableMs: 2000,
+        timeoutMs: 60000,
+        onTimeout: 'stayPaused',
+        reason: 'Party',
+    });
+    log(`${paused} ${alreadyMet}`);
+    const resumed: boolean = await resumeScript('script.js.garage');
+    log(`${resumed}`);
+    await waitUntil(door);
+    await waitUntil([door, { instance: 'modbus.0' }], { stableMs: 1000, timeoutMs: 60000 });
+    // @ts-expect-error a pause needs options
+    await pauseScript('script.js.garage');
+})();

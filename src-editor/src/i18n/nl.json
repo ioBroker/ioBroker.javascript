@@ -636,5 +636,22 @@
     "startCondition_confirmed": "is bevestigd",
     "startCondition_quality": "heeft de kwaliteit %s",
     "startCondition_tooOld": "is ouder dan %s seconden",
-    "startCondition_value": "heeft de waarde %s"
+    "startCondition_value": "heeft de waarde %s",
+    "pauseScript_title": "Script tijdelijk pauzeren",
+    "pauseScript_help": "De huidige uitvoering van het script eindigt en de lokale variabelen gaan verloren. Na de pauze start het script opnieuw vanaf het begin. Triggers en schema's in de tussentijd worden niet ingehaald.",
+    "pauseScript_duration": "Gedurende (minuten)",
+    "pauseScript_until": "Of tot aan deze voorwaarden is voldaan:",
+    "pauseScript_both": "De pauze eindigt met wat het eerst komt: de tijd of de voorwaarden.",
+    "pauseScript_timeout": "Tijdslimiet (minuten, optioneel)",
+    "pauseScript_onTimeout_stayPaused": "waarschuwen en gepauzeerd blijven",
+    "pauseScript_onTimeout_resume": "script toch starten",
+    "pauseScript_reason": "Reden (optioneel)",
+    "pauseScript_pause": "Pauzeren",
+    "pauseScript_resume": "Nu hervatten",
+    "pauseScript_alreadyMet": "Er is al aan de voorwaarden voldaan. Het script is niet gepauzeerd.",
+    "pauseScript_paused": "Gepauzeerd",
+    "pauseScript_pausedFor": "Nog %s gepauzeerd",
+    "pauseScript_by": "door %s",
+    "pauseScript_waitsFor": "Wacht op:",
+    "pauseScript_noAnswer": "%s antwoordt niet"
 }
