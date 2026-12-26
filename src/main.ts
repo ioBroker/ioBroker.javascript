@@ -636,7 +636,10 @@ class JavaScript extends Adapter {
                         let scriptName = err.stack.substring(scriptCodeMarkerIndex);
                         scriptName = scriptName.substring(0, scriptName.indexOf(':'));
                         this.logError(scriptName, 'Error:', err);
-                        this.context.runStatistics?.unhandledError(scriptName, err);
+                        // One-off code of the message "execute" is not a script and is not counted
+                        if (!scriptName.startsWith(EXECUTE_SCRIPT_MARKER)) {
+                            this.context.runStatistics?.unhandledError(scriptName, err);
+                        }
 
                         // Leave the script running for now
                         // signal to the JS-Controller that we handled the error ourselves
