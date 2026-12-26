@@ -37,6 +37,7 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@enezmeric) Fixed: the script editor showed "No overload matches this call" for a handler like `() => getValue()` that returns a value (#2567)
 * (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
 * (Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
 * (@GermanBluefox) Added: a script can have a start condition: it starts only when the given instances are connected and the given states have a fresh value. The script list shows what a waiting script waits for (#2568)
