@@ -3424,7 +3424,11 @@ describe('Test JS', function () {
                 'test_statAsker',
                 `await createStateAsync('test_statAnswer', '');\n` +
                     `await messageToAsync({ instance: 0, script: 'script.js.test_statRuns', message: 'statPing' }, 1);\n` +
+                    // one-off code that fails with an unhandled error is not a script
+                    `const source = 'setTimeout(async () => { throw new Error("one-off") }, 10)';\n` +
+                    `const oneOff = await sendToAsync('javascript.0', 'execute', { source, timeout: 500 });\n` +
                     `const answer = await sendToAsync('javascript.0', 'getRunStatistics', { days: 7 });\n` +
+                    `answer.oneOff = oneOff.output;\n` +
                     `setState('test_statAnswer', JSON.stringify(answer), true);`,
             ),
         );
@@ -3443,6 +3447,11 @@ describe('Test JS', function () {
         assert.deepEqual([events, schedules, errors, finished], [5, 0, 2, 3], JSON.stringify(answer.scripts));
         assert.deepEqual(total('test_statSchedule').slice(0, 4), [0, 2, 0, 2]);
         assert.equal(answer.scripts['script.js.test_statAsker'], undefined);
+        assert.match(answer.oneOff, /one-off/);
+        assert.deepEqual(
+            Object.keys(answer.scripts).filter(id => id.includes('__execute_')),
+            [],
+        );
     });
 
     after('Test JS: Stop js-controller', function (done) {
