@@ -110,6 +110,28 @@ function analyzeSource(source, engineType) {
                 addId(element, access, trigger, keys);
             }
         }
+        else if (trigger && (0, typescript_1.isCallExpression)(expr)) {
+            // Blockly's on_ext generator builds the trigger ID list with [].concat(...).concat(...).
+            // Only follow concat chains rooted in an array literal, never calls on arbitrary objects.
+            const groups = [];
+            let root = expr;
+            while ((0, typescript_1.isCallExpression)(root) &&
+                !root.questionDotToken &&
+                (0, typescript_1.isPropertyAccessExpression)(root.expression) &&
+                !root.expression.questionDotToken &&
+                root.expression.name.text === 'concat') {
+                groups.push(root.arguments);
+                root = root.expression.expression;
+            }
+            if ((0, typescript_1.isArrayLiteralExpression)(root)) {
+                addId(root, access, trigger, keys);
+                for (const args of groups.reverse()) {
+                    for (const arg of args) {
+                        addId(arg, access, trigger, keys);
+                    }
+                }
+            }
+        }
         else if ((0, typescript_1.isObjectLiteralExpression)(expr) && keys) {
             for (const prop of expr.properties) {
                 if ((0, typescript_1.isPropertyAssignment)(prop) && ((0, typescript_1.isIdentifier)(prop.name) || (0, typescript_1.isStringLiteral)(prop.name))) {
@@ -299,6 +321,19 @@ function patternToRegExp(pattern) {
     }
 }
 const WORDS = {
+    'Start condition': {
+        en: 'Start condition',
+        de: 'Startbedingung',
+        ru: 'Условие запуска',
+        pt: 'Condição de início',
+        nl: 'Startvoorwaarde',
+        fr: 'Condition de démarrage',
+        it: 'Condizione di avvio',
+        es: 'Condición de inicio',
+        pl: 'Warunek uruchomienia',
+        uk: 'Умова запуску',
+        'zh-cn': '启动条件',
+    },
     'Line %s': {
         en: 'Line %s',
         de: 'Zeile %s',
@@ -446,6 +481,18 @@ function collectStateUsages(options) {
         }
         const where = [...script.path, script.name];
         const link = `#${tab}/script/${encodeURIComponent(script.id)}`;
+        for (const id of new Set(script.startCondition)) {
+            if (matches(id)) {
+                result.push({
+                    id,
+                    access: ['trigger'],
+                    where: [...where, translate('Start condition', lang, '')],
+                    objectId: script.id,
+                    link,
+                    ...(script.enabled ? {} : { active: false }),
+                });
+            }
+        }
         for (const entry of byId.values()) {
             if (!matches(entry.id, entry.pattern)) {
                 continue;
