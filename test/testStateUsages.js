@@ -270,6 +270,16 @@ describe('Test state usages', function () {
             );
         });
 
+        it('adds the states of the start condition, also of a script that does not name them (#2568)', function () {
+            const usages = collect([
+                script('script.js.common.Waiting', "log('started');", { startCondition: ['alias.0.light'] }),
+            ]);
+            assert.deepEqual(
+                usages.map(u => u.id),
+                ['alias.0.light'],
+            );
+        });
+
         it('adds what the running script subscribed and is not in its source', function () {
             const usages = collect([script('script.js.common.Loop', "on('hm-rpc.0.ABC.STATE', cb);")], {
                 subscriptions: [

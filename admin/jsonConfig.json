@@ -119,6 +119,19 @@
                     "lg": 6,
                     "xl": 6
                 },
+                "statisticsDays": {
+                    "newLine": true,
+                    "type": "number",
+                    "label": "Statistics of the runs: days to keep",
+                    "help": "How often scripts run and fail, for the heatmap in the script editor. 0: record nothing and delete the recorded data",
+                    "min": 0,
+                    "max": 90,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 6,
+                    "xl": 6
+                },
                 "allowSelfSignedCerts": {
                     "newLine": true,
                     "type": "checkbox",

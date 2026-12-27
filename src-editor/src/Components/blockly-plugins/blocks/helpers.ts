@@ -286,3 +286,80 @@ export function namedResourceOptions(
     const options = workspace ? collect(workspace) : [];
     return options.length ? options : [['', '']];
 }
+
+/**
+ * The code for a delay typed into a text field, in milliseconds.
+ *
+ * The blocks before the TypeScript conversion put a text that is no number into the code as it is, for
+ * milliseconds. So users typed the name of a variable there, and the forum recommended it. Since 10.1.0
+ * `parseFloat()` made `wait(NaN)` of it (#2471). Such a text is an expression again, and for seconds and
+ * minutes it is now multiplied, where the old code made `NaN` of it, too.
+ *
+ * @param delay the text of the field
+ * @param unit ms, sec or min
+ */
+export function delayCode(delay: string | null | undefined, unit: string): string {
+    const text = String(delay ?? '').trim();
+    const factor = unit === 'min' ? 60000 : unit === 'sec' ? 1000 : 1;
+
+    if (!text) {
+        return '0';
+    }
+    // a number - also one with something typed after it, like "500ms": a variable name cannot start with a digit
+    if (/^[+-]?\.?\d/.test(text)) {
+        return String(parseFloat(text) * factor);
+    }
+    return factor === 1 ? text : `(${text}) * ${factor}`;
+}
+
+/** Like `delayCode()`, but a decimal comma is one, too: `0,5` */
+export const decimalDelayCode = (delay: string | null | undefined, unit: string): string =>
+    delayCode(String(delay ?? '').replace(/^(\s*\d*),(\d+\s*)$/, '$1.$2'), unit);
+
+/** The code for a time in seconds, in milliseconds */
+export const secondsCode = (seconds: string | null | undefined): string => decimalDelayCode(seconds, 'sec');
+
+/**
+ * The connection type of the conditions for instances and states. They are blocks of their own that fit only into
+ * the blocks that wait for them, and they give no code themselves: see `readyConditions()`.
+ */
+export const READY_CONDITION = 'ready_condition';
+
+/** The code of the value a state is compared with: `true`, `5.5` or `'text'` */
+function valueCode(value: string | null | undefined): string {
+    const text = String(value ?? '').trim();
+    if (text === 'true' || text === 'false') {
+        return text;
+    }
+    return /^-?\d+([.,]\d+)?$/.test(text) ? String(parseFloat(text.replace(',', '.'))) : quote(text);
+}
+
+function readyCondition(block: Block): string {
+    if (block.type === 'timeouts_ready_instance') {
+        return `{ instance: ${quote(block.getFieldValue('INSTANCE'))}, connected: ${block.getFieldValue('CONNECTED') === 'TRUE'} }`;
+    }
+    const id = `id: ${quote(block.getFieldValue('OID'))}`;
+    if (block.type === 'timeouts_ready_value') {
+        return `{ ${id}, q: 0, ${block.getFieldValue('OP')}: ${valueCode(block.getFieldValue('VALUE'))} }`;
+    }
+    const maxAge = secondsCode(block.getFieldValue('MAX_AGE'));
+    return `{ ${id}${block.getFieldValue('ACK') === 'TRUE' ? ', ack: true' : ''}, q: 0${
+        maxAge === '0' ? '' : `, maxAgeMs: ${maxAge}`
+    } }`;
+}
+
+/**
+ * The code of the condition blocks in an input, one for each
+ *
+ * @param block the block that waits
+ * @param input the name of its statement input
+ */
+export function readyConditions(block: Block, input: string): string[] {
+    const conditions: string[] = [];
+    for (let child = block.getInputTargetBlock(input); child; child = child.getNextBlock()) {
+        if (child.isEnabled()) {
+            conditions.push(readyCondition(child));
+        }
+    }
+    return conditions;
+}

@@ -123,3 +123,41 @@ chownObject('0_userdata.0.test', 'admin', (err, acl) => {
 messageTo({ instance: 0, script: 'script.js.test', message: 'topic' }, { payload: true });
 messageTo({ instance: 'javascript.0', script: 'script.js.test', message: 'topic' }, { payload: true });
 messageTo({ instance: null, message: 'topic' }, { payload: true });
+
+// #2568: wait for instances and states
+(async () => {
+    try {
+        await waitForReady({
+            all: [{ instance: 'modbus.0' }, { id: 'alias.0.battery.soc', ack: true, q: 0, maxAgeMs: 30000, min: 0 }],
+            stableMs: 2000,
+            timeoutMs: 60000,
+        });
+    } catch (e) {
+        const error = e as iobJS.ReadyTimeoutError;
+        if (error.code === 'ERR_READY_TIMEOUT') {
+            log(error.missing.map(missing => missing.condition.instance || missing.condition.id).join());
+        }
+    }
+    // @ts-expect-error a condition needs an instance or an ID
+    await waitForReady({ all: [{ connected: true }] });
+})();
+
+// #2569: pause a script or a flow
+(async () => {
+    const door: iobJS.ReadyStateCondition = { id: 'alias.0.door', equals: false };
+    const { paused, alreadyMet } = await pauseScript('script.js.garage', {
+        durationMs: 45 * 60000,
+        until: [door, { instance: 'modbus.0' }],
+        stableMs: 2000,
+        timeoutMs: 60000,
+        onTimeout: 'stayPaused',
+        reason: 'Party',
+    });
+    log(`${paused} ${alreadyMet}`);
+    const resumed: boolean = await resumeScript('script.js.garage');
+    log(`${resumed}`);
+    await waitUntil(door);
+    await waitUntil([door, { instance: 'modbus.0' }], { stableMs: 1000, timeoutMs: 60000 });
+    // @ts-expect-error a pause needs options
+    await pauseScript('script.js.garage');
+})();
