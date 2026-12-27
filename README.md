@@ -22,6 +22,8 @@ Executes JavaScript, TypeScript Scripts.
 - 🇩🇪 [Funktionspläne](docs/de/fbd.md)
 - 🇺🇸 [Recipes: ready-made automations](docs/en/recipes.md)
 - 🇩🇪 [Rezepte: fertige Automationen](docs/de/recipes.md)
+- 🇺🇸 [Statistics: when scripts run and fail](docs/en/statistics.md)
+- 🇩🇪 [Statistik: wann Skripte laufen und Fehler haben](docs/de/statistics.md)
 - Blockly
   - 🇺🇸 Here you can find the description of [blockly](docs/en/blockly.md). 
   - 🇩🇪 Hier kann man die Beschreibung von [Blockly](docs/de/blockly.md) finden. 
@@ -40,6 +42,14 @@ Executes JavaScript, TypeScript Scripts.
 * (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
 * (Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
 * (@GermanBluefox) Recipes and the AI chat know the new device types and states of the type-detector 6.4, e.g. presence sensors
+- (Voodoo2man) Made Blockly statement comment wrappers resizable.
+- (Voodoo2man) Fixed: Health now reports missing data points referenced by Blockly triggers
+* (@GermanBluefox) Added: a script can have a start condition: it starts only when the given instances are connected and the given states have a fresh value. The script list shows what a waiting script waits for (#2568)
+* (@GermanBluefox) Added: the function `waitForReady()` and the Blockly block "Wait until ready" wait for the same conditions within a script (#2568)
+* (@GermanBluefox) Added: a script can be paused for a time or until states have the wanted values: in the editor, with `pauseScript()`/`resumeScript()` or with Blockly. The pause survives a restart of the instance, and the script stays enabled (#2569)
+* (@GermanBluefox) Added: the function `waitUntil()` lets a single flow of a script wait for a condition (#2569)
+* (@GermanBluefox) Added: a heatmap in the menu of the script editor shows by weekday and hour how often the scripts run and fail (#2570)
+* (@GermanBluefox) Fixed: after a script with `onObject('*')` was stopped, the instance did not notice changes of objects any more until its restart: `getObject()` returned old objects
 
 ### 10.8.0 (2026-12-21)
 * (@GermanBluefox) Fixed: the states `scriptEnabled.*` and `scriptProblem.*` get folder objects above them, empty ones are deleted

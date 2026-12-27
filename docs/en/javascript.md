@@ -77,6 +77,8 @@
     - [startScriptAsync](#startscriptasync)
     - [stopScript](#stopscript)
     - [stopScriptAsync](#stopScriptAsync)
+    - [pauseScript](#pausescript)
+    - [resumeScript](#resumescript)
     - [isScriptActive](#isscriptactive)
     - [name](#scriptName)
     - [instance](#instance)
@@ -89,6 +91,9 @@
     - [onLogUnregister](#onlogunregister)
     - [wait](#wait)
     - [sleep](#sleep)
+    - [waitForReady](#waitforready)
+        - [Start condition of a script](#start-condition-of-a-script)
+    - [waitUntil](#waituntil)
     - [httpGet](#httpget)
     - [httpPost](#httppost)
     - [createTempFile](#createtempfile)
@@ -1842,6 +1847,50 @@ If stopScript is called without arguments, it will stop itself:
 stopScript();
 ```
 
+### pauseScript
+Stops a script and starts it again later: after a time, when a condition is met, or with whatever comes first.
+
+```js
+await pauseScript('script.js.common.Garage', { durationMs: 45 * 60000, reason: 'Party' });
+
+await pauseScript('script.js.common.Garage', {
+    until: { id: 'alias.0.garage.open', equals: false },
+    stableMs: 2000,
+    durationMs: 45 * 60000, // at the latest
+});
+```
+
+The result is `{ paused: true }`. If the conditions are met already, the script is neither stopped nor restarted, and the result is `{ paused: false, alreadyMet: true }`.
+
+Options, at least `durationMs` or `until` is needed:
+
+- `durationMs` - the script starts again after this time
+- `until` - a condition as in [waitForReady](#waitforready), or an array of conditions that must be met at the same time. As long as the value of a state is not known, the condition is not met
+- `stableMs` - how long the conditions must be met without interruption, e.g. for a bouncing contact. Default: `0`
+- `timeoutMs` - the time limit for the conditions. Default: no limit
+- `onTimeout` - what happens then: `'stayPaused'` (default) writes a warning to the log and to the system health of admin, and the script still waits for its conditions; `'resume'` starts the script anyway
+- `reason` - a text that is shown in the editor
+
+In the editor the same is done with the clock in the toolbar. While a script is paused, the toolbar shows the rest of the time and "Resume now", and the script list shows a clock. All pauses are in the state `javascript.X.info.pausedScripts` as JSON.
+
+What to know:
+
+- Paused is not disabled: `javascript.X.scriptEnabled.*` stays `true`. Whoever disables the script ends the pause, and the script does not start anymore. If it is restarted by hand, the pause ends, too.
+- The pause survives a restart of the instance and of the host. The end is a point in time: if it was reached meanwhile, the script starts with the instance.
+- A new pause replaces the old one.
+- The script starts from the beginning: local variables are lost, and the initialization runs again. Triggers and schedules in the meantime are not made up for.
+- If the script has a [start condition](#start-condition-of-a-script), it must be met after the pause, too.
+- A script that is saved while it is paused stays paused and starts later with the new source. If it is renamed or moved, the pause is lost, and it starts at once.
+- Pausing is the same as stopping: timers, schedules and subscriptions are removed and `onStop` is called. Commands that were already sent, e.g. to a device or with `exec`, are not taken back, and an asynchronous function that is running at this moment can still finish a step it has begun.
+- A script can pause itself. Nothing after this line is executed.
+
+### resumeScript
+Ends the pause of a script and starts it. The result is `false` if it was not paused.
+
+```js
+await resumeScript('script.js.common.Garage');
+```
+
 ### isScriptActive
 ```js
 isScriptActive('scriptName');
@@ -1866,6 +1915,65 @@ await wait(1000);
 
 ### sleep
 Same as [wait](#wait)
+
+### waitForReady
+Waits until instances are connected and states have a usable value. A running instance alone does not say that: after a restart the connection may still be missing, and the states still have the values from before.
+
+```js
+try {
+    await waitForReady({
+        all: [
+            { instance: 'modbus.0' },
+            { id: 'alias.0.battery.soc', ack: true, q: 0, maxAgeMs: 30000, min: 0, max: 100 },
+        ],
+        stableMs: 2000,
+        timeoutMs: 60000,
+    });
+    log('The battery can be used');
+} catch (e) {
+    if (e.code !== 'ERR_READY_TIMEOUT') {
+        throw e;
+    }
+    // e.missing is the list of the conditions that are not met, each with its reason
+    log(e.message, 'warn');
+}
+```
+
+All conditions in `all` must be met at the same time:
+
+- `{ instance: 'modbus.0' }` - the instance runs and is connected (`modbus.0.info.connection`). Some instances have no such state; then nothing can tell whether they are connected, and the condition is never met. Use `connected: false` if it is enough that the instance runs, or one of its states as condition.
+- `{ id: 'alias.0.battery.soc' }` - the state has a value. `0`, `false` and an empty text are values, `null` is not. More can be asked for:
+    - `ack` - `true`: the value is confirmed by the device, `false`: it is a command
+    - `q` - the quality, `0` is good
+    - `maxAgeMs` - the last update must not be older. What counts is `ts`: a value that was updated and did not change is fresh, too
+    - `equals` - the value is exactly this one
+    - `min`, `max` - the value is a number in this range
+
+Options:
+
+- `stableMs` - all conditions must be met for this time without interruption, e.g. while a connection comes and goes. Default: `0`
+- `timeoutMs` - after this time the promise is rejected with an error with `code` `ERR_READY_TIMEOUT` and the list `missing`. Default: no limit
+
+If the conditions are met already, the script goes on at once. The function waits once: if the connection is lost later, nothing happens. If the script is stopped while it waits, it does not go on.
+
+#### Start condition of a script
+A whole script can wait in the same way: with the hourglass in the toolbar of the editor you define what must be available before the first line of the script runs. Nothing in the source has to be changed for that.
+
+- While the script waits, the script list shows an hourglass. Its tooltip tells which conditions are not met. The same is in the state `javascript.X.info.waitingScripts` as JSON.
+- After the time limit (60 seconds by default) the script either keeps waiting, with a warning in the log and in the system health of admin, or it is not started at all.
+- The script starts once. If a condition is lost later, the script keeps running.
+- Global scripts have no start condition, and the debugger ignores it.
+- Do not let two scripts wait for states that only the other one writes: neither of them would start.
+
+### waitUntil
+Lets one flow of the script wait until a condition is met. The other triggers and timers of the script stay active, and local variables are kept. To pause the whole script use [pauseScript](#pausescript).
+
+```js
+await waitUntil({ id: 'alias.0.garage.open', equals: false }, { stableMs: 2000 });
+log('The garage is closed');
+```
+
+The first argument is a condition as in [waitForReady](#waitforready), or an array of conditions that must be met at the same time. The options `stableMs` and `timeoutMs` and the error after the time limit are the same, too. The flow is not kept over a restart of the script.
 
 ### messageTo
 ```js
