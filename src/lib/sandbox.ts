@@ -6306,8 +6306,7 @@ export function sandBox(
                 sandbox.log(`subscribeObject: ${JSON.stringify(subs)}`, 'info');
             }
 
-            adapter.subscribeForeignObjects(pattern);
-
+            // No own subscription at the objects DB: the instance is always subscribed to all objects (see getData)
             context.subscriptionsObject.push(subs);
             if (subs.regex) {
                 // the id of a changed object cannot be looked up in the map for a pattern with "*"
@@ -6337,7 +6336,6 @@ export function sandBox(
 
             for (let i = context.subscriptionsObject.length - 1; i >= 0; i--) {
                 if (context.subscriptionsObject[i] === subObject) {
-                    adapter.unsubscribeForeignObjects(subObject.pattern);
                     context.subscriptionsObject.splice(i, 1);
                     // Keep O(1) dispatch map in sync
                     const mapSubs = context.subscriptionsObjectMap.get(subObject.pattern);
@@ -6365,7 +6363,6 @@ export function sandBox(
                     context.subscriptionsObject[i].pattern === subObject.pattern
                 ) {
                     deleted++;
-                    adapter.unsubscribeForeignObjects(subObject.pattern);
                     // Keep O(1) dispatch map in sync
                     const mapSubsP = context.subscriptionsObjectMap.get(subObject.pattern);
                     if (mapSubsP) {
