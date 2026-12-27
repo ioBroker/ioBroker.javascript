@@ -41,6 +41,7 @@ Executes JavaScript, TypeScript Scripts.
 ### **WORK IN PROGRESS**
 * (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
 * (Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
+* (@GermanBluefox) Recipes and the AI chat know the new device types and states of the type-detector 6.4, e.g. presence sensors
 - (Voodoo2man) Made Blockly statement comment wrappers resizable.
 - (Voodoo2man) Fixed: Health now reports missing data points referenced by Blockly triggers
 * (@GermanBluefox) Added: a script can have a start condition: it starts only when the given instances are connected and the given states have a fresh value. The script list shows what a waiting script waits for (#2568)
