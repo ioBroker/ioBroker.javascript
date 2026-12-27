@@ -416,6 +416,87 @@ describe('Test JS', function () {
         });
     });
 
+    it('Test JS: a stopped script with onObject("*") does not cut off the instance from the objects', async function () {
+        this.timeout(60000);
+
+        const watchedId = '0_userdata.0.onObjectAll.watched';
+        const resultId = 'javascript.0.test_on_object_all';
+
+        const setObject = (id, obj) =>
+            new Promise((resolve, reject) => objects.setObject(id, obj, err => (err ? reject(err) : resolve())));
+        const setWatched = name =>
+            setObject(watchedId, {
+                type: 'state',
+                common: { name, type: 'boolean', role: 'indicator', read: true, write: true },
+                native: {},
+            });
+        const buildScript = (name, source, enabled) => ({
+            _id: `script.js.${name}`,
+            type: 'script',
+            common: {
+                name,
+                enabled,
+                verbose: false,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source,
+            },
+            native: {},
+        });
+        const waitForValue = (id, value) =>
+            new Promise((resolve, reject) =>
+                checkValueOfState(id, value, err =>
+                    err
+                        ? states.getState(id, (_err, state) =>
+                              reject(new Error(`${err}: expected "${value}", but it is "${state?.val}"`)),
+                          )
+                        : resolve(),
+                ),
+            );
+
+        await setWatched('first');
+
+        // this script stays: it reports what the instance knows about the object and how often it was called
+        const watcher = buildScript(
+            'test_on_object_all_watcher',
+            `let calls = 0;\n` +
+                `onObject('${watchedId}', () => {\n` +
+                `    calls++;\n` +
+                `    setTimeout(() => setState('test_on_object_all', getObject('${watchedId}').common.name + ' ' + calls, true), 300);\n` +
+                `});\n` +
+                `createState('test_on_object_all', '', () => setState('test_on_object_all', 'ready', true));`,
+            true,
+        );
+        await setObject(watcher._id, watcher);
+        await waitForValue(resultId, 'ready');
+
+        // one call for one change
+        await setWatched('second');
+        await waitForValue(resultId, 'second 1');
+
+        const all = buildScript(
+            'test_on_object_all',
+            `onObject('*', () => {});\n` +
+                `onObject('${watchedId}', () => {});\n` +
+                `createState('test_on_object_all_started', false, () => setState('test_on_object_all_started', true, true));`,
+            true,
+        );
+        await setObject(all._id, all);
+        await waitForValue('javascript.0.test_on_object_all_started', true);
+
+        all.common.enabled = false;
+        await setObject(all._id, all);
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        await setWatched('third');
+        await waitForValue(resultId, 'third 2');
+
+        // the pattern "*" would count as a usage of every state in the tests of getStateUsages
+        for (const id of [all._id, watcher._id]) {
+            await new Promise((resolve, reject) => objects.delObject(id, err => (err ? reject(err) : resolve())));
+        }
+    });
+
     it('Test JS: test creation of state for other instance', function (done) {
         this.timeout(3000);
         // add a script

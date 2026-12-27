@@ -3658,6 +3658,8 @@ class JavaScript extends Adapter {
     }
 
     async getData(): Promise<void> {
+        // This is the only subscription to objects. onObject() of the scripts is served from it, so a script must
+        // never subscribe or unsubscribe objects itself: with onObject('*') it would end this one as it stops.
         await this.subscribeForeignObjectsAsync('*');
 
         if (!this.config.subscribe) {
@@ -4754,7 +4756,6 @@ class JavaScript extends Adapter {
                     if (wildcardPos !== -1) {
                         this.subscriptionsObjectWildcard.splice(wildcardPos, 1);
                     }
-                    this.unsubscribeForeignObjects(sub.pattern);
                 }
             }
         }
