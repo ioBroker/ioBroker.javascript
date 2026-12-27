@@ -1,4 +1,9 @@
 The newest change log is in README.md
+## 10.7.2 (2026-12-09)
+* (@GermanBluefox) Fixed: a callback that was still running when its script was stopped or restarted (e.g. waiting in an `await` for a slow request) could start timers, intervals, schedules and subscriptions afterwards, which ran until the instance restarted. They are now released as well, and code of a stopped script cannot start new ones; the log says so once (#1756)
+* (@GermanBluefox) Fixed: `fs.promises.readdir(dir)` and `require('fs/promises').readdir(dir)` in a script returned `Dirent` objects instead of the file names, unlike Node.js
+* (@agross) Fixed: a TypeScript script that imports from both `rxjs` and `rxjs/operators` did not compile, because the declarations of the package were loaded twice under different paths (#2532)
+
 ## 10.7.1 (2026-12-06)
 * (@GermanBluefox) Fixed: `getState()` returned the cached state itself. Sorting the array of `getState(id).val` sorted the cached value, and every later `getState()` returned it sorted until the instance restarted. Now every call returns a copy. This also fixes `setStateChanged()` writing an unchanged array or object again (#1758)
 * (@GermanBluefox) Fixed: `getState()` with the short ID of an array or object state (without `javascript.0.`) mostly returned its JSON text; now it returns the array or object, as with the full ID

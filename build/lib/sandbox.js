@@ -52,8 +52,11 @@ const wordsMod = __importStar(require("./words"));
 const eventObjMod = __importStar(require("./eventObj"));
 const fbRuntime = __importStar(require("./fb/runtime"));
 const types_1 = require("./fb/types");
+const readiness_1 = require("./readiness");
 const patternCompareFunctions_1 = require("./patternCompareFunctions");
 const SCRIPT_CODE_MARKER = 'script.js.';
+/** How long another instance may take to pause or resume a script. It waits for the onStop() of the script */
+const PAUSE_ANSWER_TIMEOUT = 30_000;
 /**
  * Lets the rejection of an asynchronous API function point to the script that called it.
  *
@@ -264,7 +267,10 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
     let fbModule = null;
     // eslint-disable-next-line prefer-const
     let sandbox;
+    /** Counts the runs and errors of this script. Not for a script that is only executed once by a message */
+    const runStatistics = logCollector ? null : context.runStatistics;
     function errorInCallback(e) {
+        runStatistics?.error(name);
         void adapter.setState(`scriptProblem.${name.substring(SCRIPT_CODE_MARKER.length)}`, {
             val: true,
             ack: true,
@@ -272,6 +278,25 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
         });
         context.logError(name, 'Error in callback:', e);
         context.debugMode && console.log(`error$$${name}$$Exception in callback: ${e}`, Date.now());
+    }
+    /**
+     * Calls the callback of a trigger of the script: this is what counts as one run in the statistics
+     *
+     * @param kind What started the callback
+     * @param call Calls the callback and returns its result
+     */
+    function runTrigger(kind, call) {
+        try {
+            if (runStatistics) {
+                runStatistics.run(name, kind, call);
+            }
+            else {
+                call();
+            }
+        }
+        catch (err) {
+            errorInCallback(err);
+        }
     }
     let stoppedWarned = false;
     /**
@@ -294,6 +319,58 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             adapter.log.debug(`${name}: ${text}`);
         }
         return true;
+    }
+    /**
+     * Pauses or resumes a script. The instance that the script belongs to does it: this one or another one
+     *
+     * @param command what to do, also the name of the message to the other instance
+     * @param scriptName the script, with or without `script.js.`; empty for this script
+     * @param options the options of the pause
+     */
+    function controlPause(command, scriptName, options) {
+        return new Promise((resolve, reject) => {
+            scriptName ||= name;
+            if (typeof scriptName !== 'string') {
+                throw new TypeError(`${command}: invalid name of the script`);
+            }
+            const id = scriptName.startsWith('script.js.') ? scriptName : `script.js.${scriptName}`;
+            const engine = objects[id]?.common?.engine;
+            if (objects[id]?.type !== 'script' || !engine) {
+                throw new Error(`${command}: script "${id}" not found`);
+            }
+            if (sandbox.verbose) {
+                sandbox.log(`${command}(scriptName=${id}, options=${JSON.stringify(options)})`, 'info');
+            }
+            if (debug) {
+                sandbox.log(`${command}(scriptName=${id}) - ${words._('was not executed, while debug mode is active')}`, 'warn');
+                resolve({ paused: false, resumed: false });
+                return;
+            }
+            // like wait(): in a script that paused itself nothing goes on
+            const done = (action) => {
+                if (!script.stopped) {
+                    action();
+                }
+            };
+            if (engine === `system.adapter.${adapter.namespace}`) {
+                (command === 'pauseScript'
+                    ? context.pauseScript(id, options, name)
+                    : context.resumeScript(id).then(resumed => ({ paused: false, resumed }))).then(result => done(() => resolve(result)), err => done(() => reject(err)));
+                return;
+            }
+            const instance = engine.replace('system.adapter.', '');
+            const timeout = setTimeout(() => {
+                script.timeouts.delete(timeout);
+                reject(new Error(`${command}: no answer from ${instance}`));
+            }, PAUSE_ANSWER_TIMEOUT);
+            script.timeouts.add(timeout);
+            adapter.sendTo(instance, command, { script: id, options, by: name }, answer => {
+                clearTimeout(timeout);
+                script.timeouts.delete(timeout);
+                const { result, error } = (answer || {});
+                done(() => (result ? resolve(result) : reject(new Error(error || `${command}: invalid answer`))));
+            });
+        });
     }
     /** Calls a callback of the script; an exception thrown there is reported as an error of the script */
     function callScriptCallback(callback, ...args) {
@@ -1854,11 +1931,11 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 pattern: oPattern,
                 callback: (obj) => {
                     if (typeof callback === 'function') {
-                        try {
+                        if (subs.internal) {
                             callback.call(sandbox, obj);
                         }
-                        catch (err) {
-                            errorInCallback(err);
+                        else {
+                            runTrigger('event', () => callback.call(sandbox, obj));
                         }
                     }
                 },
@@ -2027,7 +2104,10 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                     }
                 };
                 init();
-                sandbox.subscribeObject(enumId, obj => obj && init());
+                const subs = sandbox.subscribeObject(enumId, obj => obj && init());
+                if (subs) {
+                    subs.internal = true;
+                }
             }
             else {
                 sandbox.log(`onEnumMembers: enum with id "${enumId}" doesn't exists`, 'error');
@@ -2087,18 +2167,11 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                         if (withFile && (size || 0) > 0) {
                             adapter
                                 .readFileAsync(id, fileName)
-                                .then(data => {
-                                try {
-                                    callback.call(sandbox, id, fileName, size, data.file, data.mimeType);
-                                }
-                                catch (err) {
-                                    errorInCallback(err);
-                                }
-                            })
+                                .then(data => runTrigger('event', () => callback.call(sandbox, id, fileName, size, data.file, data.mimeType)))
                                 .catch(error => errorInCallback(error));
                         }
                         else {
-                            callback.call(sandbox, id, fileName, size);
+                            runTrigger('event', () => callback.call(sandbox, id, fileName, size));
                         }
                     }
                     catch (err) {
@@ -2169,7 +2242,10 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 let subscription;
                 const handler = (obj) => {
                     subscription && sandbox.unsubscribe(subscription);
-                    typeof cb === 'function' && cb(obj);
+                    if (typeof cb === 'function') {
+                        // an async callback returns a promise: its errors are counted in the statistics
+                        return cb(obj);
+                    }
                 };
                 subscription = sandbox.subscribe(pattern, handler);
                 return subscription;
@@ -2198,7 +2274,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                     sandbox.log(`Cannot schedule "${typeof pattern === 'object' ? JSON.stringify(pattern) : pattern}" because scheduler is not available`, 'error');
                     return null;
                 }
-                const schedule = context.scheduler.add(pattern, sandbox.scriptName, callback);
+                const schedule = context.scheduler.add(pattern, sandbox.scriptName, () => runTrigger('schedule', () => callback.call(sandbox)));
                 if (schedule) {
                     script.wizards.push(schedule);
                     sandbox.__engine.__schedules += 1;
@@ -2282,12 +2358,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                     sandbox.log(`More than ${sandbox.__engine.__schedules} schedules registered. Check your script!`, 'warn');
                 }
                 sandbox.setTimeout(() => {
-                    try {
-                        callback.call(sandbox);
-                    }
-                    catch (err) {
-                        errorInCallback(err);
-                    }
+                    runTrigger('schedule', () => callback.call(sandbox));
                     // Reschedule in 2 seconds
                     sandbox.setTimeout(() => {
                         if (sandbox.__engine.__schedules > 0) {
@@ -2315,14 +2386,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 if (typeof pattern === 'object' && pattern.getDate) {
                     pattern = new Date(pattern);
                 }
-                const schedule = mods.nodeSchedule.scheduleJob(pattern, () => {
-                    try {
-                        callback.call(sandbox);
-                    }
-                    catch (err) {
-                        errorInCallback(err);
-                    }
-                });
+                const schedule = mods.nodeSchedule.scheduleJob(pattern, () => runTrigger('schedule', () => callback.call(sandbox)));
                 if (schedule) {
                     sandbox.__engine.__schedules += 1;
                     if (sandbox.__engine.__schedules %
@@ -2387,12 +2451,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                             }
                             scheduleId = sandbox.schedule(cronExp, () => {
                                 if (typeof callback === 'function') {
-                                    try {
-                                        callback.call(sandbox);
-                                    }
-                                    catch (err) {
-                                        errorInCallback(err);
-                                    }
+                                    return callback.call(sandbox);
                                 }
                             });
                         }
@@ -2417,7 +2476,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             if (ack !== undefined) {
                 triggerDef.ack = ack;
             }
-            sandbox.on(triggerDef, obj => {
+            const subs = sandbox.on(triggerDef, obj => {
                 if (obj?.state?.val) {
                     if (sandbox.verbose) {
                         sandbox.log(`scheduleById(id=${id}): Update with value ${obj.state.val}`, 'info');
@@ -2425,6 +2484,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                     init(obj.state.val.toString());
                 }
             });
+            if (subs) {
+                subs.internal = true;
+            }
         },
         getAstroDate: function (pattern, date, offsetMinutes) {
             if (date === undefined) {
@@ -4784,6 +4846,12 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 }
             });
         },
+        pauseScript: function (scriptName, options) {
+            return controlPause('pauseScript', scriptName, options);
+        },
+        resumeScript: function (scriptName) {
+            return controlPause('resumeScript', scriptName).then(({ resumed }) => !!resumed);
+        },
         isScriptActive: function (scriptName) {
             if (!scriptName.match(/^script\.js\./)) {
                 scriptName = `script.js.${scriptName}`;
@@ -5092,6 +5160,34 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
         sleep: function (ms) {
             return sandbox.wait(ms);
         },
+        waitUntil: function (condition, options) {
+            return sandbox.waitForReady({ ...options, all: Array.isArray(condition) ? condition : [condition] });
+        },
+        waitForReady: function (options) {
+            return new Promise((resolve, reject) => {
+                // like wait(): the promise of a stopped script is never settled
+                if (refusedAfterStop('waitForReady()')) {
+                    return;
+                }
+                if (sandbox.verbose) {
+                    sandbox.log(`waitForReady(${JSON.stringify(options)})`, 'info');
+                }
+                const watchers = (script.readyWatchers ??= new Set());
+                // throws if the options are wrong, and that rejects the promise
+                const watcher = context.watchReadiness(options, {
+                    onReady: () => {
+                        watchers.delete(watcher);
+                        resolve();
+                    },
+                    onTimeout: missing => {
+                        watchers.delete(watcher);
+                        watcher.cancel();
+                        reject(new readiness_1.ReadyTimeoutError(watcher.timeoutMs, missing));
+                    },
+                });
+                watchers.add(watcher);
+            });
+        },
         onObject: function (pattern, callback) {
             return sandbox.subscribeObject(pattern, callback);
         },
@@ -5134,7 +5230,7 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             if (sandbox.verbose) {
                 sandbox.log(`subscribeObject: ${JSON.stringify(subs)}`, 'info');
             }
-            adapter.subscribeForeignObjects(pattern);
+            // No own subscription at the objects DB: the instance is always subscribed to all objects (see getData)
             context.subscriptionsObject.push(subs);
             if (subs.regex) {
                 // the id of a changed object cannot be looked up in the map for a pattern with "*"
@@ -5162,7 +5258,6 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             }
             for (let i = context.subscriptionsObject.length - 1; i >= 0; i--) {
                 if (context.subscriptionsObject[i] === subObject) {
-                    adapter.unsubscribeForeignObjects(subObject.pattern);
                     context.subscriptionsObject.splice(i, 1);
                     // Keep O(1) dispatch map in sync
                     const mapSubs = context.subscriptionsObjectMap.get(subObject.pattern);
@@ -5188,7 +5283,6 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 if (context.subscriptionsObject[i].name &&
                     context.subscriptionsObject[i].pattern === subObject.pattern) {
                     deleted++;
-                    adapter.unsubscribeForeignObjects(subObject.pattern);
                     // Keep O(1) dispatch map in sync
                     const mapSubsP = context.subscriptionsObjectMap.get(subObject.pattern);
                     if (mapSubsP) {
