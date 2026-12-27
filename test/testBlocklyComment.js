@@ -10,7 +10,7 @@
  * Run: mocha test/testBlocklyComment.js --exit
  */
 const assert = require('node:assert').strict;
-const { createBlocklyEnvironment, runInEnvironment } = require('./blockly/env');
+const { createBlocklyEnvironment, installMultilineField } = require('./blockly/env');
 
 describe('Blockly comment block', function () {
     // Loading Blockly plus the block definitions into jsdom is not instant
@@ -26,14 +26,7 @@ describe('Blockly comment block', function () {
         env = createBlocklyEnvironment();
         Blockly = env.Blockly;
 
-        // The multiline field is installed by `initBlockly()`, not by `loadOwnBlocks()`, so the
-        // corpus environment does not have it
-        runInEnvironment(
-            env,
-            `import { FieldMultilineInput } from './field-multilineinput/src/field_multilineinput';
-             window.Blockly.fieldRegistry.register('field_multilinetext', FieldMultilineInput);
-             window.Blockly.FieldMultilineInput = FieldMultilineInput;\n`,
-        );
+        installMultilineField(env);
 
         const container = env.window.document.createElement('div');
         container.style.width = '800px';
@@ -60,6 +53,46 @@ describe('Blockly comment block', function () {
     it('builds the comment block from the multiline field', () => {
         assert.ok(field instanceof Blockly.FieldMultilineInput);
         assert.ok(field.textGroup, 'the field has no text group');
+    });
+
+    it('focuses the statement resize handle on pointer click and supports arrow keys', () => {
+        const wrapper = workspace.newBlock('comment_statement');
+        const next = workspace.newBlock('comment');
+        wrapper.initSvg();
+        next.initSvg();
+        wrapper.render();
+        next.render();
+        wrapper.nextConnection.connect(next.previousConnection);
+        const grip = wrapper.getInput('RESIZE').fieldRow[0].getSvgRoot();
+        const pointer = type =>
+            new env.window.PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+                pointerId: 1,
+                pointerType: 'mouse',
+                isPrimary: true,
+                clientY: 10,
+            });
+        try {
+            grip.dispatchEvent(pointer('pointerdown'));
+            env.window.dispatchEvent(pointer('pointerup'));
+            assert.equal(env.window.document.activeElement, grip, 'click must focus the grip');
+            grip.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+            assert.equal(wrapper.getInputTargetBlock('STACK'), next);
+            grip.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+            assert.equal(wrapper.getNextBlock(), next);
+        } finally {
+            Blockly.Events.disable();
+            try {
+                if (next.workspace) {
+                    next.dispose(false);
+                }
+                wrapper.dispose(false);
+            } finally {
+                Blockly.Events.enable();
+            }
+        }
     });
 
     describe('text colour', () => {

@@ -1,0 +1,41 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <block type="pause_script">
+    <field name="OID">script.js.common.Garage</field>
+    <field name="DELAY">1,5</field>
+    <field name="UNIT">min</field>
+    <field name="REASON">It's a party</field>
+    <statement name="UNTIL">
+      <block type="timeouts_ready_value">
+        <field name="OID">alias.0.garage.open</field>
+        <field name="OP">equals</field>
+        <field name="VALUE">false</field>
+        <next>
+          <block type="timeouts_ready_value">
+            <field name="OID">alias.0.temperature</field>
+            <field name="OP">min</field>
+            <field name="VALUE">-5,5</field>
+            <next>
+              <block type="timeouts_ready_value">
+                <field name="OID">alias.0.mode</field>
+                <field name="OP">equals</field>
+                <field name="VALUE">home</field>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <next>
+      <block type="pause_script">
+        <field name="OID">script.js.common.Garage</field>
+        <field name="DELAY">10</field>
+        <field name="UNIT">sec</field>
+        <next>
+          <block type="resume_script">
+            <field name="OID">script.js.common.Garage</field>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

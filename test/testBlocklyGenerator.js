@@ -12,7 +12,13 @@ const assert = require('node:assert').strict;
 const { join } = require('node:path');
 const { existsSync, readdirSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { createBlocklyEnvironment, BLOCKLY_DIR, MODULES_DIR, BLOCK_ORDER } = require('./blockly/env');
+const {
+    createBlocklyEnvironment,
+    installMultilineField,
+    BLOCKLY_DIR,
+    MODULES_DIR,
+    BLOCK_ORDER,
+} = require('./blockly/env');
 const { buildSnapshots, readSnapshots, PLUGIN_BLOCKS } = require('./blockly/snapshot');
 const { buildCorpus } = require('./blockly/corpus');
 
@@ -49,6 +55,7 @@ describe('Blockly code generation', function () {
 
     before(() => {
         env = createBlocklyEnvironment();
+        installMultilineField(env);
         generated = buildSnapshots(env);
         stored = readSnapshots();
     });
@@ -221,6 +228,105 @@ describe('Blockly code generation', function () {
             EXPECTED_GROUPS.slice().sort(),
             'a group is not listed in EXPECTED_GROUPS, so its snapshot would never be compared',
         );
+    });
+
+    describe('inline comment value block', () => {
+        function generatedValue(comment, value = '42') {
+            const workspace = new env.Blockly.Workspace();
+            const wrapper = workspace.newBlock('comment_inline');
+            const child = workspace.newBlock('math_number');
+            wrapper.setFieldValue(comment, 'COMMENT');
+            child.setFieldValue(value, 'NUM');
+            wrapper.getInput('VALUE').connection.connect(child.outputConnection);
+
+            try {
+                const result = env.Blockly.JavaScript.blockToCode(wrapper);
+                return Array.isArray(result) ? result[0] : result;
+            } finally {
+                workspace.dispose();
+            }
+        }
+
+        it('uses a multiline comment field', () => {
+            const workspace = new env.Blockly.Workspace();
+            try {
+                const wrapper = workspace.newBlock('comment_inline');
+                assert.ok(wrapper.getField('COMMENT') instanceof env.Blockly.FieldMultilineInput);
+            } finally {
+                workspace.dispose();
+            }
+        });
+
+        it('preserves trigger warnings through inline comment wrappers', () => {
+            for (const type of ['get_value', 'get_value_var', 'get_object']) {
+                const workspace = new env.Blockly.Workspace();
+                try {
+                    const trigger = workspace.newBlock('on_ext');
+                    trigger.updateShape_();
+                    const wrapper = workspace.newBlock('comment_inline');
+                    const value = workspace.newBlock(type);
+                    const warnings = [];
+                    value.setWarningText = text => warnings.push(text);
+                    wrapper.getInput('VALUE').connection.connect(value.outputConnection);
+                    trigger.getInput('OID0').connection.connect(wrapper.outputConnection);
+                    value.onchange();
+                    assert.ok(warnings.at(-1), `${type} should warn when wrapped under a trigger`);
+                } finally {
+                    workspace.dispose();
+                }
+            }
+        });
+
+        it('passes through the connected value', () => {
+            const code = generatedValue('example');
+            assert.equal(new Function(`return ${code};`)(), 42);
+        });
+
+        it('keeps comment delimiters and newlines from breaking generated JavaScript', () => {
+            const code = generatedValue('first */ second\nnext\r\nlast');
+            assert.equal(code, '(/* first * / second\nnext\r\nlast */ 42)');
+            assert.equal(new Function(`return ${code};`)(), 42);
+        });
+    });
+
+    describe('statement comment wrapper', () => {
+        it('emits its comment before the wrapped statement sequence and preserves execution', () => {
+            const workspace = new env.Blockly.Workspace();
+            const before = workspace.newBlock('debug');
+            const wrapper = workspace.newBlock('comment_statement');
+            const first = workspace.newBlock('debug');
+            const second = workspace.newBlock('debug');
+            const after = workspace.newBlock('debug');
+            const statements = [before, first, second, after];
+            const values = statements.map(() => workspace.newBlock('math_number'));
+            wrapper.setFieldValue('first line\nsecond line', 'COMMENT');
+            statements.forEach((statement, index) => {
+                statement.setFieldValue('info', 'Severity');
+                values[index].setFieldValue(String(index), 'NUM');
+                statement.getInput('TEXT').connection.connect(values[index].outputConnection);
+            });
+            before.nextConnection.connect(wrapper.previousConnection);
+            wrapper.getInput('STACK').connection.connect(first.previousConnection);
+            first.nextConnection.connect(second.previousConnection);
+            wrapper.nextConnection.connect(after.previousConnection);
+            env.window.scripts = { blocklyWorkspace: workspace };
+
+            try {
+                const code = env.Blockly.JavaScript.workspaceToCode(workspace);
+                assert.ok(code.indexOf('// first line') < code.indexOf('console.info(1)'));
+                assert.ok(
+                    code.includes('// second line\nconsole.info(1);'),
+                    'wrapped statements should not be indented',
+                );
+                assert.equal((code.match(/console\.info/g) || []).length, 4);
+
+                const calls = [];
+                new Function('console', code)({ info: value => calls.push(value) });
+                assert.deepEqual(calls, [0, 1, 2, 3]);
+            } finally {
+                workspace.dispose();
+            }
+        });
     });
 
     describe('custom function parameters', () => {

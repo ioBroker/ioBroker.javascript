@@ -56,6 +56,7 @@
         - [Clear delayed execution](#clear-delayed-execution)
         - [Execution by interval](#execution-by-interval)
         - [Stop execution by interval](#stop-execution-by-interval)
+        - [Warten, bis bereit](#warten-bis-bereit)
     - [Logic](#logic)
         - [If else block](#if-else-block)
         - [Comparision block](#comparision-block)
@@ -459,9 +460,11 @@ Man kann 4 verschiedene Schweregrade für die Nachrichten definieren:
 ### Kommentar
 ![Comment](img/system_comment_en.png)
 
-Einen Kommentar zum Skript hinzufügen um es später besser verstehen zu können.
+Mit dem Anweisungs-Kommentarblock lässt sich der Code besser verständlich machen. Er kann zwischen Anweisungsblöcke eingefügt werden und verändert die Skriptausführung nicht.
 
-Der Block macht gar nichts, es ist nur ein Kommentar.
+Mit dem vertikalen Anweisungs-Wrapper lässt sich eine ganze Folge von Anweisungen kommentieren. Der Block enthält die Anweisungsfolge und gibt den Kommentar vor dem eingeschlossenen Code aus, ohne dessen Ausführung zu verändern. Ziehe den Griff am unteren Rand nach unten, um nachfolgende Anweisungen aufzunehmen, oder nach oben, um Anweisungen freizugeben. Die Hervorhebung zeigt vor dem Loslassen, welche Blöcke verschoben werden. Klicke alternativ auf den Griff (oder fokussiere ihn mit Tab), und bediene ihn mit den Pfeiltasten nach oben und unten. Anweisungsreihenfolge, verschachtelte Blöcke und Skriptausführung bleiben unverändert; jede Größenänderung lässt sich in einem Schritt rückgängig machen. Deaktivierte Wrapper können nicht vergrößert oder verkleinert werden, da sich sonst die Skriptausführung ändern könnte.
+
+Für einen Kommentar innerhalb eines Werteingangs den Inline-Kommentar-Wrapper verwenden. Das Kommentarfeld unterstützt mehrere Zeilen. Der Wrapper umschließt einen vorhandenen Wert und gibt ihn unverändert weiter; das erzeugte Skript verhält sich daher gleich.
 
 
 &nbsp;
@@ -2219,6 +2222,59 @@ Similar to timeout block you can set unique interval name too.
 ![Stop execution by interval](img/timeouts_interval_clear_en.png)
 
 With the help of this block you can cancel periodically execution of interval block by its name.
+
+### Warten, bis bereit
+Wartet, bis Instanzen verbunden sind und Datenpunkte einen brauchbaren Wert haben, z.B. nach einem Neustart. Die Bedingungen kommen in den oberen Teil des Blocks:
+
+- **Instanz** - die Instanz läuft und ist, wenn angehakt, verbunden (`info.connection`)
+- **Datenpunkt** - der Datenpunkt hat einen Wert guter Qualität, der, wenn angehakt, bestätigt und nicht älter als die angegebene Zeit ist (0 = beliebig alt). Ein aktualisierter Wert gilt auch dann als frisch, wenn er sich nicht geändert hat.
+
+- **Datenpunkt = / ≥ / ≤** - der Datenpunkt hat diesen Wert (`true`, `false`, eine Zahl oder ein Text) oder eine Zahl in diesem Bereich
+
+Alle Bedingungen müssen gleichzeitig erfüllt sein, und zwar ohne Unterbrechung für die Zeit bei "erfüllt seit mindestens". Dann werden die Blöcke bei "wenn bereit" ausgeführt. Passiert das nicht innerhalb des Zeitlimits, kommt eine Warnung mit den fehlenden Bedingungen ins Log, und die Blöcke bei "wenn nicht rechtzeitig" werden ausgeführt. Mit dem Zeitlimit 0 wartet der Block unbegrenzt.
+
+Wie beim Block "Pause" müssen auch die Blöcke darunter warten.
+
+Generierter Code:
+```
+if (await waitForReady({
+  all: [
+    { instance: 'modbus.0', connected: true },
+    { id: 'alias.0.battery.soc', ack: true, q: 0, maxAgeMs: 30000 },
+  ],
+  stableMs: 2000,
+  timeoutMs: 60000,
+}).then(() => true, e => {
+  if (e.code !== 'ERR_READY_TIMEOUT') {
+    throw e;
+  }
+  log(e.message, 'warn');
+  return false;
+})) {
+  // when ready
+} else {
+  // if not in time
+}
+```
+
+Soll das ganze Skript warten, ist die [Startbedingung](javascript.md#startbedingung-eines-skripts) besser geeignet: Sie braucht keinen Block.
+
+### Skript pausieren und Skript fortsetzen
+"Skript pausieren" aus der Gruppe "System" stoppt ein Skript und startet es wieder, wenn die Zeit um ist oder die Bedingungen erfüllt sind, je nachdem, was zuerst eintritt. Die Bedingungen sind dieselben Blöcke wie bei [Warten, bis bereit](#warten-bis-bereit). Mit der Zeit 0 zählen nur die Bedingungen. "Skript fortsetzen" beendet die Pause sofort.
+
+Erzeugter Code:
+```
+await pauseScript('script.js.common.Garage', {
+  durationMs: 2700000,
+  until: [
+    { id: 'alias.0.garage.open', q: 0, equals: false },
+  ],
+  stableMs: 2000,
+  reason: 'Party',
+});
+```
+
+Was währenddessen mit dem Skript passiert, steht bei [pauseScript](javascript.md#pausescript).
 
 
 &nbsp;

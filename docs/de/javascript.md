@@ -77,6 +77,8 @@
     - [startScriptAsync](#startscriptasync)
     - [stopScript](#stopscript)
     - [stopScriptAsync](#stopscriptasync)
+    - [pauseScript](#pausescript)
+    - [resumeScript](#resumescript)
     - [isScriptActive](#isscriptactive)
     - [name](#scriptname)
     - [instance](#instance)
@@ -89,6 +91,9 @@
     - [onLogUnregister](#onlogunregister)
     - [wait](#wait)
     - [sleep](#sleep)
+    - [waitForReady](#waitforready)
+        - [Startbedingung eines Skripts](#startbedingung-eines-skripts)
+    - [waitUntil](#waituntil)
     - [httpGet](#httpget)
     - [httpPost](#httppost)
     - [createTempFile](#createtempfile)
@@ -1839,6 +1844,50 @@ Wenn stopScript ohne Argumente aufgerufen wird, stoppt sich das Skript selbst:
 stopScript();
 ```
 
+### pauseScript
+Stoppt ein Skript und startet es später wieder: nach einer Zeit, wenn eine Bedingung erfüllt ist oder mit dem, was zuerst eintritt.
+
+```js
+await pauseScript('script.js.common.Garage', { durationMs: 45 * 60000, reason: 'Party' });
+
+await pauseScript('script.js.common.Garage', {
+    until: { id: 'alias.0.garage.open', equals: false },
+    stableMs: 2000,
+    durationMs: 45 * 60000, // spätestens
+});
+```
+
+Das Ergebnis ist `{ paused: true }`. Sind die Bedingungen schon erfüllt, wird das Skript weder gestoppt noch neu gestartet, und das Ergebnis ist `{ paused: false, alreadyMet: true }`.
+
+Optionen, mindestens `durationMs` oder `until` ist nötig:
+
+- `durationMs` - nach dieser Zeit startet das Skript wieder
+- `until` - eine Bedingung wie bei [waitForReady](#waitforready) oder ein Array von Bedingungen, die gleichzeitig erfüllt sein müssen. Solange der Wert eines Datenpunkts nicht bekannt ist, ist die Bedingung nicht erfüllt
+- `stableMs` - so lange müssen die Bedingungen ohne Unterbrechung erfüllt sein, z.B. bei einem prellenden Kontakt. Standard: `0`
+- `timeoutMs` - das Zeitlimit für die Bedingungen. Standard: kein Limit
+- `onTimeout` - was dann passiert: `'stayPaused'` (Standard) schreibt eine Warnung ins Log und in den System-Health des Admin, und das Skript wartet weiter auf seine Bedingungen; `'resume'` startet das Skript trotzdem
+- `reason` - ein Text, der im Editor angezeigt wird
+
+Im Editor geht dasselbe mit der Uhr in der Werkzeugleiste. Solange ein Skript pausiert ist, zeigt die Werkzeugleiste die Restzeit und "Jetzt fortsetzen" und die Skriptliste eine Uhr. Alle Pausen stehen als JSON im Datenpunkt `javascript.X.info.pausedScripts`.
+
+Gut zu wissen:
+
+- Pausiert ist nicht deaktiviert: `javascript.X.scriptEnabled.*` bleibt `true`. Wer das Skript deaktiviert, beendet die Pause, und das Skript startet nicht mehr. Auch ein Neustart von Hand beendet die Pause.
+- Die Pause übersteht einen Neustart der Instanz und des Hosts. Das Ende ist ein Zeitpunkt: Wurde er inzwischen erreicht, startet das Skript zusammen mit der Instanz.
+- Eine neue Pause ersetzt die alte.
+- Das Skript startet von vorn: Lokale Variablen gehen verloren, und die Initialisierung läuft erneut. Auslöser und Zeitpläne in der Zwischenzeit werden nicht nachgeholt.
+- Hat das Skript eine [Startbedingung](#startbedingung-eines-skripts), muss sie auch nach der Pause erfüllt sein.
+- Ein Skript, das während der Pause gespeichert wird, bleibt pausiert und startet später mit dem neuen Quelltext. Wird es umbenannt oder verschoben, geht die Pause verloren, und es startet sofort.
+- Pausieren ist dasselbe wie Stoppen: Timer, Zeitpläne und Abonnements werden entfernt, und `onStop` wird aufgerufen. Schon gesendete Befehle, z.B. an ein Gerät oder mit `exec`, werden nicht zurückgenommen, und eine asynchrone Funktion, die in diesem Moment läuft, kann einen begonnenen Schritt noch beenden.
+- Ein Skript kann sich selbst pausieren. Nichts nach dieser Zeile wird ausgeführt.
+
+### resumeScript
+Beendet die Pause eines Skripts und startet es. Das Ergebnis ist `false`, wenn es nicht pausiert war.
+
+```js
+await resumeScript('script.js.common.Garage');
+```
+
 ### isScriptActive
 ```js
 isScriptActive('scriptName');
@@ -1863,6 +1912,65 @@ await wait(1000);
 
 ### sleep
 Wie [wait](#wait)
+
+### waitForReady
+Wartet, bis Instanzen verbunden sind und Datenpunkte einen brauchbaren Wert haben. Eine laufende Instanz allein sagt das nicht aus: Nach einem Neustart kann die Verbindung noch fehlen, und die Datenpunkte haben noch die Werte von vorher.
+
+```js
+try {
+    await waitForReady({
+        all: [
+            { instance: 'modbus.0' },
+            { id: 'alias.0.battery.soc', ack: true, q: 0, maxAgeMs: 30000, min: 0, max: 100 },
+        ],
+        stableMs: 2000,
+        timeoutMs: 60000,
+    });
+    log('Die Batterie kann verwendet werden');
+} catch (e) {
+    if (e.code !== 'ERR_READY_TIMEOUT') {
+        throw e;
+    }
+    // e.missing ist die Liste der nicht erfüllten Bedingungen, jeweils mit Grund
+    log(e.message, 'warn');
+}
+```
+
+Alle Bedingungen in `all` müssen gleichzeitig erfüllt sein:
+
+- `{ instance: 'modbus.0' }` - die Instanz läuft und ist verbunden (`modbus.0.info.connection`). Manche Instanzen haben diesen Datenpunkt nicht; dann ist nicht erkennbar, ob sie verbunden sind, und die Bedingung wird nie erfüllt. Mit `connected: false` genügt es, dass die Instanz läuft, oder man nimmt einen ihrer Datenpunkte als Bedingung.
+- `{ id: 'alias.0.battery.soc' }` - der Datenpunkt hat einen Wert. `0`, `false` und ein leerer Text sind Werte, `null` nicht. Zusätzlich kann verlangt werden:
+    - `ack` - `true`: der Wert ist vom Gerät bestätigt, `false`: er ist ein Befehl
+    - `q` - die Qualität, `0` ist gut
+    - `maxAgeMs` - die letzte Aktualisierung darf nicht älter sein. Es zählt `ts`: Auch ein Wert, der aktualisiert wurde und gleich geblieben ist, ist frisch
+    - `equals` - der Wert ist genau dieser
+    - `min`, `max` - der Wert ist eine Zahl in diesem Bereich
+
+Optionen:
+
+- `stableMs` - alle Bedingungen müssen so lange ohne Unterbrechung erfüllt sein, z.B. wenn eine Verbindung kommt und geht. Standard: `0`
+- `timeoutMs` - nach dieser Zeit wird das Promise mit einem Fehler mit dem `code` `ERR_READY_TIMEOUT` und der Liste `missing` abgelehnt. Standard: kein Limit
+
+Sind die Bedingungen schon erfüllt, geht es sofort weiter. Die Funktion wartet einmal: Fällt die Verbindung später weg, passiert nichts. Wird das Skript gestoppt, während es wartet, läuft es nicht weiter.
+
+#### Startbedingung eines Skripts
+Auch ein ganzes Skript kann so warten: Mit der Sanduhr in der Werkzeugleiste des Editors legt man fest, was verfügbar sein muss, bevor die erste Zeile des Skripts ausgeführt wird. Der Quelltext muss dafür nicht geändert werden.
+
+- Solange das Skript wartet, zeigt die Skriptliste eine Sanduhr. Ihr Tooltip nennt die nicht erfüllten Bedingungen. Dasselbe steht als JSON im Datenpunkt `javascript.X.info.waitingScripts`.
+- Nach dem Zeitlimit (standardmäßig 60 Sekunden) wartet das Skript entweder weiter, mit einer Warnung im Log und im System-Health des Admin, oder es wird gar nicht gestartet.
+- Das Skript startet einmal. Fällt später eine Bedingung weg, läuft es weiter.
+- Globale Skripte haben keine Startbedingung, und der Debugger beachtet sie nicht.
+- Zwei Skripte dürfen nicht auf Datenpunkte warten, die nur das jeweils andere schreibt: Keines von beiden würde starten.
+
+### waitUntil
+Lässt einen Ablauf des Skripts warten, bis eine Bedingung erfüllt ist. Die anderen Auslöser und Timer des Skripts bleiben aktiv, und lokale Variablen bleiben erhalten. Um das ganze Skript zu pausieren, dient [pauseScript](#pausescript).
+
+```js
+await waitUntil({ id: 'alias.0.garage.open', equals: false }, { stableMs: 2000 });
+log('Die Garage ist zu');
+```
+
+Das erste Argument ist eine Bedingung wie bei [waitForReady](#waitforready) oder ein Array von Bedingungen, die gleichzeitig erfüllt sein müssen. Auch die Optionen `stableMs` und `timeoutMs` und der Fehler nach dem Zeitlimit sind dieselben. Einen Neustart des Skripts übersteht der Ablauf nicht.
 
 ### messageTo
 ```js

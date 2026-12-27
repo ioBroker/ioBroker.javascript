@@ -15,11 +15,30 @@
  * both of which are installed *after* this file. That works because the lookup happens inside
  * `init()`, i.e. when a block is created, not while this module installs.
  */
-import { Blocks, FieldCheckbox, FieldDropdown, FieldTextInput, Msg, type Block, type Field } from 'blockly/core';
+import {
+    Blocks,
+    FieldCheckbox,
+    FieldDropdown,
+    FieldTextInput,
+    Msg,
+    inputs,
+    type Block,
+    type Field,
+} from 'blockly/core';
 import { javascriptGenerator, Order } from 'blockly/javascript';
 
 import { FieldOID } from './field_oid';
-import { isTrue, objectNameById, quote, toMilliseconds } from './helpers';
+import { CommentResizeField } from './comment_resize';
+import {
+    decimalDelayCode,
+    isTrue,
+    objectNameById,
+    quote,
+    READY_CONDITION,
+    readyConditions,
+    secondsCode,
+    toMilliseconds,
+} from './helpers';
 
 /** A block whose shape follows the "with delay" checkbox */
 type DelayedBlock = Block & {
@@ -62,9 +81,17 @@ export function install(): void {
     /** Whether an attribute is read off the object instead of the state */
     const isObjectAttr = (attr: string): boolean => attr === 'type' || attr.startsWith('common.');
 
+    const getParentIgnoringInlineComments = (block: Block): Block | null => {
+        let parent = block.getParent();
+        while (parent?.type === 'comment_inline') {
+            parent = parent.getParent();
+        }
+        return parent;
+    };
+
     /** Warns when the block hangs directly under a trigger, where its value would be misleading */
     const warnOnTriggerParent = function (this: Block): void {
-        const parent = this.getParent();
+        const parent = getParentIgnoringInlineComments(this);
 
         if (parent && Blockly.System.WARNING_PARENTS.includes(parent.type)) {
             this.setWarningText(translate('false_connection_trigger_warning'), this.id);
@@ -286,6 +313,62 @@ export function install(): void {
 
     javascriptGenerator.forBlock['comment'] = function (block: Block): string {
         return `${javascriptGenerator.prefixLines(block.getFieldValue('COMMENT'), '// ')}\n`;
+    };
+
+    // --- statement comment wrapper --------------------------------------
+    Blockly.System.blocks['comment_statement'] = '<block type="comment_statement"></block>';
+
+    Blocks['comment_statement'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput('COMMENT').appendField(
+                new Blockly.FieldMultilineInput(translate('comment')) as unknown as Field,
+                'COMMENT',
+            );
+            this.appendStatementInput('STACK');
+            this.appendDummyInput('RESIZE')
+                .setAlign(inputs.Align.CENTRE)
+                .appendField(new CommentResizeField(translate('comment_statement_resize')));
+
+            this.setInputsInline(false);
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+            this.setColour('#FFFF00');
+            this.setTooltip(translate('comment_statement_tooltip'));
+        },
+    };
+
+    javascriptGenerator.forBlock['comment_statement'] = function (block: Block): string {
+        const comment = javascriptGenerator.prefixLines(block.getFieldValue('COMMENT'), '// ');
+        const first = block.getInputTargetBlock('STACK');
+        const code = first ? javascriptGenerator.blockToCode(first) : '';
+        const statements = typeof code === 'string' ? code : code[0];
+
+        return `${comment}\n${statements}`;
+    };
+
+    // --- inline comment --------------------------------------------------
+    Blockly.System.blocks['comment_inline'] = '<block type="comment_inline"></block>';
+
+    Blocks['comment_inline'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput().appendField(
+                new Blockly.FieldMultilineInput(translate('comment')) as unknown as Field,
+                'COMMENT',
+            );
+            this.appendValueInput('VALUE').setCheck(null);
+
+            this.setInputsInline(true);
+            this.setOutput(true);
+            this.setColour('#FFFF00');
+            this.setTooltip(translate('comment_inline_tooltip'));
+        },
+    };
+
+    javascriptGenerator.forBlock['comment_inline'] = function (block: Block): [string, Order] {
+        const comment = String(block.getFieldValue('COMMENT') ?? '').replace(/\*\//g, '* /');
+        const value = javascriptGenerator.valueToCode(block, 'VALUE', Order.NONE) || 'undefined';
+
+        return [`(/* ${comment} */ ${value})`, Order.ATOMIC];
     };
 
     // --- control -----------------------------------------------------------
@@ -802,7 +885,7 @@ export function install(): void {
 
         /** Warn about a trigger parent, and about the blocks that expect a plain ID instead */
         onchange: function (this: Block): void {
-            const parent = this.getParent();
+            const parent = getParentIgnoringInlineComments(this);
 
             if (parent && Blockly.System.WARNING_PARENTS.includes(parent.type)) {
                 this.setWarningText(translate('false_connection_trigger_warning'), this.id);
@@ -1089,6 +1172,90 @@ export function install(): void {
 
     javascriptGenerator.forBlock['control_script'] = function (block: Block): string {
         return `await ${block.getFieldValue('ACTION')}(${quote(block.getFieldValue('OID'))});\n`;
+    };
+
+    // --- pause script -------------------------------------------------------------
+    Blockly.System.blocks['pause_script'] =
+        '<block type="pause_script">' +
+        '  <field name="DELAY">45</field>' +
+        '  <field name="UNIT">min</field>' +
+        '  <field name="STABLE">2</field>' +
+        '</block>';
+
+    Blocks['pause_script'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput('OID')
+                .appendField(translate('pause_script'))
+                .appendField(new FieldOID(translate('select_id'), 'script'), 'OID');
+
+            this.appendDummyInput('DURATION')
+                .appendField(translate('pause_script_for'))
+                .appendField(new FieldTextInput('45'), 'DELAY')
+                .appendField(
+                    new FieldDropdown([
+                        [translate('timeouts_settimeout_min'), 'min'],
+                        [translate('timeouts_settimeout_sec'), 'sec'],
+                    ]),
+                    'UNIT',
+                );
+
+            this.appendStatementInput('UNTIL').setCheck(READY_CONDITION).appendField(translate('pause_script_until'));
+            this.appendDummyInput()
+                .appendField(translate('timeouts_wait_ready_stable'))
+                .appendField(new FieldTextInput('2'), 'STABLE')
+                .appendField(translate('timeouts_settimeout_sec'));
+            this.appendDummyInput().appendField(translate('pause_script_reason')).appendField(new FieldTextInput(''), 'REASON');
+
+            this.setInputsInline(false);
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+
+            this.setColour(Blockly.System.HUE);
+
+            this.setTooltip(translate('pause_script_tooltip'));
+            this.setHelpUrl(getHelp('pause_script_help'));
+        },
+    };
+
+    javascriptGenerator.forBlock['pause_script'] = function (block: Block): string {
+        const indent = javascriptGenerator.INDENT;
+        const duration = decimalDelayCode(block.getFieldValue('DELAY'), block.getFieldValue('UNIT'));
+        const conditions = readyConditions(block, 'UNTIL').map(code => `${indent.repeat(2)}${code},\n`);
+        const reason = block.getFieldValue('REASON');
+
+        return (
+            `await pauseScript(${quote(block.getFieldValue('OID'))}, {\n` +
+            (duration === '0' ? '' : `${indent}durationMs: ${duration},\n`) +
+            (conditions.length
+                ? `${indent}until: [\n${conditions.join('')}${indent}],\n` +
+                  `${indent}stableMs: ${secondsCode(block.getFieldValue('STABLE'))},\n`
+                : '') +
+            (reason ? `${indent}reason: ${quote(reason)},\n` : '') +
+            '});\n'
+        );
+    };
+
+    // --- resume script ------------------------------------------------------------
+    Blockly.System.blocks['resume_script'] = '<block type="resume_script"></block>';
+
+    Blocks['resume_script'] = {
+        init: function (this: Block): void {
+            this.appendDummyInput('OID')
+                .appendField(translate('resume_script'))
+                .appendField(new FieldOID(translate('select_id'), 'script'), 'OID');
+
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+
+            this.setColour(Blockly.System.HUE);
+
+            this.setTooltip(translate('resume_script_tooltip'));
+            this.setHelpUrl(getHelp('pause_script_help'));
+        },
+    };
+
+    javascriptGenerator.forBlock['resume_script'] = function (block: Block): string {
+        return `await resumeScript(${quote(block.getFieldValue('OID'))});\n`;
     };
 
     // --- regex --------------------------------------------------

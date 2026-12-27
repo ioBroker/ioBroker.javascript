@@ -112,6 +112,20 @@ function runInEnvironment(env, contents, resolveDir = PLUGINS_DIR) {
 }
 
 /**
+ * Installs the multiline field used by the System comment blocks, matching `initBlockly()`.
+ *
+ * @param {ReturnType<typeof createBlocklyEnvironment>} env
+ */
+function installMultilineField(env) {
+    runInEnvironment(
+        env,
+        `import { FieldMultilineInput } from './field-multilineinput/src/field_multilineinput';
+         window.Blockly.fieldRegistry.register('field_multilinetext', FieldMultilineInput);
+         window.Blockly.FieldMultilineInput = FieldMultilineInput;\n`,
+    );
+}
+
+/**
  * Creates a browser-like window with Blockly and all ioBroker blocks loaded.
  *
  * @returns {{
@@ -265,6 +279,7 @@ function createBlocklyEnvironment() {
 module.exports = {
     createBlocklyEnvironment,
     runInEnvironment,
+    installMultilineField,
     BLOCKLY_DIR,
     MODULES_DIR,
     PLUGINS_DIR,
