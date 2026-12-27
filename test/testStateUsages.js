@@ -150,6 +150,40 @@ describe('Test state usages', function () {
             ]);
         });
 
+        it('recognizes the literal trigger IDs in Blockly concat chains', function () {
+            const usages = analyzeSource(
+                [
+                    "on({ id: [].concat(['a.0.x']).concat(['a.0.y', 'a.0.*']).concat('local'), change: 'ne' }, cb);",
+                    "on({ id: ['a.0.start'].concat(dynamicIds).concat(['a.0.end']), change: 'ne' }, cb);",
+                ].join('\n'),
+                'Blockly',
+            );
+            assert.deepEqual(usages, [
+                { id: 'a.0.x', access: 'trigger', line: 1 },
+                { id: 'a.0.y', access: 'trigger', line: 1 },
+                { id: 'a.0.*', pattern: true, access: 'trigger', line: 1 },
+                { id: 'local', access: 'trigger', line: 1 },
+                { id: 'a.0.start', access: 'trigger', line: 2 },
+                { id: 'a.0.end', access: 'trigger', line: 2 },
+            ]);
+        });
+
+        it('does not classify IDs in arbitrary or computed calls as fixed trigger IDs', function () {
+            const usages = analyzeSource(
+                [
+                    "on({ id: dynamicIds.concat(['a.0.unknown']) }, cb);",
+                    "on({ id: [].concat(compute('a.0.input')).concat(['a.0.fixed']) }, cb);",
+                    "on({ id: ['a.0.mapped'].map(transform) }, cb);",
+                ].join('\n'),
+            );
+            assert.deepEqual(usages, [
+                { id: 'a.0.unknown', line: 1 },
+                { id: 'a.0.fixed', access: 'trigger', line: 2 },
+                { id: 'a.0.input', line: 2 },
+                { id: 'a.0.mapped', line: 3 },
+            ]);
+        });
+
         it('takes no cron rule for an ID', function () {
             assert.deepEqual(analyzeSource("on('*/5 * * * *', cb); schedule('0 7 * * *', cb);"), []);
         });
@@ -217,6 +251,32 @@ describe('Test state usages', function () {
                     link: '#tab-javascript/script/script.js.common.Light/1',
                 },
             ]);
+        });
+
+        it('retains a Blockly trigger as a static reference after its object is deleted', function () {
+            const id = '0_userdata.0.mode';
+            const scriptId = 'script.js.common.Block';
+            const scripts = [
+                script(scriptId, "on({ id: [].concat(['0_userdata.0.mode']), change: 'lt' }, cb);", {
+                    engineType: 'Blockly',
+                }),
+            ];
+            const cache = new ScriptUsageCache();
+            const subscriptions = [{ scriptId, id }];
+            const before = collect(scripts, { cache, subscriptions });
+            const after = collect(scripts, { cache, subscriptions, exists: () => false });
+            assert.deepEqual(after, before);
+            assert.deepEqual(after, [
+                {
+                    id,
+                    access: ['trigger'],
+                    where: ['common', 'Block'],
+                    objectId: scriptId,
+                    link: '#tab-javascript/script/script.js.common.Block',
+                },
+            ]);
+            // A stopped subscription must not hide a missing reference from Health either.
+            assert.deepEqual(collect(scripts, { cache, exists: () => false }), after);
         });
 
         it('makes relative IDs ones of the instance and keeps only the strings of existing objects', function () {
