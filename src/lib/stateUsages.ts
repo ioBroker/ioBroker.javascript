@@ -16,6 +16,7 @@ import {
     isIdentifier,
     isNoSubstitutionTemplateLiteral,
     isObjectLiteralExpression,
+    isPropertyAccessExpression,
     isPropertyAssignment,
     isRegularExpressionLiteral,
     isStringLiteral,
@@ -151,6 +152,29 @@ export function analyzeSource(source: string, engineType?: string): SourceUsage[
         } else if (isArrayLiteralExpression(expr)) {
             for (const element of expr.elements) {
                 addId(element, access, trigger, keys);
+            }
+        } else if (trigger && isCallExpression(expr)) {
+            // Blockly's on_ext generator builds the trigger ID list with [].concat(...).concat(...).
+            // Only follow concat chains rooted in an array literal, never calls on arbitrary objects.
+            const groups: (readonly Expression[])[] = [];
+            let root: Expression = expr;
+            while (
+                isCallExpression(root) &&
+                !root.questionDotToken &&
+                isPropertyAccessExpression(root.expression) &&
+                !root.expression.questionDotToken &&
+                root.expression.name.text === 'concat'
+            ) {
+                groups.push(root.arguments);
+                root = root.expression.expression;
+            }
+            if (isArrayLiteralExpression(root)) {
+                addId(root, access, trigger, keys);
+                for (const args of groups.reverse()) {
+                    for (const arg of args) {
+                        addId(arg, access, trigger, keys);
+                    }
+                }
             }
         } else if (isObjectLiteralExpression(expr) && keys) {
             for (const prop of expr.properties) {
@@ -349,6 +373,19 @@ export function patternToRegExp(pattern: string): RegExp | null {
 }
 
 const WORDS: Record<string, ioBroker.Translated> = {
+    'Start condition': {
+        en: 'Start condition',
+        de: 'Startbedingung',
+        ru: 'Условие запуска',
+        pt: 'Condição de início',
+        nl: 'Startvoorwaarde',
+        fr: 'Condition de démarrage',
+        it: 'Condizione di avvio',
+        es: 'Condición de inicio',
+        pl: 'Warunek uruchomienia',
+        uk: 'Умова запуску',
+        'zh-cn': '启动条件',
+    },
     'Line %s': {
         en: 'Line %s',
         de: 'Zeile %s',
@@ -397,6 +434,8 @@ export interface ScriptInfo {
     protected?: boolean;
     /** What the script read and wrote when it ran (`StateAccessRecorder.ids`) */
     accesses?: ReadonlyMap<string, number>;
+    /** The states that the start condition of the script needs (`common.startCondition`) */
+    startCondition?: string[];
 }
 
 /** One subscription of a running script */
@@ -550,6 +589,18 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
 
         const where = [...script.path, script.name];
         const link = `#${tab}/script/${encodeURIComponent(script.id)}`;
+        for (const id of new Set(script.startCondition)) {
+            if (matches(id)) {
+                result.push({
+                    id,
+                    access: ['trigger'],
+                    where: [...where, translate('Start condition', lang, '')],
+                    objectId: script.id,
+                    link,
+                    ...(script.enabled ? {} : { active: false }),
+                });
+            }
+        }
         for (const entry of byId.values()) {
             if (!matches(entry.id, entry.pattern)) {
                 continue;
