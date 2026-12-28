@@ -400,6 +400,8 @@ class JavaScript extends adapter_core_1.Adapter {
     globalScriptProblems = [];
     /** The npm modules of the setting `libraries` that could not be installed, with the error */
     libraryProblems = new Map();
+    /** The packages were installed before the start, on the slave of a redundant pair */
+    librariesInstalled = false;
     stopCounters = {};
     setStateCountCheckInterval = null;
     /** Providers, keys and the push of long answers for the AI of the script editor */
@@ -1253,6 +1255,14 @@ class JavaScript extends adapter_core_1.Adapter {
                 });
             }
         }
+        // On the slave of a redundant pair everything is loaded, but no script runs until its host is the master.
+        // The packages for the scripts come first: npm can need minutes, and then nobody has to wait for it
+        const { redundancy } = this;
+        if (redundancy?.role === 'slave') {
+            await this.installLibraries();
+            this.librariesInstalled = !this.libraryProblems.size;
+        }
+        await redundancy?.whenActive?.();
         await this.main();
     }
     /**
@@ -2381,7 +2391,9 @@ class JavaScript extends adapter_core_1.Adapter {
             // Keep the adapter from crashing when the included typings cannot be read
             tsAmbient = {};
         }
-        await this.installLibraries();
+        if (!this.librariesInstalled) {
+            await this.installLibraries();
+        }
         // The TS declarations for Node.js and the 3rd party modules are NOT read here. Only two things
         // need them - compiling a TypeScript script and the autocompletion of the built-in editor - and
         // they are not free: 2.5 MB of declaration files that add about 90 MB to the compiler's program.
