@@ -13,8 +13,8 @@
     "devDependencies": {
         "@emotion/react": "^11.14.0",
         "@emotion/styled": "^11.14.1",
-        "@iobroker/gui-components": "^10.8.0",
-        "@iobroker/json-config": "^10.1.27",
+        "@iobroker/gui-components": "^10.8.4",
+        "@iobroker/json-config": "^10.1.28",
         "@module-federation/runtime": "^2.9.7",
         "@module-federation/vite": "^1.26.3",
         "@mui/icons-material": "^9.6.0",
@@ -23,14 +23,14 @@
         "@types/leaflet": "^1.9.23",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
-        "@vitejs/plugin-react": "^6.3.1",
+        "@vitejs/plugin-react": "^6.4.0",
         "date-fns": "^4.4.0",
         "leaflet": "^1.9.4",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-leaflet": "^5.0.0",
         "react-refresh": "^0.19.0",
-        "vite": "^8.4.4",
+        "vite": "^8.4.6",
         "vite-plugin-commonjs": "^0.10.4"
     },
     "browserslist": {

@@ -2270,7 +2270,7 @@ class JavaScript extends adapter_core_1.Adapter {
             return { enabled: false, keepDays };
         }
         const days = Math.min(Math.max(Math.round(Number(request?.days) || 7), 1), runStatistics_1.MAX_STATISTICS_DAYS);
-        const result = await (0, runStatistics_1.onlyReadable)(await statistics.query(days), user, async (id) => !!(await this.getForeignObjectAsync(id, { user })));
+        const result = await (0, runStatistics_1.onlyReadable)(await statistics.query(days), user, async (id) => !!(await this.getForeignObjectAsync(id, { user: user })));
         return { enabled: true, keepDays, ...result };
     }
     logError(scriptName, msg, e, offs) {

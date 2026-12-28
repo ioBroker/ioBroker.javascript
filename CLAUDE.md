@@ -118,7 +118,7 @@ React component for adapter instance configuration in the ioBroker admin panel. 
 
 ## Conventions
 
-- Node.js >= 18 required
+- Node.js >= 22.22.2 required
 - Backend TypeScript compiles to CommonJS (`module: "commonjs"`)
 - `@types/node` major version should match the lowest supported Node.js version
 - Test framework is Mocha with `@iobroker/testing` helpers
