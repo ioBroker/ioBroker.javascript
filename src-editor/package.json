@@ -13,7 +13,7 @@
         "@iobroker/gui-components": "^10.5.1",
         "@iobroker/javascript-rules-dev": "^1.1.0",
         "@iobroker/type-detector": "^6.4.0",
-        "@iobroker/types": "^7.2.5",
+        "@iobroker/types": "^8.0.2",
         "@module-federation/runtime": "^2.9.7",
         "@module-federation/vite": "^1.26.3",
         "@mui/icons-material": "^9.6.0",
