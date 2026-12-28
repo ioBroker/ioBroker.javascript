@@ -48,7 +48,7 @@
     "node-inspect": "^2.0.0",
     "node-schedule": "2.1.2",
     "nodemailer": "^10.6.3",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "semver": "^7.8.6",
     "suncalc2": "^1.8.1",
     "typescript": "~6.0.3",
