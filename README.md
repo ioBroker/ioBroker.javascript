@@ -40,6 +40,8 @@ Executes JavaScript, TypeScript Scripts.
 ## Changelog
 ### **WORK IN PROGRESS**
 * (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds. The npm packages for the scripts are already installed there, no script runs before that
+* (@GermanBluefox) Fixed: the icons in the menu of the script list have the same size and distance to the text
+* (@GermanBluefox) Fixed: "Apply" in the dialog of the start condition is active only after a change
 
 ### 10.9.1 (2026-12-27)
 * (@GermanBluefox) Contains the changes of 10.9.0, which was not published

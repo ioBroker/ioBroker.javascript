@@ -44,19 +44,23 @@ const DialogStartCondition: React.FC<DialogStartConditionProps> = ({
     const [timeout, setTimeoutText] = useState(() => String((startCondition?.timeoutMs || DEFAULT_TIMEOUT_MS) / 1000));
     const [onTimeout, setOnTimeout] = useState<'wait' | 'fail'>(startCondition?.onTimeout || 'wait');
 
-    const valid = rows.every(isValid) && isDuration(stable) && (parseNumber(timeout) ?? 0) > 0;
+    // Without conditions, the times are not shown and not saved
+    const valid = !rows.length || (rows.every(isValid) && isDuration(stable) && (parseNumber(timeout) ?? 0) > 0);
+
+    const result: StartCondition | null = rows.length
+        ? {
+              all: rows.map(toCondition),
+              stableMs: Math.round((parseNumber(stable) || 0) * 1000),
+              timeoutMs: Math.round((parseNumber(timeout) || 0) * 1000),
+              onTimeout,
+          }
+        : null;
+    // Compared with what the dialog showed first and not with the saved condition, which may leave out defaults
+    const [initial] = useState(() => JSON.stringify(result));
+    const changed = JSON.stringify(result) !== initial;
 
     const apply = (): void => {
-        onChange(
-            rows.length
-                ? {
-                      all: rows.map(toCondition),
-                      stableMs: Math.round((parseNumber(stable) || 0) * 1000),
-                      timeoutMs: Math.round((parseNumber(timeout) || 0) * 1000),
-                      onTimeout,
-                  }
-                : null,
-        );
+        onChange(result);
         onClose();
     };
 
@@ -109,7 +113,7 @@ const DialogStartCondition: React.FC<DialogStartConditionProps> = ({
                 <Button
                     variant="contained"
                     color="primary"
-                    disabled={!valid}
+                    disabled={!valid || !changed}
                     startIcon={<IconOk />}
                     onClick={apply}
                 >
