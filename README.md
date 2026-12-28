@@ -38,6 +38,10 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: the icons in the menu of the script list have the same size and distance to the text
+* (@GermanBluefox) Fixed: "Apply" in the dialog of the start condition is active only after a change
+
 ### 10.9.1 (2026-12-27)
 * (@GermanBluefox) Contains the changes of 10.9.0, which was not published
 

@@ -140,8 +140,21 @@ const styles: Record<string, any> = {
         height: 32,
         padding: 2,
     },
+    /** A margin and not a padding: the animated icons of gui-components fill their padding too and would grow */
     iconDropdownMenu: {
-        paddingRight: 5,
+        width: 24,
+        height: 24,
+        marginRight: 12,
+        flexShrink: 0,
+    },
+    /** Font Awesome icons have no free space around the symbol like the material icons (2 of 24px) */
+    iconDropdownMenuFa: {
+        width: 24,
+        height: 24,
+        padding: 2,
+        boxSizing: 'border-box',
+        marginRight: 12,
+        flexShrink: 0,
     },
     iconOnTheRight: {
         position: 'absolute',
@@ -1833,7 +1846,7 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
                             this.onCloseMenu(() => this.setState({ showExportDialog: true }));
                         }}
                     >
-                        <IconExport style={styles.iconDropdownMenu} />
+                        <IconExport style={styles.iconDropdownMenuFa} />
                         {I18n.t('Export all scripts')}
                     </MenuItem>
                 )}
@@ -1847,7 +1860,7 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
                             this.onCloseMenu(() => this.props.onImport!());
                         }}
                     >
-                        <IconImport style={styles.iconDropdownMenu} />
+                        <IconImport style={styles.iconDropdownMenuFa} />
                         {I18n.t('Import scripts')}
                     </MenuItem>
                 )}
