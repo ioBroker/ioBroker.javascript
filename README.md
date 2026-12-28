@@ -39,6 +39,7 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@GermanBluefox) Node.js 22.22.2 or newer is required
 * (@GermanBluefox) Fixed: the Blockly block "replace" for texts inserts a replacement text with `$&` or `$1` unchanged (Blockly 13.5.1)
 * (@GermanBluefox) Fixed: the icons in the menu of the script list have the same size and distance to the text
 * (@GermanBluefox) Fixed: "Apply" in the dialog of the start condition is active only after a change

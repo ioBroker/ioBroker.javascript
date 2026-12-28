@@ -811,7 +811,7 @@ export class Mirror {
                 }
             }
         } else if (obj.type === 'script' && id.startsWith('script.js.')) {
-            const file = this._scriptId2FileName(id, obj.common.engineType);
+            const file = this._scriptId2FileName(id, obj.common.engineType as ScriptType);
             const known = this.dbList[id];
             /*
              * The cache follows *every* change of the object, not only one that touched the source.

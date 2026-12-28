@@ -2708,7 +2708,7 @@ class JavaScript extends Adapter {
         const result = await onlyReadable(
             await statistics.query(days),
             user,
-            async id => !!(await this.getForeignObjectAsync(id, { user })),
+            async id => !!(await this.getForeignObjectAsync(id, { user: user as ioBroker.ObjectIDs.User | undefined })),
         );
         return { enabled: true, keepDays, ...result };
     }
@@ -4920,7 +4920,13 @@ class JavaScript extends Adapter {
                 }
                 createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
                 this.scripts[name] = createdScript;
-                this.execute(this.scripts[name], sourceFn, obj.common.engineType, obj.common.verbose, obj.common.debug);
+                this.execute(
+                    this.scripts[name],
+                    sourceFn,
+                    obj.common.engineType as ScriptType,
+                    obj.common.verbose,
+                    obj.common.debug,
+                );
                 return true;
             }
 
@@ -4996,7 +5002,13 @@ class JavaScript extends Adapter {
                 }
                 createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
                 this.scripts[name] = createdScript;
-                this.execute(this.scripts[name], name, obj.common.engineType, obj.common.verbose, obj.common.debug);
+                this.execute(
+                    this.scripts[name],
+                    name,
+                    obj.common.engineType as ScriptType,
+                    obj.common.verbose,
+                    obj.common.debug,
+                );
                 return true;
             }
 

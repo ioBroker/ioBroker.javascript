@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider, TimePicker } from '@mui/x-date-pickers';
 import { ThemeProvider } from '@mui/material/styles';

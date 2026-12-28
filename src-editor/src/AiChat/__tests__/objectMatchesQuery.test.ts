@@ -100,7 +100,7 @@ describe('objectMatchesQuery', () => {
         });
 
         it('returns false when common is missing and id does not match', () => {
-            expect(objectMatchesQuery('x.y.z', { common: undefined } as any, 'query')).toBe(false);
+            expect(objectMatchesQuery('x.y.z', { common: undefined }, 'query')).toBe(false);
         });
     });
 

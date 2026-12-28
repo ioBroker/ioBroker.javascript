@@ -443,11 +443,11 @@ export function sandBox(
     async function resolveAclOwner(
         owner: unknown,
         ownerGroup: unknown,
-    ): Promise<{ owner: string; ownerGroup: string }> {
+    ): Promise<{ owner: ioBroker.ObjectIDs.User; ownerGroup: ioBroker.ObjectIDs.Group }> {
         if (typeof owner !== 'string' || !owner) {
             throw new Error('owner must be a user, e.g. "admin" or "system.user.admin"');
         }
-        const ownerId = normalizeAclUser(owner);
+        const ownerId = normalizeAclUser(owner) as ioBroker.ObjectIDs.User;
         const userObj = await adapter.getForeignObjectAsync(ownerId);
         if (userObj?.type !== 'user') {
             throw new Error(`User "${ownerId}" does not exist`);
@@ -456,7 +456,7 @@ export function sandBox(
             if (typeof ownerGroup !== 'string') {
                 throw new Error('ownerGroup must be a group, e.g. "user" or "system.group.user"');
             }
-            const groupId = normalizeAclGroup(ownerGroup);
+            const groupId = normalizeAclGroup(ownerGroup) as ioBroker.ObjectIDs.Group;
             const groupObj = await adapter.getForeignObjectAsync(groupId);
             if (groupObj?.type !== 'group') {
                 throw new Error(`Group "${groupId}" does not exist`);
@@ -468,7 +468,7 @@ export function sandBox(
             endkey: 'system.group.\u9999',
         });
         // the key of this view is the name of the group, not its ID
-        const group = groups.rows.find(row => row.value?.common?.members?.includes(ownerId as `system.user.${string}`));
+        const group = groups.rows.find(row => row.value?.common?.members?.includes(ownerId));
         if (!group?.value?._id) {
             throw new Error(`User "${ownerId}" belongs to no group`);
         }
@@ -2601,7 +2601,14 @@ export function sandBox(
                                 .readFileAsync(id, fileName)
                                 .then(data =>
                                     runTrigger('event', () =>
-                                        callback.call(sandbox, id, fileName, size, data.file, data.mimeType),
+                                        callback.call(
+                                            sandbox,
+                                            id,
+                                            fileName,
+                                            size,
+                                            data.file as string | Buffer | undefined,
+                                            data.mimeType,
+                                        ),
                                     ),
                                 )
                                 .catch(error => errorInCallback(error));
@@ -5317,7 +5324,7 @@ export function sandBox(
                 } else if (!result) {
                     callback(new Error('Not exists'));
                 } else {
-                    adapter.readFile(_adapter, fileName, callback);
+                    adapter.readFile(_adapter, fileName, callback as ioBroker.ReadFileCallback);
                 }
             });
         },
@@ -6082,7 +6089,7 @@ export function sandBox(
                     'system',
                     'instance',
                     { startkey: 'system.adapter.javascript.', endkey: 'system.adapter.javascript.\u9999' },
-                    options,
+                    options as { user?: ioBroker.ObjectIDs.User },
                     (err: Error | null | undefined, res): void => {
                         if (err || !res) {
                             sandbox.log(`messageTo failed: ${err?.message}`, 'error');
