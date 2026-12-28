@@ -15,7 +15,7 @@
         "@iobroker/type-detector": "^6.4.0",
         "@iobroker/types": "^7.2.5",
         "@module-federation/runtime": "^2.9.5",
-        "@module-federation/vite": "^1.25.3",
+        "@module-federation/vite": "^1.26.2",
         "@mui/icons-material": "^9.6.0",
         "@mui/material": "^9.6.0",
         "@mui/x-date-pickers": "^9.19.0",
