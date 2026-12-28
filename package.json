@@ -40,7 +40,7 @@
   "dependencies": {
     "@iobroker/adapter-core": "^3.5.0",
     "@iobroker/ai-core": "^0.0.6",
-    "@iobroker/types": "^7.2.5",
+    "@iobroker/types": "^8.0.2",
     "@types/node": "^22.20.8",
     "axios": "^1.22.0",
     "jsonata": "^2.3.3",
