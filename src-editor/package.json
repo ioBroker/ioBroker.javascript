@@ -21,7 +21,7 @@
         "@mui/x-date-pickers": "^9.19.0",
         "@sentry/browser": "^11.23.0",
         "@types/lodash": "^4.17.28",
-        "@types/react": "^19.3.3",
+        "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
         "@types/reactour": "^1.18.5",
         "@vitejs/plugin-react": "^6.3.1",
