@@ -41,7 +41,7 @@
     "@iobroker/adapter-core": "^3.4.3",
     "@iobroker/ai-core": "^0.0.6",
     "@iobroker/types": "^7.2.5",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "axios": "^1.22.0",
     "jsonata": "^2.3.1",
     "jszip": "^3.10.2",
