@@ -23,12 +23,14 @@ import {
     Msg,
     inputs,
     type Block,
+    type BlockSvg,
     type Field,
 } from 'blockly/core';
 import { javascriptGenerator, Order } from 'blockly/javascript';
 
 import { FieldOID } from './field_oid';
 import { CommentResizeField } from './comment_resize';
+import { canConvertComment, convertComment } from './comment_convert';
 import {
     decimalDelayCode,
     isTrue,
@@ -308,6 +310,18 @@ export function install(): void {
             this.setColour('#FFFF00');
 
             this.setTooltip(translate('comment_tooltip'));
+        },
+        customContextMenu: function (
+            this: BlockSvg,
+            options: Parameters<NonNullable<BlockSvg['customContextMenu']>>[0],
+        ): void {
+            if (canConvertComment(this)) {
+                options.push({
+                    text: translate('comment_convert_to_statement'),
+                    enabled: true,
+                    callback: () => { convertComment(this); },
+                });
+            }
         },
     };
 
