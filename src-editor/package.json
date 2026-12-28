@@ -18,7 +18,7 @@
         "@module-federation/vite": "^1.25.3",
         "@mui/icons-material": "^9.6.0",
         "@mui/material": "^9.6.0",
-        "@mui/x-date-pickers": "^9.19.0",
+        "@mui/x-date-pickers": "^9.20.0",
         "@sentry/browser": "^11.23.0",
         "@types/lodash": "^4.17.28",
         "@types/react": "^19.3.3",
