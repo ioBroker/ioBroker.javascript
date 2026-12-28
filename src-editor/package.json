@@ -47,7 +47,7 @@
         "react-text-mask": "^5.5.0",
         "react-treeview-mui": "^0.1.2",
         "reactour": "^1.19.4",
-        "sass": "^1.109.0",
+        "sass": "^2.2.0",
         "styled-components": "^6.7.0",
         "suncalc2": "^1.8.1",
         "vite": "^8.4.6",
