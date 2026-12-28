@@ -2183,6 +2183,19 @@
         "uk": "Перетягніть униз, щоб додати інструкції, або вгору, щоб звільнити їх. Також можна використовувати клавіші зі стрілками.",
         "zh-cn": "向下拖动以包含语句，向上拖动以释放语句。也可以使用方向键调整。"
     },
+    "comment_convert_to_statement": {
+        "en": "Convert to statement comment",
+        "de": "In Bereichskommentar umwandeln",
+        "ru": "Преобразовать в комментарий к блоку инструкций",
+        "pt": "Converter em comentário de bloco de instruções",
+        "nl": "Omzetten naar groepsopmerking",
+        "fr": "Convertir en commentaire de groupe",
+        "it": "Converti in commento di gruppo",
+        "es": "Convertir en comentario de grupo",
+        "pl": "Konwertuj na komentarz grupy instrukcji",
+        "uk": "Перетворити на коментар групи інструкцій",
+        "zh-cn": "转换为语句组注释"
+    },
     "comment_statement_tooltip": {
         "en": "Wraps a sequence of statements with a comment without changing its execution",
         "de": "Umschließt eine Anweisungsfolge mit einem Kommentar, ohne ihre Ausführung zu verändern",
