@@ -38,7 +38,7 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "@iobroker/adapter-core": "^3.4.3",
+    "@iobroker/adapter-core": "^3.5.0",
     "@iobroker/ai-core": "^0.0.6",
     "@iobroker/types": "^7.2.5",
     "@types/node": "^22.20.7",
