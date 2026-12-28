@@ -19,7 +19,7 @@
         "@mui/icons-material": "^9.6.0",
         "@mui/material": "^9.6.0",
         "@mui/x-date-pickers": "^9.20.0",
-        "@sentry/browser": "^11.28.0",
+        "@sentry/browser": "^11.29.0",
         "@types/lodash": "^4.17.28",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
