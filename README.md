@@ -38,6 +38,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: the Blockly block "replace" for texts inserts a replacement text with `$&` or `$1` unchanged (Blockly 13.5.1)
+
 ### 10.9.1 (2026-12-27)
 * (@GermanBluefox) Contains the changes of 10.9.0, which was not published
 
