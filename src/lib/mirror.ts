@@ -30,6 +30,14 @@ const MODE_0777 = 511;
  */
 export const FILE_CHANGE_DEBOUNCE_MS = 300;
 
+/**
+ * A file that is still being copied (e.g. via SMB) can already have its final size while its content is null
+ * characters. Such a file is not taken over but read again after this time (#2620).
+ */
+export const NULL_RETRY_DELAY_MS = 1000;
+/** How often a file with null characters is read again before the mirror gives up until its next event */
+export const NULL_RETRY_COUNT = 30;
+
 /** How long `getProblem()` waits for the mirror directory: the stat of an unmounted network share may hang */
 export const ACCESS_TIMEOUT_MS = 2000;
 
@@ -87,6 +95,8 @@ export class Mirror {
     private watchedFolder: Record<string, FSWatcher> = {};
     private watchedLinks: FSWatcher[] = [];
     private changeTimers: Record<string, NodeJS.Timeout> = {};
+    /** The files with null characters that are read again, with the number of retries so far */
+    private readonly nullRetries: Record<string, number> = {};
     private readonly diskList: Record<string, { ts: number; source: string; name: string }>;
     private dbList: Record<string, ioBroker.BaseObject> = {};
     private ready = false;
@@ -152,6 +162,10 @@ export class Mirror {
                 this.ready = true;
                 // monitor all folders
                 this.watchFolders(this.diskRoot);
+                // the files that sync() skipped
+                for (const file of Object.keys(this.nullRetries)) {
+                    this._retryNullFile(file, this._fileName2scriptId(file));
+                }
             }),
         );
     }
@@ -374,6 +388,8 @@ export class Mirror {
         const dirDB = Mirror._getDbPath(pathDB);
         const files = this._getFilesInPath(dirDisk);
         const objects = this._getObjectsInPath(dirDB);
+        // the files that scanDisk() left out because of null characters
+        const nullIds = Object.keys(this.nullRetries).map(file => this._fileName2scriptId(file));
 
         for (let o = objects.length - 1; o >= 0; o--) {
             // if folder
@@ -395,17 +411,25 @@ export class Mirror {
                             continue;
                         }
 
+                        // A script that an older version filled with null characters (#2620): scanDisk() lists only
+                        // files without them, so the file is the good copy, even if it is older than the script
+                        const isDbCorrupted = !!this.dbList[id].common.source?.includes('\0');
+
                         if (
-                            !this.dbList[id].ts ||
-                            (this.dbList[id].ts > this.diskList[id].ts &&
-                                this.dbList[id].ts - this.diskList[id].ts > 2000)
+                            !isDbCorrupted &&
+                            (!this.dbList[id].ts ||
+                                (this.dbList[id].ts > this.diskList[id].ts &&
+                                    this.dbList[id].ts - this.diskList[id].ts > 2000))
                         ) {
                             // copy text to file
                             this.dbList[id].ts = Date.now();
                             this.diskList[id].source = this.dbList[id].common.source;
                             this.log.debug(`Update disk with ${this.diskList[id].name}`);
                             this._writeFile(id);
-                        } else if (this.dbList[id].ts && this.diskList[id].ts - this.dbList[id].ts > 2000) {
+                        } else if (
+                            isDbCorrupted ||
+                            (this.dbList[id].ts && this.diskList[id].ts - this.dbList[id].ts > 2000)
+                        ) {
                             // copy file to DB
                             this.dbList[id].common.source = this.diskList[id].source;
                             this.dbList[id].ts = this.diskList[id].ts;
@@ -423,6 +447,10 @@ export class Mirror {
 
         // go through objects, that does not exist on disk
         for (let o = objects.length - 1; o >= 0; o--) {
+            if (nullIds.includes(`${dirDB}.${objects[o]}`)) {
+                // the file is there, but still has null characters
+                continue;
+            }
             const fileName = this._scriptId2FileName(
                 `${dirDB}.${objects[o]}`,
                 this.dbList[`${dirDB}.${objects[o]}`].common.engineType,
@@ -600,6 +628,7 @@ export class Mirror {
         if (this.changeTimers[file]) {
             clearTimeout(this.changeTimers[file]);
         }
+        delete this.nullRetries[file];
         this.changeTimers[file] = setTimeout(() => {
             delete this.changeTimers[file];
             this._processFileChange(file, id);
@@ -648,6 +677,11 @@ export class Mirror {
             this.log.error(`Cannot read file ${file}: ${err as Error}`);
             return;
         }
+        if (content?.source.includes('\0')) {
+            this._retryNullFile(file, id);
+            return;
+        }
+        delete this.nullRetries[file];
         if (!content) {
             // gone for good, not only for a moment
             this._processFileDelete(id, file);
@@ -703,6 +737,28 @@ export class Mirror {
             this.log.error(`Cannot take over file ${file}: ${err as Error}`);
         }
         this.adapter.setForeignState(this.lastSyncID, Date.now(), true);
+    }
+
+    /**
+     * Reads a file with null characters again later, at most NULL_RETRY_COUNT times. The next event of the file
+     * replaces the timer and starts the count anew.
+     *
+     * @param file the file with null characters
+     * @param id the ID of its script
+     */
+    private _retryNullFile(file: string, id: string): void {
+        const retries = this.nullRetries[file] || 0;
+        if (retries >= NULL_RETRY_COUNT) {
+            delete this.nullRetries[file];
+            this.log.warn(`File ${file} contains null characters and was not taken over`);
+            return;
+        }
+        this.nullRetries[file] = retries + 1;
+        this.log.debug(`File ${file} contains null characters, read it again (${retries + 1}/${NULL_RETRY_COUNT})`);
+        this.changeTimers[file] = setTimeout(() => {
+            delete this.changeTimers[file];
+            this._processFileChange(file, id);
+        }, NULL_RETRY_DELAY_MS);
     }
 
     /**
@@ -859,9 +915,15 @@ export class Mirror {
                         this.scanDisk(fullName.replace(/\\/g, '/'), list);
                     } else if (file.match(/\.js$|\.ts$/)) {
                         const f = this._fileName2scriptId(fullName);
+                        const source = readFileSync(fullName).toString();
+                        if (source.includes('\0')) {
+                            // still being copied: sync() leaves it alone, it is read again after the start (#2620)
+                            this.nullRetries[fullName.replace(/\\/g, '/')] = 0;
+                            continue;
+                        }
                         list[f] = {
                             ts: stats.mtime.getTime(),
-                            source: readFileSync(fullName).toString(),
+                            source,
                             name: fullName,
                         };
                     }
