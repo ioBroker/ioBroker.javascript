@@ -283,6 +283,25 @@ function mustBeHoisted(s, isGlobal) {
         // and declare ... / export ... statements
         s.modifiers?.some(s => s.kind === typescript_1.SyntaxKind.DeclareKeyword || s.kind === typescript_1.SyntaxKind.ExportKeyword));
 }
+/**
+ * Checks if a node awaits something at the top level of the script, no matter how deep: `const a = await b()`,
+ * `if (await a()) {}`, `for await (...) {}`. An `await` in a function does not count.
+ *
+ * @param node The node to check
+ */
+function hasTopLevelAwait(node) {
+    if ((0, typescript_1.isAwaitExpression)(node) || ((0, typescript_1.isForOfStatement)(node) && node.awaitModifier)) {
+        return true;
+    }
+    // These have their own scope. An `await` there is either allowed or an error, wrapping the script changes nothing
+    if ((0, typescript_1.isFunctionLike)(node) ||
+        (0, typescript_1.isPropertyDeclaration)(node) ||
+        (0, typescript_1.isClassStaticBlockDeclaration)(node) ||
+        (0, typescript_1.isModuleDeclaration)(node)) {
+        return false;
+    }
+    return !!(0, typescript_1.forEachChild)(node, hasTopLevelAwait);
+}
 function canBeExported(s) {
     return (
     // const, let, var
@@ -301,7 +320,13 @@ function addExportModifier(s) {
         modifiers = [typescript_1.factory.createModifier(typescript_1.SyntaxKind.ExportKeyword)];
     }
     else if (!s.modifiers.some(m => m.kind === typescript_1.SyntaxKind.ExportKeyword)) {
-        modifiers = [...s.modifiers, typescript_1.factory.createModifier(typescript_1.SyntaxKind.ExportKeyword)];
+        // `export` must be in front of all other modifiers (async, abstract, const, declare), but may follow decorators
+        const index = s.modifiers.filter(m => (0, typescript_1.isDecorator)(m)).length;
+        modifiers = [
+            ...s.modifiers.slice(0, index),
+            typescript_1.factory.createModifier(typescript_1.SyntaxKind.ExportKeyword),
+            ...s.modifiers.slice(index),
+        ];
     }
     else {
         return s;
@@ -445,7 +470,7 @@ function transformScriptBeforeCompilation(source, isGlobal) {
                 const augmentations = node.statements.filter(s => isGlobalAugmentation(s));
                 const nonAugmentations = node.statements.filter(s => !isGlobalAugmentation(s));
                 // If there is no top level await, don't move all the statements around
-                const hasTLA = node.statements.some(s => (0, typescript_1.isExpressionStatement)(s) && s.expression.kind === typescript_1.SyntaxKind.AwaitExpression);
+                const hasTLA = node.statements.some(s => hasTopLevelAwait(s));
                 // Move all statements to the top of the file that cannot appear in a function body
                 let hoistedStatements = hasTLA
                     ? typescript_1.factory.createNodeArray(nonAugmentations.filter(s => mustBeHoisted(s, isGlobal)))

@@ -2,6 +2,12 @@ import type { ExecOptions, ChildProcess } from 'node:child_process';
 import type { Script } from 'node:vm';
 import type { AxiosHeaderValue, ResponseType } from 'axios';
 import type { Job } from 'node-schedule';
+import type {
+    Forecast,
+    ForecastCalculationOptions,
+    ForecastResult,
+    FoundForecastWindow,
+} from '@iobroker/adapter-core/forecast';
 
 import type { Scheduler, SchedulerRule } from './lib/scheduler';
 import type { EventObj } from './lib/eventObj';
@@ -696,6 +702,21 @@ export type SandboxType = {
         instance: string | (ioBroker.GetHistoryOptions & { id: string; timeout?: number | string }),
         options?: ioBroker.GetHistoryOptions & { id?: string; timeout?: number | string },
     ) => Promise<ioBroker.GetHistoryResult>;
+    getForecast: (id: string, window?: { start?: number | Date; end?: number | Date }) => Promise<ForecastResult>;
+    getForecastEnergy: (
+        forecast: Forecast,
+        window: { start: number | Date; end: number | Date },
+        options?: ForecastCalculationOptions,
+    ) => { value: number; unit: string } | null;
+    findForecastWindow: (
+        forecast: Forecast,
+        options: ForecastCalculationOptions & {
+            duration: number;
+            find: 'max' | 'min';
+            start?: number | Date;
+            end?: number | Date;
+        },
+    ) => FoundForecastWindow | null;
     runScript: (scriptName: string, callback?: (err?: Error | null) => void) => boolean;
     runScriptAsync: (scriptName: string) => Promise<void>;
     startScript: (

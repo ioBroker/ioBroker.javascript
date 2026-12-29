@@ -23,6 +23,7 @@ const FUNCTIONS = {
     getState: ['read'],
     getStateAsync: ['read'],
     getStateDelayed: ['read'],
+    getForecast: ['read'],
     existsState: ['read'],
     existsStateAsync: ['read'],
     getObject: ['read'],
