@@ -411,17 +411,25 @@ export class Mirror {
                             continue;
                         }
 
+                        // A script that an older version filled with null characters (#2620): scanDisk() lists only
+                        // files without them, so the file is the good copy, even if it is older than the script
+                        const isDbCorrupted = !!this.dbList[id].common.source?.includes('\0');
+
                         if (
-                            !this.dbList[id].ts ||
-                            (this.dbList[id].ts > this.diskList[id].ts &&
-                                this.dbList[id].ts - this.diskList[id].ts > 2000)
+                            !isDbCorrupted &&
+                            (!this.dbList[id].ts ||
+                                (this.dbList[id].ts > this.diskList[id].ts &&
+                                    this.dbList[id].ts - this.diskList[id].ts > 2000))
                         ) {
                             // copy text to file
                             this.dbList[id].ts = Date.now();
                             this.diskList[id].source = this.dbList[id].common.source;
                             this.log.debug(`Update disk with ${this.diskList[id].name}`);
                             this._writeFile(id);
-                        } else if (this.dbList[id].ts && this.diskList[id].ts - this.dbList[id].ts > 2000) {
+                        } else if (
+                            isDbCorrupted ||
+                            (this.dbList[id].ts && this.diskList[id].ts - this.dbList[id].ts > 2000)
+                        ) {
                             // copy file to DB
                             this.dbList[id].common.source = this.diskList[id].source;
                             this.dbList[id].ts = this.diskList[id].ts;

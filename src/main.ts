@@ -4584,7 +4584,8 @@ class JavaScript extends Adapter {
                 return true;
             }
         }
-        if (!this.scripts[name]) {
+        const script = this.scripts[name];
+        if (!script) {
             return false;
         }
 
@@ -4604,14 +4605,13 @@ class JavaScript extends Adapter {
             }
         }
 
-        this.releaseScriptResources(name);
+        // Otherwise another stopScript() was faster, and a new execution may already be registered under this name
+        if (this.scripts[name] === script) {
+            this.releaseScriptResources(name, script);
 
-        const script = this.scripts[name];
-        if (script) {
             // if callback for on stop
-            if (typeof this.scripts[name].onStopCb === 'function') {
-                this.scripts[name].onStopTimeout =
-                    parseInt(this.scripts[name].onStopTimeout as unknown as string, 10) || 1000;
+            if (typeof script.onStopCb === 'function') {
+                script.onStopTimeout = parseInt(script.onStopTimeout as unknown as string, 10) || 1000;
 
                 await new Promise(resolve => {
                     let timeout: NodeJS.Timeout | null = setTimeout(() => {
@@ -4619,10 +4619,10 @@ class JavaScript extends Adapter {
                             timeout = null;
                             resolve(true);
                         }
-                    }, this.scripts[name].onStopTimeout);
+                    }, script.onStopTimeout);
 
                     try {
-                        this.scripts[name].onStopCb(() => {
+                        script.onStopCb(() => {
                             if (timeout) {
                                 clearTimeout(timeout);
                                 timeout = null;
@@ -4640,7 +4640,7 @@ class JavaScript extends Adapter {
             // them too. From now on the sandbox refuses to start new ones for this script (#1756).
             script.stopped = true;
             if (this.scripts[name] === script) {
-                this.releaseScriptResources(name);
+                this.releaseScriptResources(name, script);
                 delete this.scripts[name];
             }
             return true;
@@ -4649,13 +4649,30 @@ class JavaScript extends Adapter {
     }
 
     /**
+     * Registers a new execution of a script. One that is still registered under this name is ended before:
+     * nobody could stop it anymore afterwards (#2618).
+     *
+     * @param name The ID of the script
+     * @param script The new execution
+     */
+    private registerScript(name: string, script: JsScript): void {
+        const former = this.scripts[name];
+        if (former) {
+            former.stopped = true;
+            this.releaseScriptResources(name, former);
+        }
+        this.scripts[name] = script;
+    }
+
+    /**
      * Releases what a script holds: its subscriptions, timers, intervals, delayed states, schedules, log
      * and message handlers and its temp directory. stopScript() calls it twice, before and after onStop(),
      * so it may be called again for what was added in between.
      *
      * @param name The ID of the script
+     * @param script The execution of the script to release
      */
-    private releaseScriptResources(name: string): void {
+    private releaseScriptResources(name: string, script: JsScript): void {
         if (this.messageBusHandlers[name]) {
             delete this.messageBusHandlers[name];
         }
@@ -4677,17 +4694,13 @@ class JavaScript extends Adapter {
             this.updateLogSubscriptions();
         }
 
-        if (!this.scripts[name]) {
-            return;
-        }
-
         // Remove from subscriptions
         this.context.isEnums = false;
         if (this.config.subscribe) {
             // check all subscribed IDs
-            Object.keys(this.scripts[name].subscribes).forEach(id => {
+            Object.keys(script.subscribes).forEach(id => {
                 if (this.subscribedPatterns[id]) {
-                    this.subscribedPatterns[id] -= this.scripts[name].subscribes[id];
+                    this.subscribedPatterns[id] -= script.subscribes[id];
                     if (this.subscribedPatterns[id] <= 0) {
                         this.unsubscribeForeignStates(id);
                         delete this.subscribedPatterns[id];
@@ -4721,9 +4734,9 @@ class JavaScript extends Adapter {
         }
 
         // check all subscribed files
-        Object.keys(this.scripts[name].subscribesFile).forEach(key => {
+        Object.keys(script.subscribesFile).forEach(key => {
             if (this.subscribedPatternsFile[key]) {
-                this.subscribedPatternsFile[key] -= this.scripts[name].subscribesFile[key];
+                this.subscribedPatternsFile[key] -= script.subscribesFile[key];
                 if (this.subscribedPatternsFile[key] <= 0) {
                     const [id, file] = key.split('$%$');
                     void this.unsubscribeForeignFiles(id, file);
@@ -4761,17 +4774,17 @@ class JavaScript extends Adapter {
         }
 
         // End all waitForReady()
-        for (const watcher of this.scripts[name].readyWatchers || []) {
+        for (const watcher of script.readyWatchers || []) {
             watcher.cancel();
         }
-        this.scripts[name].readyWatchers?.clear();
+        script.readyWatchers?.clear();
 
         // Stop all timeouts
-        for (const t of this.scripts[name].timeouts) {
+        for (const t of script.timeouts) {
             clearTimeout(t);
         }
         // Stop all intervals
-        for (const t of this.scripts[name].intervals) {
+        for (const t of script.intervals) {
             clearInterval(t);
         }
         // Stop all delayed states (setStateDelayed timers) – O(1) via reverse-index
@@ -4793,32 +4806,57 @@ class JavaScript extends Adapter {
             this.timersByScript.delete(name);
         }
         // Stop all scheduled jobs
-        for (let i = 0; i < this.scripts[name].schedules.length; i++) {
-            if (this.scripts[name].schedules[i]) {
-                const _name = this.scripts[name].schedules[i].name;
-                if (!this.mods.nodeSchedule.cancelJob(this.scripts[name].schedules[i])) {
+        for (let i = 0; i < script.schedules.length; i++) {
+            if (script.schedules[i]) {
+                const _name = script.schedules[i].name;
+                if (!this.mods.nodeSchedule.cancelJob(script.schedules[i])) {
                     this.log.error(`${name}: Error by canceling scheduled job "${_name}"`);
                 }
             }
         }
         // The jobs are canceled => an onStop callback must not see them anymore via getSchedules()
-        this.scripts[name].schedules = [];
+        script.schedules = [];
 
         // Stop all time wizards jobs
         if (this.context.scheduler) {
-            for (let i = 0; i < this.scripts[name].wizards.length; i++) {
-                if (this.scripts[name].wizards[i]) {
-                    this.context.scheduler.remove(this.scripts[name].wizards[i]);
+            for (let i = 0; i < script.wizards.length; i++) {
+                if (script.wizards[i]) {
+                    this.context.scheduler.remove(script.wizards[i]);
                 }
             }
         }
-        this.scripts[name].wizards = [];
+        script.wizards = [];
 
         // released: a second call must not count them again
-        this.scripts[name].subscribes = {};
-        this.scripts[name].subscribesFile = {};
-        this.scripts[name].timeouts.clear();
-        this.scripts[name].intervals.clear();
+        script.subscribes = {};
+        script.subscribesFile = {};
+        script.timeouts.clear();
+        script.intervals.clear();
+    }
+
+    /**
+     * Whether the script is enabled for this instance by its current object. The object a start works with
+     * may be older.
+     *
+     * @param id The ID of the script
+     */
+    private isScriptEnabled(id: string): boolean {
+        const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+        return (
+            obj?.type === 'script' && !!obj.common?.enabled && obj.common.engine === `system.adapter.${this.namespace}`
+        );
+    }
+
+    /**
+     * Begins a new attempt to start a script: all older ones, that still wait for something, end (see `prepareScript`)
+     *
+     * @param id The ID of the script
+     * @returns the number of the attempt
+     */
+    private nextStartAttempt(id: string): number {
+        const attempt = (this.startAttempts.get(id) || 0) + 1;
+        this.startAttempts.set(id, attempt);
+        return attempt;
     }
 
     /**
@@ -4826,17 +4864,21 @@ class JavaScript extends Adapter {
      *
      * @param obj the object of the script
      * @param waited set if the start condition of the script was waited for and is met now
+     * @param startAttempt the attempt this start belongs to, a new one if not given
      */
-    async prepareScript(obj: ioBroker.ScriptObject, waited?: WaitingScript): Promise<boolean> {
+    async prepareScript(obj: ioBroker.ScriptObject, waited?: WaitingScript, startAttempt?: number): Promise<boolean> {
         // A restart stops the script first: one that still runs must not be loaded a second time (#2561)
         if (obj?._id && obj.common?.enabled && this.scripts[obj._id]) {
             this.log.debug(`${obj._id}: script is already running, not started again`);
             return false;
         }
         const isPaused = (): boolean => !this.context.debugMode && this.pauses.has(obj._id);
-        const attempt = (this.startAttempts.get(obj?._id) || 0) + 1;
+        const attempt = startAttempt ?? (obj?._id ? this.nextStartAttempt(obj._id) : 0);
         if (obj?._id) {
-            this.startAttempts.set(obj._id, attempt);
+            if (this.startAttempts.get(obj._id) !== attempt) {
+                this.log.debug(`${obj._id}: was started again in the meantime, this older start ends`);
+                return false;
+            }
             if (obj.common?.enabled && obj.common.engine === `system.adapter.${this.namespace}` && isPaused()) {
                 this.log.debug(`${obj._id}: is paused, not started`);
                 return false;
@@ -4849,7 +4891,7 @@ class JavaScript extends Adapter {
             const id = obj._id;
             await this.debugStop();
             this.log.info(`${id}: Debugging was stopped, because started in normal mode`);
-            return this.prepareScript(obj);
+            return this.prepareScript(obj, undefined, attempt);
         }
 
         if (
@@ -4865,6 +4907,28 @@ class JavaScript extends Adapter {
                 return false;
             }
             const idActive = `scriptEnabled.${nameId}`;
+            // Paused, loaded again or disabled since this start began, or stopped since the start condition is met
+            const isOutdated = (): boolean => {
+                if (
+                    isPaused() ||
+                    this.startAttempts.get(name) !== attempt ||
+                    (!!waited && this.waitingScripts.get(name) !== waited)
+                ) {
+                    return true;
+                }
+                // stopScript() finds nothing to stop as long as the script is not registered (#2618)
+                if (!this.context.debugMode && !this.isScriptEnabled(name)) {
+                    this.log.debug(`${name}: was disabled in the meantime, not started`);
+                    if (this.objects[name]?.common?.engine === `system.adapter.${this.namespace}`) {
+                        void this.setState(idActive, false, true);
+                    }
+                    return true;
+                }
+                return false;
+            };
+            if (isOutdated()) {
+                return false;
+            }
             if (!this.config.subscribe) {
                 this.interimStateValues[idActive] = this.prepareStateObjectSimple(
                     `${this.namespace}.${idActive}`,
@@ -4873,19 +4937,14 @@ class JavaScript extends Adapter {
                 );
             }
             await this.setState(idActive, true, true);
+            if (isOutdated()) {
+                return false;
+            }
 
             const startCondition = (obj.common as { startCondition?: StartCondition | null }).startCondition;
             // The debugger starts the script at once
-            if (startCondition && !waited && !this.context.debugMode && !isPaused()) {
+            if (startCondition && !waited && !this.context.debugMode) {
                 return this.waitForStartCondition(obj, startCondition);
-            }
-            // Paused, stopped or loaded again since this start began, or since the start condition is met
-            const isOutdated = (): boolean =>
-                isPaused() ||
-                this.startAttempts.get(name) !== attempt ||
-                (!!waited && this.waitingScripts.get(name) !== waited);
-            if (isOutdated()) {
-                return false;
             }
 
             if (this.password && obj.native?.protected) {
@@ -4919,7 +4978,7 @@ class JavaScript extends Adapter {
                     return false;
                 }
                 createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
-                this.scripts[name] = createdScript;
+                this.registerScript(name, createdScript);
                 this.execute(
                     this.scripts[name],
                     sourceFn,
@@ -5001,7 +5060,7 @@ class JavaScript extends Adapter {
                     return false;
                 }
                 createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
-                this.scripts[name] = createdScript;
+                this.registerScript(name, createdScript);
                 this.execute(
                     this.scripts[name],
                     name,
@@ -5035,6 +5094,8 @@ class JavaScript extends Adapter {
     }
 
     async loadScriptById(id: string): Promise<boolean> {
+        // Counted before the object is read: a start that began earlier has an older source and must not win (#2618)
+        const attempt = this.nextStartAttempt(id);
         let obj: ioBroker.ScriptObject | null | undefined;
         try {
             obj = (await this.getForeignObjectAsync(id)) as ioBroker.ScriptObject | null | undefined;
@@ -5044,14 +5105,17 @@ class JavaScript extends Adapter {
         if (!obj) {
             return false;
         }
-        return this.loadScript(obj);
+        return this.loadScript(obj, attempt);
     }
 
-    async loadScript(nameOrObject: ioBroker.ScriptObject): Promise<boolean> {
+    async loadScript(
+        nameOrObject: ioBroker.ScriptObject,
+        attempt = this.nextStartAttempt(nameOrObject._id),
+    ): Promise<boolean> {
         // create states for scripts
         await this.createActiveObject(nameOrObject._id, !!nameOrObject?.common?.enabled);
         await this.createProblemObject(nameOrObject._id);
-        return this.prepareScript(nameOrObject);
+        return this.prepareScript(nameOrObject, undefined, attempt);
     }
 
     getAstroEvent(

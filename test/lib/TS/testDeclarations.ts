@@ -161,3 +161,21 @@ messageTo({ instance: null, message: 'topic' }, { payload: true });
     // @ts-expect-error a pause needs options
     await pauseScript('script.js.garage');
 })();
+
+// #3789 of js-controller: read forecasts
+(async () => {
+    const forecast: iobJS.Forecast = await getForecast('pv.0.forecast.power');
+    await getForecast('pv.0.forecast.power', { start: new Date(), end: Date.now() + 3600000 });
+    log(`${forecast.status} ${forecast.expired} ${forecast.unit} ${forecast.points[0]?.value}`);
+    const energy = getForecastEnergy(forecast, { start: Date.now(), end: new Date() }, { allowExpired: true });
+    log(`${energy?.value} ${energy?.unit}`);
+    const best = findForecastWindow(forecast, { duration: 3600000, find: 'max', end: new Date() });
+    // @ts-expect-error there may be no such window
+    log(`${best.start}`);
+    // @ts-expect-error the await is missing
+    getForecastEnergy(getForecast('pv.0.forecast.power'), { start: 0, end: 1 });
+    // @ts-expect-error the window must be complete
+    getForecastEnergy(forecast, { start: 0 });
+    // @ts-expect-error only max and min
+    findForecastWindow(forecast, { duration: 3600000, find: 'best' });
+})();

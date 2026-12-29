@@ -71,6 +71,9 @@
     - [offFile](#offFile)
     - [onStop](#onstop)
     - [getHistory](#gethistory)
+    - [getForecast](#getforecast)
+    - [getForecastEnergy](#getforecastenergy)
+    - [findForecastWindow](#findforecastwindow)
     - [runScript](#runscript)
     - [runScriptAsync](#runScriptAsync)
     - [startScript](#startscript)
@@ -1761,6 +1764,82 @@ getHistory({
 ```
 
 **Note: ** of course, history must be first enabled for selected ID in admin.
+
+### getForecast
+```js
+const forecast = await getForecast(id, { start, end });
+```
+
+Reads a forecast: values of the future, e.g. the expected PV power or the energy prices of tomorrow. The adapter that makes
+the forecast stores it in a state with the role `json.forecast`. The format is the same for all adapters and is described
+[here](https://github.com/ioBroker/adapter-core#forecasts).
+
+`start` and `end` are a `Date` or a time in ms. Without them, you get everything from now to the end of the forecast.
+
+```js
+const HOUR = 3600000;
+
+schedule('0 * * * *', async () => {
+    try {
+        const forecast = await getForecast('pv.0.forecast.power');
+
+        // The two hours with the most power
+        const best = findForecastWindow(forecast, { duration: 2 * HOUR, find: 'max' });
+        if (best) {
+            log(`Best time from ${formatDate(best.start, 'hh:mm')}, ${Math.round(best.value)} ${forecast.unit}`);
+        }
+
+        // The energy of the next three hours
+        const energy = getForecastEnergy(forecast, { start: Date.now(), end: Date.now() + 3 * HOUR });
+        if (energy) {
+            log(`Expected in the next three hours: ${Math.round(energy.value)} ${energy.unit}`);
+        }
+    } catch (e) {
+        log(`No forecast: ${e.message}`, 'warn');
+    }
+});
+```
+
+The result:
+
+| Attribute   | Meaning                                                                                                                                          |
+|-------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| `points`    | All intervals that overlap with the window: `{ start, end, value }`. `value` applies from `start` to before `end`                                 |
+| `unit`      | Unit of the values, e.g. `W`. The value of an energy (Wh, kWh) is the amount in the interval, every other value is the mean                       |
+| `status`    | `ok`: the window is completely covered, `incomplete`: there is a gap or the forecast is too short, `empty`: no values in the window               |
+| `expired`   | `true`: the forecast is too old. Do not switch anything by it                                                                                     |
+| `issuedAt`  | When the forecast was made                                                                                                                       |
+| `expiresAt` | From this time on it must not be used anymore                                                                                                    |
+
+All times are UTC in ms. If the forecast cannot be read, the promise is rejected. The attribute `code` of the error is
+`notFound` (no such state, or no value yet), `noForecast` (the state contains something else), `unsupportedVersion`,
+`noPermission` or `invalid` (e.g. the end is before the start).
+
+To react to a new forecast, subscribe to the state as usual: `on({ id: 'pv.0.forecast.power', change: 'any' }, ...)`.
+
+### getForecastEnergy
+```js
+const energy = getForecastEnergy(forecast, { start, end }); // e.g. { value: 2500, unit: 'Wh' }
+```
+
+Calculates the energy in a window from a forecast in W, kW, MW, Wh, kWh or MWh. Intervals that are only partly in the window
+count with this part. Returns `null` if the forecast is expired or does not cover the whole window - a gap never counts as 0.
+With another unit an error is thrown.
+
+With `getForecastEnergy(forecast, { start, end }, { allowExpired: true })` an expired forecast is used, too.
+
+The window must be within the one you requested with `getForecast`.
+
+### findForecastWindow
+```js
+const best = findForecastWindow(forecast, { duration: 2 * 3600000, find: 'max' });
+```
+
+Finds the best continuous window: `find: 'max'` for the highest values (e.g. PV power), `find: 'min'` for the lowest (e.g.
+price). `duration` is the length in ms. With `start` and `end` (`Date` or ms) you limit the search; by default, it starts now.
+
+Returns `{ start, end, value }`, `value` is the mean in the window (for an energy the amount). Of equal windows the earliest
+one wins. Returns `null` if the forecast is expired or no window is completely covered. `allowExpired: true` works here, too.
 
 ### runScript
 ```js

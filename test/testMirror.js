@@ -699,6 +699,23 @@ describe('Mirror', () => {
             assert.deepEqual(deleted, []);
         }).timeout(WAIT_FOR_CHANGE + 4000);
 
+        it('restores a script with null characters from its intact file at the start', () => {
+            const file = fileOf('Test.js');
+            fs.writeFileSync(file, 'log("disk");');
+            // copied files keep their time, so the file is older than the script that was made from it
+            const old = new Date(Date.now() - 3600000);
+            fs.utimesSync(file, old, old);
+            const corrupted = script(ID, NULLS, Date.now());
+            corrupted.common.enabled = true;
+            createMirror([corrupted]);
+
+            assert.equal(fs.readFileSync(file).toString(), 'log("disk");', 'the intact file was overwritten');
+            assert.equal(written[ID]?.common.source, 'log("disk");');
+            assert.equal(written[ID].common.enabled, true);
+            assert.deepEqual(deleted, []);
+            assert.deepEqual(warnings, []);
+        });
+
         it('creates all scripts of a folder with many new files', async () => {
             createMirror();
             const names = Array.from({ length: 30 }, (_, i) => `Script${i}`);

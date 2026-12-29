@@ -1,6 +1,6 @@
 {
     "name": "js",
-    "version": "10.10.0",
+    "version": "10.10.1",
     "private": true,
     "type": "module",
     "dependencies": {
@@ -10,7 +10,7 @@
         "@emotion/react": "^11.14.0",
         "@emotion/styled": "^11.14.1",
         "@iobroker/ai-gui": "^0.0.5",
-        "@iobroker/gui-components": "^10.8.4",
+        "@iobroker/gui-components": "^10.8.6",
         "@iobroker/javascript-rules-dev": "^1.1.0",
         "@iobroker/type-detector": "^6.4.0",
         "@iobroker/types": "^8.0.4",

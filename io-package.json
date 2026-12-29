@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "javascript",
-    "version": "10.10.0",
+    "version": "10.10.1",
     "blockedVersions": [
       "8.0.0",
       "8.0.1"
@@ -40,18 +40,31 @@
       "Matthias Kleine <info@haus-automatisierung.com>"
     ],
     "news": {
+      "10.10.1": {
+        "en": "Fixed: schedules of an older execution could continue to run after a script was restarted or disabled (#2618)",
+        "de": "Behoben: Ältere Versionen liefen auch nach Neustart oder Deaktivierung des Skripts weiter (#2618)",
+        "ru": "Исправлено: графики выполнения старых версий могли продолжать работать после перезапуска или отключения скрипта (#2618)",
+        "pt": "Corrigido: a agenda de uma execução antiga pode continuar após a reinicialização ou desativação do script (#2618)",
+        "nl": "Opgelost: planningen van een oudere uitvoering konden blijven draaien nadat een script opnieuw werd gestart of uitgeschakeld (#2618)",
+        "fr": "Corrigé : une ancienne exécution pouvait continuer après le redémarrage ou la désactivation d'un script (#2618)",
+        "it": "Risolto: le vecchie esecuzioni potevano continuare dopo il riavvio o la disattivazione dello script (#2618)",
+        "es": "Corregido: los programas de una ejecución antigua podían seguir ejecutándose tras reiniciar o deshabilitar el guion (#2618)",
+        "pl": "Naprawiono: harmonogramy starszych egzekucji mogły być kontynuowane po ponownym uruchomieniu lub wyłączeniu skryptu (#2618)",
+        "uk": "Виправлено: графіки старого виконання можуть продовжувати запускатися після перезапуску або вимкнення сценарію (#2618)",
+        "zh-cn": "修复：重新启动或禁用脚本后，旧版本的执行计划可以继续运行 (#2618)"
+      },
       "10.10.0": {
         "en": "Node.js 22.22.2 or newer is required\nAdded: a Blockly context-menu action to convert existing comments to statement comments\nFixed: the Blockly block \"replace\" for texts inserts a replacement text with `$&` or `$1` unchanged (Blockly 13.5.1)\nFixed: the icons in the menu of the script list have the same size and distance to the text\nFixed: \"Apply\" in the dialog of the start condition is active only after a change",
-        "de": "Node.js 22.22.2 oder neuer ist nötig\nHinzugefügt: Blockly-Kontextmenü-Aktion, um Kommentare in Statements umzuwandeln\nBehoben: Der Blockly-Block „replace“ für Texte fügt unverändertes `$&` oder `$1` ein (Blockly 13.5.1)\nBehoben: Die Icons im Menü der Skriptliste haben dieselbe Größe und Abstand zum Text\nBehoben: „Anwenden“ im Startbedingungsdialog ist erst nach Änderung aktiv",
-        "ru": "Требуется файл Node.js 22.22.2 или более поздней версии\nДобавлено: действие контекстного меню Blockly для преобразования существующих комментариев в комментарии к заявлениям\nИсправлено: блок Blockly «replace» для текстов вставляет замещающий текст на `$&` или `$1` без изменений (Blockly 13.5.1)\nИсправлено: значки в меню списка сценариев имеют одинаковый размер и расстояние до текста\nИсправлено: «Применить» в диалоговом окне условия запуска активна только после изменения",
-        "pt": "Requer Node.js 22.22.2 ou maior\nAdicionado: uma ação de menu de contexto Bloquear para converter comentários em frases\nCorrigido: o bloco Blockly “replace” para textos insere um texto com `$&` ou `$1` inalterados (Blockly 13.5.1)\nFixo: os ícones no menu da lista de scripts têm o mesmo tamanho e distância do texto\nCorrigido: “Aplicar” na caixa de diálogo inicial só é ativado após uma mudança",
-        "nl": "Node.js 22.22.2 of nieuwer is vereist\nToegevoegd: een actie in het contextmenu van Blockly om bestaande opmerkingen om te zetten in opmerkingen op verklaringen\nOpgelost: het Blokly-blok „replace” voor teksten voegt een vervangende tekst in waarbij `$&` of `$1` ongewijzigd blijft (Blockly 13.5.1)\nOpgelost: de pictogrammen in het menu van de scriptlijst hebben dezelfde grootte en dezelfde afstand tot de tekst\nOpgelost: „Toepassen” in het dialoogvenster van de startconditie is alleen actief na een wijziging",
-        "fr": "Node.js 22.22.2 ou plus récent requis\nAjouté : un menu contextuel Blockly pour convertir les commentaires existants en commentaires\nCorrigé : le bloc Blockly « replace » pour les textes insère un texte avec « $&` ou « $1 » inchangé (Blockly 13.5.1)\nCorrigé : les icônes du menu de la liste des scripts ont la même taille et la même distance que le texte\nCorrigé : « Appliquer » dans la boîte de dialogue ne s'active qu'après un changement",
-        "it": "Richiede Node.js 22.22.2 o più\nAggiunto: un menu contestuale di Blockly per convertire i commenti esistenti\nRisolto: il blocco «replace» di Blockly inserisce un testo sostitutivo con `$&` o `$1` invariato (Blockly 13.5.1)\nRisolto: le icone nel menu della lista hanno le stesse dimensioni e distanza dal testo\nRisolto: «Applica» nella finestra di avvio è attivo solo dopo una modifica",
-        "es": "Se necesita Node.js 22.2.2 o más reciente\nAñadido: una acción de menú contextual de Blockly para convertir los comentarios existentes en declaraciones\nCorregido: el bloque Blockly «reemplazar» de textos inserta un texto de reemplazo por $&o $1 sin cambios (Blockly 13.5.1)\nCorregido: los iconos del menú de la lista de guiones tienen el mismo tamaño y distancia al texto\nCorregido: «Aplicar» en el cuadro de diálogo de la condición inicial solo se activa tras un cambio",
+        "de": "Node.js 22.22.2 oder neuer ist nötig\nHinzugefügt: eine Aktion im Blockly-Kontextmenü, um vorhandene Kommentare in Anweisungskommentare umzuwandeln\nBehoben: Der Blockly-Block „ersetze“ für Texte fügt einen Ersatztext mit `$&` oder `$1` unverändert ein (Blockly 13.5.1)\nBehoben: Die Icons im Menü der Skriptliste haben dieselbe Größe und denselben Abstand zum Text\nBehoben: „Anwenden“ im Dialog der Startbedingung ist erst nach einer Änderung aktiv",
+        "ru": "Требуется Node.js 22.22.2 или новее\nДобавлено: действие контекстного меню Blockly для преобразования существующих комментариев в комментарии к операторам\nИсправлено: блок Blockly «заменить» для текстов вставляет замещающий текст с `$&` или `$1` без изменений (Blockly 13.5.1)\nИсправлено: значки в меню списка сценариев имеют одинаковый размер и расстояние до текста\nИсправлено: «Применить» в диалоговом окне условия запуска активна только после изменения",
+        "pt": "É necessário o Node.js 22.22.2 ou mais recente\nAdicionado: uma ação no menu de contexto do Blockly para converter comentários existentes em comentários de instrução\nCorrigido: o bloco Blockly “substituir” para textos insere um texto de substituição com `$&` ou `$1` sem alterações (Blockly 13.5.1)\nCorrigido: os ícones no menu da lista de scripts têm o mesmo tamanho e a mesma distância até ao texto\nCorrigido: “Aplicar” na caixa de diálogo da condição de início só fica ativo após uma alteração",
+        "nl": "Node.js 22.22.2 of nieuwer is vereist\nToegevoegd: een actie in het contextmenu van Blockly om bestaande opmerkingen om te zetten in opmerkingen bij instructies\nOpgelost: het Blockly-blok „vervang” voor teksten voegt een vervangende tekst met `$&` of `$1` ongewijzigd in (Blockly 13.5.1)\nOpgelost: de pictogrammen in het menu van de scriptlijst hebben dezelfde grootte en dezelfde afstand tot de tekst\nOpgelost: „Toepassen” in het dialoogvenster van de startconditie is alleen actief na een wijziging",
+        "fr": "Node.js 22.22.2 ou plus récent est requis\nAjouté : une action du menu contextuel de Blockly pour convertir les commentaires existants en commentaires d’instruction\nCorrigé : le bloc Blockly « remplacer » pour les textes insère un texte de remplacement contenant `$&` ou `$1` sans le modifier (Blockly 13.5.1)\nCorrigé : les icônes du menu de la liste des scripts ont la même taille et la même distance par rapport au texte\nCorrigé : « Appliquer » dans la boîte de dialogue de la condition de démarrage n’est actif qu’après une modification",
+        "it": "È necessario Node.js 22.22.2 o più recente\nAggiunto: un’azione nel menu contestuale di Blockly per convertire i commenti esistenti in commenti di istruzione\nRisolto: il blocco Blockly «sostituisci» per i testi inserisce un testo sostitutivo con `$&` o `$1` invariato (Blockly 13.5.1)\nRisolto: le icone nel menu dell’elenco degli script hanno le stesse dimensioni e la stessa distanza dal testo\nRisolto: «Applica» nella finestra della condizione di avvio è attivo solo dopo una modifica",
+        "es": "Se necesita Node.js 22.22.2 o más reciente\nAñadido: una acción en el menú contextual de Blockly para convertir los comentarios existentes en comentarios de instrucción\nCorregido: el bloque Blockly «reemplazar» para textos inserta sin cambios un texto de reemplazo con `$&` o `$1` (Blockly 13.5.1)\nCorregido: los iconos del menú de la lista de scripts tienen el mismo tamaño y la misma distancia al texto\nCorregido: «Aplicar» en el cuadro de diálogo de la condición de inicio solo se activa tras un cambio",
         "pl": "Node.js 22.22.2 lub nowszy jest wymagany\nDodano: akcja menu kontekstowego Blockly, aby przekonwertować istniejące komentarze na komentarze instrukcji\nNaprawiono: blok Blockly „zastąp” dla tekstów wstawia tekst zastępczy z `$&` lub `$1` niezmienionym (Blockly 13.5.1)\nNaprawiono: ikony w menu listy skryptów mają ten sam rozmiar i odległość od tekstu\nNaprawiono: „Zastosuj” w oknie dialogowym warunku startowego jest aktywny dopiero po zmianie",
-        "uk": "Потрібна версія Node.js 22.22.2 або новішої версії\nДодано: дія контекстного меню Blockly для перетворення існуючих коментарів у коментарі заяви\nВиправлено: блок Blockly «замінити» для текстів вставляє текст заміни з `$ & `або `$ 1` без змін (Blockly 13.5.1)\nВиправлено: піктограми в меню списку сценаріїв мають однаковий розмір і відстань до тексту\nВиправлено: «Застосувати» в діалоговому вікні умови запуску активний тільки після зміни",
-        "zh-cn": "Node.js 需要 22.22.2 或更高版本\n新增：Blockly 上下文菜单操作，用于将现有评论转换为语句注释\n修复：文本的 Blockly 方块 “替换” 会插入替换文本，其中 `$&` 或 `$1` 保持不变（Blockly 13.5.1）\n修复：脚本列表菜单中的图标与文本的大小和距离相同\n修复：起始条件对话框中的 “应用” 仅在更改后才处于活动状态"
+        "uk": "Потрібна версія Node.js 22.22.2 або новіша\nДодано: дія контекстного меню Blockly для перетворення наявних коментарів на коментарі до інструкцій\nВиправлено: блок Blockly «замінити» для текстів вставляє текст заміни з `$&` або `$1` без змін (Blockly 13.5.1)\nВиправлено: піктограми в меню списку сценаріїв мають однаковий розмір і відстань до тексту\nВиправлено: «Застосувати» в діалоговому вікні умови запуску активний тільки після зміни",
+        "zh-cn": "需要 Node.js 22.22.2 或更高版本\n新增：Blockly 上下文菜单操作，用于将现有注释转换为语句注释\n修复：文本的 Blockly 块“替换”会原样插入包含 `$&` 或 `$1` 的替换文本（Blockly 13.5.1）\n修复：脚本列表菜单中的图标大小一致，与文本的距离也一致\n修复：起始条件对话框中的 “应用” 仅在更改后才处于活动状态"
       },
       "10.9.1": {
         "en": "Contains the changes of 10.9.0, which was not published",
@@ -117,19 +130,6 @@
         "pl": "Zawiera zmiany 10.7.3, które nie zostały opublikowane",
         "uk": "Містить зміни 10.7.3, які не були опубліковані",
         "zh-cn": "包含 10.7.3 的更改，但尚未发布"
-      },
-      "10.7.3": {
-        "en": "Added: admin shows which scripts use a state or object (message `getStateUsages`); its link opens the script at the line",
-        "de": "Hinzugefügt: Admin zeigt, welche Skripte einen Status oder ein Objekt verwenden (`getStateUsages`); der Link öffnet das Script in",
-        "ru": "Добавлено: admin показывает, какие скрипты используют состояние или объект (сообщение `getStateUsages`); ссылка на него открывает скрипт в строке",
-        "pt": "Adicionado: admin mostra quais scripts usam um estado ou objeto (getStateUsages`); seu link abre o script na linha",
-        "nl": "Toegevoegd: admin laat zien welke scripts een status of object gebruiken (bericht `GetStateUsAges`); de link opent het script op de regel",
-        "fr": "Ajouté : admin indique quels scripts utilisent un état ou un objet (message « GetStateUsages ») ; son lien ouvre le script à la ligne",
-        "it": "Aggiunto: admin mostra quali script usano uno stato o un oggetto (getStateUsages); il link apre lo script",
-        "es": "Añadido: admin muestra qué guiones usan un estado u objeto (mensaje `GetStateUsages`); su enlace abre el guion en la línea",
-        "pl": "Dodano: admin pokazuje, które skrypty używają stanu lub obiektu (komunikat `GetStateUsages`); jego link otwiera skrypt w wierszu",
-        "uk": "Додано: адміністратор показує, які скрипти використовують стан або об'єкт (повідомлення `getStateUsages`); його посилання відкриває скрипт у рядку",
-        "zh-cn": "新增：管理员显示哪些脚本使用状态或对象（消息 `getStateUsages`）；它的链接会在该行打开脚本"
       }
     },
     "platform": "Javascript/Node.js",

@@ -222,6 +222,32 @@ describe('A stopped script starts nothing new (#1756)', function () {
         assert.deepEqual(context.messageBusHandlers, {});
     });
 
+    it('does not call the callbacks of schedules and timers that are still active (#2618)', async function () {
+        this.timeout(5000);
+        const context = makeContext(makeLog());
+        const script = makeScript('script.js.A');
+        const sandbox = sandBox(script, script.name, false, false, context);
+        const called = { schedule: 0, interval: 0, timeout: 0 };
+
+        const job = sandbox.schedule('* * * * * *', () => called.schedule++);
+        const interval = sandbox.setInterval(() => called.interval++, 20);
+        try {
+            await sleep(1200);
+            assert.ok(called.schedule > 0);
+            assert.ok(called.interval > 0);
+
+            // stopped, but not released
+            sandbox.setTimeout(() => called.timeout++, 20);
+            script.stopped = true;
+            const before = { ...called };
+            await sleep(1200);
+            assert.deepEqual(called, before);
+        } finally {
+            nodeSchedule.cancelJob(job);
+            clearInterval(interval);
+        }
+    });
+
     it('warns once, at the first refusal', function () {
         const { log, sandbox } = stoppedScript();
 
