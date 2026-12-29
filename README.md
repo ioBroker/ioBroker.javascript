@@ -38,6 +38,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: schedules of an older execution could continue to run after a script was restarted or disabled (#2618)
+
 ### 10.10.0 (2026-12-29)
 * (@GermanBluefox) Node.js 22.22.2 or newer is required
 * (@Voodoo2man) Added: a Blockly context-menu action to convert existing comments to statement comments
