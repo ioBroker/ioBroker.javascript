@@ -46,6 +46,8 @@ exports.isExactId = isExactId;
 exports.removeFromDispatchIndex = removeFromDispatchIndex;
 exports.sandBox = sandBox;
 const jsonataMod = __importStar(require("jsonata"));
+// not from the main module: that one looks for js-controller
+const forecastMod = __importStar(require("@iobroker/adapter-core/forecast"));
 const tools_1 = require("./tools");
 const constsMod = __importStar(require("./consts"));
 const wordsMod = __importStar(require("./words"));
@@ -165,6 +167,27 @@ function normalizeAclUser(user) {
  */
 function normalizeAclGroup(group) {
     return group.startsWith('system.group.') ? group : `system.group.${group}`;
+}
+/**
+ * Completes the window of a forecast function: a script may also use a `Date` instead of the UTC time in ms
+ *
+ * @param window The options with `start` and `end`
+ */
+function toForecastWindow(window) {
+    // no `instanceof`: the script has its own class Date
+    const toTime = (time) => typeof time?.getTime === 'function' ? time.getTime() : time;
+    return { ...window, start: toTime(window?.start), end: toTime(window?.end) };
+}
+/**
+ * Tells the author of a script that the first argument is no forecast, mostly because an `await` is missing
+ *
+ * @param fn Name of the function
+ * @param forecast What the script gave
+ */
+function assertForecast(fn, forecast) {
+    if (!Array.isArray(forecast?.points)) {
+        throw new TypeError(`${fn}: the first argument is not a forecast. Is "await" missing before getForecast()?`);
+    }
 }
 // Pre-compiled RegExp constants for formatTimeDiff – avoids recompiling on every call
 const FTD_TEST_D = /(?<!\\)[DTД]/;
@@ -4719,6 +4742,28 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 }
             });
         },
+        getForecast: async function (id, window) {
+            if (typeof id !== 'string' || !id) {
+                throw new TypeError('getForecast: no ID of the state with the forecast');
+            }
+            noteRead(id);
+            const { start, end } = toForecastWindow(window);
+            // js-controller logs a warning for an ID without the instance
+            const fullId = id.includes('.') ? id : `${adapter.namespace}.${id}`;
+            const result = await forecastMod.getForecast(adapter, fullId, { start, end });
+            if (sandbox.verbose) {
+                sandbox.log(`getForecast(id=${id}, start=${start}, end=${end}) => ${result.status}, ${result.points.length} intervals`, 'info');
+            }
+            return result;
+        },
+        getForecastEnergy: function (forecast, window, options) {
+            assertForecast('getForecastEnergy', forecast);
+            return forecastMod.getForecastEnergy(forecast, toForecastWindow(window), options);
+        },
+        findForecastWindow: function (forecast, options) {
+            assertForecast('findForecastWindow', forecast);
+            return forecastMod.findForecastWindow(forecast, toForecastWindow(options));
+        },
         runScript: function (scriptName, callback) {
             scriptName = scriptName || name;
             if (!scriptName.match(/^script\.js\./)) {
@@ -5586,7 +5631,8 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
     // A rejection the script does not handle must be recognized as one of the script (see withCallerStack)
     for (const prop of Object.keys(sandbox)) {
         const fn = sandbox[prop];
-        if ((prop.endsWith('Async') || prop === 'jsonataExpression') && typeof fn === 'function') {
+        if ((prop.endsWith('Async') || prop === 'jsonataExpression' || prop === 'getForecast') &&
+            typeof fn === 'function') {
             sandbox[prop] = withCallerStack(fn);
         }
     }
