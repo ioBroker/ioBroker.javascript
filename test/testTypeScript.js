@@ -1,7 +1,7 @@
 const tsc = require('virtual-tsc');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Script } = require('node:vm');
+const { createContext, Script } = require('node:vm');
 const { tsCompilerOptions } = require('../build/lib/typescriptSettings');
 
 const assert = require('node:assert').strict;
@@ -78,6 +78,51 @@ export {};`
                 .trim();
             const transformed = transformScriptBeforeCompilation(source, true);
             assert.equal(transformed.trim(), expected);
+        });
+
+        it('puts `export` before the other modifiers in global scripts', () => {
+            for (const [source, expected] of [
+                ['async function load() { }', 'export async function load() { }'],
+                ['abstract class Device {\n}', 'export abstract class Device {\n}'],
+                ['const enum Level {\n    Low\n}', 'export const enum Level {\n    Low\n}'],
+                ['declare const fromScript: number;', 'export declare const fromScript: number;'],
+                ['@log\nclass Device {\n}', '@log\nexport class Device {\n}'],
+                ['export async function load() { }', 'export async function load() { }'],
+            ]) {
+                const transformed = transformScriptBeforeCompilation(source, true);
+                assert.equal(transformed.replace(/\nexport \{};\n$/, ''), expected);
+            }
+        });
+
+        it('wraps the top level wherever it awaits', () => {
+            for (const source of [
+                'const a = await getStateAsync("a");',
+                'let a;\na = await getStateAsync("a");',
+                'log((await getStateAsync("a")).val);',
+                'if (await existsStateAsync("a")) {\n    log("a");\n}',
+                'try {\n    await wait(1);\n}\ncatch (e) {\n    log(e);\n}',
+                'for (const id of ["a"]) {\n    await wait(1);\n}',
+                'for await (const id of ["a"]) {\n    log(id);\n}',
+                'const a = `${await getStateAsync("a")}`;',
+                'class A extends (await wait(1) as any) {\n}',
+            ]) {
+                const transformed = transformScriptBeforeCompilation(source, false);
+                assert.ok(transformed.startsWith('(async () => {'), `not wrapped: ${source}`);
+            }
+        });
+
+        it('does not wrap the top level because of an await in a function', () => {
+            for (const source of [
+                'async function a() {\n    await wait(1);\n}',
+                'const a = async () => await wait(1);',
+                'on("a", async () => {\n    await wait(1);\n});',
+                'class A {\n    async a() {\n        await wait(1);\n    }\n}',
+                'const a = {\n    async a() {\n        await wait(1);\n    }\n};',
+                '(async () => {\n    for await (const a of [1]) {\n    }\n})();',
+            ]) {
+                const transformed = transformScriptBeforeCompilation(source, false);
+                assert.equal(transformed.replace(/\nexport \{};\n$/, ''), source);
+            }
         });
     });
 
@@ -282,6 +327,20 @@ async function bar():Promise<void> {
 
 await bar();
 `,
+        // the result of a top-level await in a variable
+        `
+import * as fs from "fs";
+interface Limits { max: number }
+const limits: Limits = { max: 5 };
+const state = await getStateAsync('javascript.0.a');
+let sum = 0;
+for (const id of ['a', 'b']) {
+    sum += (await getStateAsync(id)).val;
+}
+if (sum > limits.max || state.val) {
+    log(sum.toString());
+}
+`,
     ];
 
     for (let i = 0; i < tests.length; i++) {
@@ -344,6 +403,13 @@ function test(): void {
     log("test global");
 }
 `,
+        // modifiers before which `export` must be placed
+        `
+async function loadLimits(): Promise<number> { return 1; }
+abstract class Device { abstract name: string; }
+const enum Level { Low, High }
+declare const fromAnotherScript: number;
+`,
     ];
 
     for (let i = 0; i < tests.length; i++) {
@@ -357,4 +423,69 @@ function test(): void {
             assert.equal(tsCompiled.success, true);
         }).timeout(20000);
     }
+
+    it('other scripts can use an async function, an abstract class and a const enum of a global script', () => {
+        const server = new tsc.Server(tsCompilerOptions, undefined);
+        server.provideAmbientDeclarations({ 'javascript.d.ts': tsAmbient['javascript.d.ts'] });
+        const globalScript = server.compile(
+            'global/lib.ts',
+            transformScriptBeforeCompilation(
+                `async function double(value: number): Promise<number> { return value * 2; }
+abstract class Device { constructor(public name: string) {} abstract level(): Level; }
+const enum Level { Low = 1, High }`,
+                true,
+            ),
+        );
+        assert.equal(globalScript.success, true);
+        server.provideAmbientDeclarations({
+            'global.d.ts': transformGlobalDeclarations(globalScript.declarations),
+        });
+        const script = server.compile(
+            'common/user.ts',
+            transformScriptBeforeCompilation(
+                `class Lamp extends Device { level() { return Level.High; } }
+const value: number = await double(21);
+done([value, new Lamp('lamp').name, new Lamp('lamp').level()]);`,
+                false,
+            ),
+        );
+        assert.deepEqual(
+            script.diagnostics.map(d => d.description).filter(d => !d.includes("'done'")),
+            [],
+        );
+    }).timeout(20000);
+
+    it('a script gets the values of a global script and awaits at the top level', async () => {
+        const server = new tsc.Server(tsCompilerOptions, undefined);
+        server.provideAmbientDeclarations({
+            'javascript.d.ts': tsAmbient['javascript.d.ts'],
+            'done.d.ts': 'declare function done(result: any): void;',
+        });
+        const globalScript = server.compile(
+            'global/lib.ts',
+            transformScriptBeforeCompilation(
+                `async function double(value: number): Promise<number> { return value * 2; }`,
+                true,
+            ),
+        );
+        server.provideAmbientDeclarations({
+            'global.d.ts': transformGlobalDeclarations(globalScript.declarations),
+        });
+        const script = server.compile(
+            'common/user.ts',
+            transformScriptBeforeCompilation(`const value: number = await double(21);\ndone(value);`, false),
+        );
+        assert.equal(script.success, true);
+        const result = await new Promise((resolve, reject) => {
+            const context = createContext({ done: resolve, exports: {} });
+            try {
+                new Script(
+                    `${wrapCompiledGlobalScriptInCommonJsScope(globalScript.result)}\n${wrapCompiledScriptInCommonJsScope(script.result)}`,
+                ).runInContext(context);
+            } catch (e) {
+                reject(e);
+            }
+        });
+        assert.equal(result, 42);
+    }).timeout(20000);
 });

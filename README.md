@@ -41,6 +41,8 @@ Executes JavaScript, TypeScript Scripts.
 ### **WORK IN PROGRESS**
 * (@GermanBluefox) Added: `getForecast`, `getForecastEnergy` and `findForecastWindow` read forecasts (state role `json.forecast`), e.g. of the PV power, and calculate with them
 * (@GermanBluefox) Fixed: the lower end of the schedule wizard (validity) was cut off in low windows
+* (@GermanBluefox) Fixed: TypeScript scripts can use `await` everywhere at the top level, e.g. `const state = await getStateAsync(id)`
+* (@GermanBluefox) Fixed: global TypeScript scripts with an `async function`, `abstract class`, `const enum` or `declare` could not be compiled
 * (@GermanBluefox) Fixed: the mirror does not take over files that contain null characters, e.g. while they are still being copied via SMB, but reads them again later. A script that already consists of null characters is restored from its intact file at the start (#2620)
 
 ### 10.10.1 (2026-12-29)
