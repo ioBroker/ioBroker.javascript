@@ -1513,6 +1513,143 @@ describe('Test JS', function () {
         });
     });
 
+    describe('No older execution of a script keeps running (#2618)', () => {
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const setObject = (id, obj) =>
+            new Promise((resolve, reject) => objects.setObject(id, obj, err => (err ? reject(err) : resolve())));
+        const getValue = id =>
+            new Promise((resolve, reject) =>
+                states.getState(`javascript.0.${id}`, (err, state) => (err ? reject(err) : resolve(state?.val))),
+            );
+
+        const save = (name, enabled, source) =>
+            setObject(`script.js.${name}`, {
+                _id: `script.js.${name}`,
+                type: 'script',
+                common: {
+                    name,
+                    enabled,
+                    verbose: false,
+                    engine: 'system.adapter.javascript.0',
+                    engineType: 'Javascript/js',
+                    source,
+                },
+                native: {},
+            });
+
+        /** Every execution writes its version once a second */
+        const ticking = (name, version) =>
+            `schedule('*/1 * * * * *', () => setState('${name}_tick', '${version}', true));\n`;
+
+        /** Creates the state the script writes to and collects all versions written to it */
+        async function watchTicks(name) {
+            const id = `javascript.0.${name}_tick`;
+            await setObject(id, {
+                type: 'state',
+                common: { name: id, type: 'string', role: 'state', read: true, write: true },
+                native: {},
+            });
+            const ticks = [];
+            const handler = (_id, state) => {
+                if (_id === id && state?.ack) {
+                    ticks.push(state.val);
+                }
+            };
+            addStateChangedHandler(handler);
+            return { ticks, end: () => removeStateChangedHandler(handler) };
+        }
+
+        async function waitForTick(ticks, version) {
+            for (let i = 0; i < 100; i++) {
+                if (ticks.includes(version)) {
+                    return;
+                }
+                await sleep(100);
+            }
+            throw new Error(`"${version}" does not run, written: ${ticks.join(', ')}`);
+        }
+
+        it('Test JS: a script saved several times and then disabled does not run anymore', async function () {
+            this.timeout(60000);
+            const name = 'test_quickSaves';
+            const { ticks, end } = await watchTicks(name);
+            try {
+                // the start waits for several answers of the databases: disable the script at different moments of it
+                for (const delay of [0, 2, 5, 10, 20, 50]) {
+                    const round = `round ${delay}`;
+                    await save(name, true, ticking(name, `${round}, first`));
+                    await waitForTick(ticks, `${round}, first`);
+
+                    await save(name, true, ticking(name, `${round}, second`));
+                    await save(name, true, `${ticking(name, `${round}, broken`)}const = ;`);
+                    await save(name, true, ticking(name, `${round}, third`));
+                    await sleep(delay);
+                    await save(name, false, ticking(name, `${round}, third`));
+
+                    await sleep(1000);
+                    ticks.length = 0;
+                    await sleep(2200);
+                    assert.deepEqual(ticks, [], `the disabled script still runs (${round})`);
+                    assert.equal(await getValue(`scriptEnabled.${name}`), false);
+                }
+            } finally {
+                end();
+            }
+        });
+
+        it('Test JS: only the last version of a script saved several times runs', async function () {
+            this.timeout(60000);
+            const name = 'test_lastSave';
+            const { ticks, end } = await watchTicks(name);
+            try {
+                for (const delay of [0, 2, 5, 10, 20]) {
+                    const last = `delay ${delay}, last`;
+                    // a script that does not compile is not running: the next start has nothing to stop
+                    await save(name, true, `${ticking(name, `delay ${delay}, broken`)}const = ;`);
+                    await sleep(500);
+                    await save(name, true, ticking(name, `delay ${delay}, older`));
+                    await sleep(delay);
+                    await save(name, true, ticking(name, last));
+
+                    await waitForTick(ticks, last);
+                    ticks.length = 0;
+                    await sleep(2200);
+                    assert.ok(ticks.length > 0);
+                    assert.deepEqual([...new Set(ticks)], [last]);
+                }
+                await save(name, false, '');
+            } finally {
+                end();
+            }
+        });
+
+        it('Test JS: a script that failed after schedule() is stopped completely', async function () {
+            this.timeout(30000);
+            const name = 'test_failedStart';
+            const { ticks, end } = await watchTicks(name);
+            try {
+                await save(name, true, `${ticking(name, 'failed')}throw new Error('failed after schedule()');`);
+                await waitForTick(ticks, 'failed');
+
+                await save(name, true, ticking(name, 'repaired'));
+                await waitForTick(ticks, 'repaired');
+                ticks.length = 0;
+                await sleep(2200);
+                assert.deepEqual([...new Set(ticks)], ['repaired']);
+
+                await save(name, true, `${ticking(name, 'failed again')}throw new Error('failed after schedule()');`);
+                await waitForTick(ticks, 'failed again');
+                await save(name, false, '');
+                await sleep(1000);
+                ticks.length = 0;
+                await sleep(2200);
+                assert.deepEqual(ticks, []);
+            } finally {
+                end();
+            }
+        });
+    });
+
     it('Test JS: test $().toArray()', async function () {
         this.timeout(30000);
         // add a script
