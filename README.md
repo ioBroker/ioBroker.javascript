@@ -40,6 +40,7 @@ Executes JavaScript, TypeScript Scripts.
 ## Changelog
 ### **WORK IN PROGRESS**
 * (@GermanBluefox) Fixed: schedules of an older execution could continue to run after a script was restarted or disabled (#2618)
+* (@GermanBluefox) Fixed: the lower end of the schedule wizard (validity) was cut off in low windows
 
 ### 10.10.0 (2026-12-29)
 * (@GermanBluefox) Node.js 22.22.2 or newer is required
