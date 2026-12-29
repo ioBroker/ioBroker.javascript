@@ -3468,6 +3468,97 @@ describe('Test JS', function () {
         });
     });
 
+    it('Test JS: scripts read a forecast and calculate with it', async function () {
+        this.timeout(60000);
+        const HOUR = 3600000;
+        const start = Math.ceil(Date.now() / HOUR) * HOUR;
+        const setObject = obj =>
+            new Promise((resolve, reject) => objects.setObject(obj._id, obj, err => (err ? reject(err) : resolve())));
+        const setState = (id, state) =>
+            new Promise((resolve, reject) => states.setState(id, state, err => (err ? reject(err) : resolve())));
+        const getState = id =>
+            new Promise((resolve, reject) => states.getState(id, (err, state) => (err ? reject(err) : resolve(state))));
+
+        // the adapter that makes the forecast does not run
+        await setObject({
+            _id: 'pvtest.0.forecast.power',
+            type: 'state',
+            common: { name: 'power', type: 'string', role: 'json.forecast', read: true, write: false },
+            native: {},
+        });
+        const forecast = {
+            version: 1,
+            issuedAt: start - HOUR,
+            expiresAt: start + 24 * HOUR,
+            unit: 'W',
+            points: [500, 1500, 2500, 500].map((value, i) => ({
+                start: start + i * HOUR,
+                end: start + (i + 1) * HOUR,
+                value,
+            })),
+        };
+        await setState('pvtest.0.forecast.power', { val: JSON.stringify(forecast), ack: true });
+
+        const source = `
+            // in a function: in a TypeScript, "const x = await ..." is not possible at the top level
+            (async () => {
+                const window = { start: new Date(${start}), end: ${start + 4 * HOUR} };
+                const forecast = await getForecast('pvtest.0.forecast.power', window);
+                const result = {
+                    status: forecast.status,
+                    energy: getForecastEnergy(forecast, window),
+                    best: findForecastWindow(forecast, { duration: ${2 * HOUR}, find: 'max' }),
+                };
+                try {
+                    await getForecast('pvtest.0.forecast.missing');
+                } catch (e) {
+                    Object.assign(result, { code: e.code });
+                }
+                // nobody handles this one, the instance must go on
+                void getForecast('pvtest.0.forecast.missing');
+                setTimeout(() => setState(scriptName.split('.').pop() + '.result', JSON.stringify(result), true), 500);
+            })();`;
+
+        for (const [name, engineType] of [
+            ['test_forecastJs', 'Javascript/js'],
+            ['test_forecastTs', 'TypeScript/ts'],
+        ]) {
+            await setObject({
+                _id: `javascript.0.${name}.result`,
+                type: 'state',
+                common: { name, type: 'string', role: 'json', read: true, write: true },
+                native: {},
+            });
+            await setObject({
+                _id: `script.js.${name}`,
+                type: 'script',
+                common: {
+                    name,
+                    enabled: true,
+                    verbose: false,
+                    engine: 'system.adapter.javascript.0',
+                    engineType,
+                    source,
+                },
+                native: {},
+            });
+        }
+        for (const name of ['test_forecastJs', 'test_forecastTs']) {
+            let state;
+            for (let i = 0; i < 250 && !state?.val; i++) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+                state = await getState(`javascript.0.${name}.result`);
+            }
+            assert.deepEqual(JSON.parse(state?.val || '{}'), {
+                status: 'ok',
+                energy: { value: 5000, unit: 'Wh' },
+                best: { start: start + HOUR, end: start + 3 * HOUR, value: 2000 },
+                code: 'notFound',
+            });
+        }
+        assert.equal((await getState('system.adapter.javascript.0.alive'))?.val, true);
+    });
+
     it('Test JS: a script started while the instance loads its scripts runs once (#2561)', async function () {
         this.timeout(120000);
         const since = Date.now();

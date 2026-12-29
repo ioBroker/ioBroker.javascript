@@ -534,6 +534,42 @@ declare global {
             alreadyMet?: boolean;
         }
 
+        /** One interval of a forecast. The value applies from `start` (inclusive) to `end` (exclusive) */
+        interface ForecastPoint {
+            /** UTC in ms */
+            start: number;
+            /** UTC in ms */
+            end: number;
+            /** Mean of the interval. For an energy (Wh, kWh, MWh) the amount in the interval */
+            value: number;
+        }
+
+        /** The part of a forecast that belongs to the requested window, see `getForecast()` */
+        interface Forecast {
+            /** Start of the requested window, UTC in ms */
+            start: number;
+            /** End of the requested window, UTC in ms */
+            end: number;
+            /** `ok`: the window is completely covered; `incomplete`: there is a gap; `empty`: no values in the window */
+            status: 'ok' | 'incomplete' | 'empty';
+            /** `expiresAt` is over. Do not switch anything by these values */
+            expired: boolean;
+            /** When the source made the forecast, UTC in ms */
+            issuedAt: number;
+            /** From this time on the forecast must not be used anymore, UTC in ms */
+            expiresAt: number;
+            /** Unit of the values, e.g. `W` */
+            unit: string;
+            /** All intervals that overlap with the window, oldest first */
+            points: ForecastPoint[];
+        }
+
+        /** What the forecast functions throw */
+        interface ForecastError extends Error {
+            name: 'ForecastError';
+            code: 'invalid' | 'notFound' | 'noForecast' | 'unsupportedVersion' | 'noPermission' | 'unit';
+        }
+
         interface ReadyTimeoutError extends Error {
             name: 'ReadyTimeoutError';
             code: 'ERR_READY_TIMEOUT';
@@ -3446,6 +3482,59 @@ declare global {
 
     function getHistory(instance: any, options: any, callback: any): any;
     function getHistoryAsync(instance: any, options: any): Promise<any>;
+
+    /**
+     * Reads a forecast, e.g. of the PV power or of the energy prices, from a state with the role `json.forecast`.
+     * The promise is rejected with a `iobJS.ForecastError` if that is not possible.
+     *
+     * @param id ID of the state with the forecast
+     * @param window the period of time, as `Date` or UTC in ms
+     * @param window.start start (inclusive). Default: now
+     * @param window.end end (exclusive). Default: the end of the forecast
+     */
+    function getForecast(id: string, window?: { start?: number | Date; end?: number | Date }): Promise<iobJS.Forecast>;
+
+    /**
+     * Calculates the energy in a window from a forecast in W, kW, MW, Wh, kWh or MWh.
+     *
+     * @param forecast the result of `await getForecast()`
+     * @param window the period of time, as `Date` or UTC in ms
+     * @param window.start start (inclusive)
+     * @param window.end end (exclusive)
+     * @param options further options
+     * @param options.allowExpired also calculate with an expired forecast
+     * @returns the energy in Wh, kWh or MWh. `null` if the forecast is expired or does not cover the whole window
+     */
+    function getForecastEnergy(
+        forecast: iobJS.Forecast,
+        window: { start: number | Date; end: number | Date },
+        options?: { allowExpired?: boolean },
+    ): { value: number; unit: string } | null;
+
+    /**
+     * Finds the best continuous window, e.g. the two hours with the most PV power or with the lowest price.
+     * Of equal windows the earliest one wins.
+     *
+     * @param forecast the result of `await getForecast()`
+     * @param options what to search for
+     * @param options.duration length of the window in ms
+     * @param options.find `max` for the highest values, `min` for the lowest
+     * @param options.start the window must not start earlier, `Date` or UTC in ms. Default: now
+     * @param options.end the window must not end later, `Date` or UTC in ms. Default: the end of the forecast
+     * @param options.allowExpired also search in an expired forecast
+     * @returns the window and the mean of its values (for an energy: the amount). `null` if the forecast is expired or
+     *   no window is completely covered
+     */
+    function findForecastWindow(
+        forecast: iobJS.Forecast,
+        options: {
+            duration: number;
+            find: 'max' | 'min';
+            start?: number | Date;
+            end?: number | Date;
+            allowExpired?: boolean;
+        },
+    ): { start: number; end: number; value: number } | null;
 
     /**
      * Starts or restarts a script by name

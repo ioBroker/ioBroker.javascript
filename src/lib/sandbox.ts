@@ -2,6 +2,8 @@ import type { ChildProcess, ExecOptions } from 'node:child_process';
 import * as jsonataMod from 'jsonata';
 import type { SendMailOptions } from 'nodemailer';
 import type { AxiosError, AxiosHeaderValue, AxiosResponse, ResponseType } from 'axios';
+// not from the main module: that one looks for js-controller
+import * as forecastMod from '@iobroker/adapter-core/forecast';
 
 import { isObject, isArray, promisify, getHttpRequestConfig, escapeRegExp } from './tools';
 import type {
@@ -156,6 +158,32 @@ export function normalizeAclUser(user: string): string {
  */
 export function normalizeAclGroup(group: string): string {
     return group.startsWith('system.group.') ? group : `system.group.${group}`;
+}
+
+/**
+ * Completes the window of a forecast function: a script may also use a `Date` instead of the UTC time in ms
+ *
+ * @param window The options with `start` and `end`
+ */
+function toForecastWindow<T extends { start?: number | Date; end?: number | Date }>(
+    window: T | null | undefined,
+): Omit<T, 'start' | 'end'> & { start?: number; end?: number } {
+    // no `instanceof`: the script has its own class Date
+    const toTime = (time: number | Date | undefined): number | undefined =>
+        typeof (time as Date)?.getTime === 'function' ? (time as Date).getTime() : (time as number | undefined);
+    return { ...(window as T), start: toTime(window?.start), end: toTime(window?.end) };
+}
+
+/**
+ * Tells the author of a script that the first argument is no forecast, mostly because an `await` is missing
+ *
+ * @param fn Name of the function
+ * @param forecast What the script gave
+ */
+function assertForecast(fn: string, forecast: unknown): void {
+    if (!Array.isArray((forecast as forecastMod.Forecast)?.points)) {
+        throw new TypeError(`${fn}: the first argument is not a forecast. Is "await" missing before getForecast()?`);
+    }
 }
 
 // Pre-compiled RegExp constants for formatTimeDiff – avoids recompiling on every call
@@ -5686,6 +5714,50 @@ export function sandBox(
                 },
             );
         },
+        getForecast: async function (
+            id: string,
+            window?: { start?: number | Date; end?: number | Date },
+        ): Promise<forecastMod.ForecastResult> {
+            if (typeof id !== 'string' || !id) {
+                throw new TypeError('getForecast: no ID of the state with the forecast');
+            }
+            noteRead(id);
+            const { start, end } = toForecastWindow(window);
+            // js-controller logs a warning for an ID without the instance
+            const fullId = id.includes('.') ? id : `${adapter.namespace}.${id}`;
+            const result = await forecastMod.getForecast(adapter, fullId, { start, end });
+            if (sandbox.verbose) {
+                sandbox.log(
+                    `getForecast(id=${id}, start=${start}, end=${end}) => ${result.status}, ${result.points.length} intervals`,
+                    'info',
+                );
+            }
+            return result;
+        },
+        getForecastEnergy: function (
+            forecast: forecastMod.Forecast,
+            window: { start: number | Date; end: number | Date },
+            options?: forecastMod.ForecastCalculationOptions,
+        ): { value: number; unit: string } | null {
+            assertForecast('getForecastEnergy', forecast);
+            return forecastMod.getForecastEnergy(
+                forecast,
+                toForecastWindow(window) as forecastMod.ForecastWindow,
+                options,
+            );
+        },
+        findForecastWindow: function (
+            forecast: forecastMod.Forecast,
+            options: forecastMod.ForecastCalculationOptions & {
+                duration: number;
+                find: 'max' | 'min';
+                start?: number | Date;
+                end?: number | Date;
+            },
+        ): forecastMod.FoundForecastWindow | null {
+            assertForecast('findForecastWindow', forecast);
+            return forecastMod.findForecastWindow(forecast, toForecastWindow(options));
+        },
         runScript: function (scriptName: string, callback?: (err?: Error | null) => void): boolean {
             scriptName = scriptName || name;
             if (!scriptName.match(/^script\.js\./)) {
@@ -6776,7 +6848,10 @@ export function sandBox(
     // A rejection the script does not handle must be recognized as one of the script (see withCallerStack)
     for (const prop of Object.keys(sandbox)) {
         const fn = (sandbox as Record<string, any>)[prop];
-        if ((prop.endsWith('Async') || prop === 'jsonataExpression') && typeof fn === 'function') {
+        if (
+            (prop.endsWith('Async') || prop === 'jsonataExpression' || prop === 'getForecast') &&
+            typeof fn === 'function'
+        ) {
             (sandbox as Record<string, any>)[prop] = withCallerStack(fn);
         }
     }
