@@ -1,0 +1,1 @@
+function e(e,t){if(e==null||e===``)return``;if(typeof e==`string`)return e;if(typeof e==`object`){let n=[t?e[t]:void 0,e.en,e.de,...Object.values(e)];for(let e of n){if(typeof e==`string`&&e)return e;if(typeof e==`number`||typeof e==`boolean`)return String(e)}return``}return typeof e==`number`||typeof e==`boolean`||typeof e==`bigint`?String(e):``}export{e as t};
