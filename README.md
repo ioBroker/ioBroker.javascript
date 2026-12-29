@@ -30,6 +30,10 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Sentry no longer sends a session on every page load of the editor, only errors are reported
+* (@GermanBluefox) Maintenance version for the stable repository: 10.4.4 with only this change, without the changes of 10.4.5 to 10.4.10
+
 ### 10.4.4 (2026-10-16)
 * (@GermanBluefox) Fixed: a script that did not handle a rejected `setStateAsync` (e.g. of a missing state) or another asynchronous function terminated the adapter
 * (@GermanBluefox) Fixed: instances of different versions

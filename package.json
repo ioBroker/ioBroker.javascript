@@ -1,6 +1,9 @@
 {
   "name": "iobroker.javascript",
   "version": "10.4.4",
+  "publishConfig": {
+    "tag": "stable-10.4"
+  },
   "description": "Rules Engine for ioBroker",
   "author": "bluefox <dogafox@gmail.com>",
   "contributors": [
