@@ -38,7 +38,7 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.10.0 (2026-12-29)
 * (@GermanBluefox) Node.js 22.22.2 or newer is required
 * (@Voodoo2man) Added: a Blockly context-menu action to convert existing comments to statement comments
 * (@GermanBluefox) Fixed: the Blockly block "replace" for texts inserts a replacement text with `$&` or `$1` unchanged (Blockly 13.5.1)
@@ -77,9 +77,6 @@ Executes JavaScript, TypeScript Scripts.
 
 ### 10.7.5 (2026-12-18)
 * (@GermanBluefox) Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written
-
-### 10.7.4 (2026-12-11)
-* (@GermanBluefox) Contains the changes of 10.7.3, which was not published
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
