@@ -38,6 +38,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (GermanBluefox) Fixed: the mirror does not take over files that contain null characters, e.g. while they are still being copied via SMB, but reads them again later (#2620)
+
 ### 10.10.0 (2026-12-29)
 * (@GermanBluefox) Node.js 22.22.2 or newer is required
 * (@Voodoo2man) Added: a Blockly context-menu action to convert existing comments to statement comments
