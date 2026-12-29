@@ -3559,6 +3559,45 @@ describe('Test JS', function () {
         assert.equal((await getState('system.adapter.javascript.0.alive'))?.val, true);
     });
 
+    it('Test JS: a TypeScript can use the result of an await at the top level', async function () {
+        this.timeout(60000);
+        const setObject = obj =>
+            new Promise((resolve, reject) => objects.setObject(obj._id, obj, err => (err ? reject(err) : resolve())));
+        const getState = id =>
+            new Promise((resolve, reject) => states.getState(id, (err, state) => (err ? reject(err) : resolve(state))));
+        const name = 'test_topLevelAwaitTs';
+        await setObject({
+            _id: `javascript.0.${name}`,
+            type: 'state',
+            common: { name, type: 'number', role: 'value', read: true, write: true },
+            native: {},
+        });
+        await setObject({
+            _id: `script.js.${name}`,
+            type: 'script',
+            common: {
+                name,
+                enabled: true,
+                verbose: false,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'TypeScript/ts',
+                source:
+                    `const delay = async (ms: number): Promise<number> => { await wait(ms); return ms; };\n` +
+                    `const first: number = await delay(20);\n` +
+                    `let sum = first;\n` +
+                    `for (const ms of [30, 40]) {\n    sum += await delay(ms);\n}\n` +
+                    `setState('${name}', sum, true);`,
+            },
+            native: {},
+        });
+        let state;
+        for (let i = 0; i < 300 && !state?.val; i++) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            state = await getState(`javascript.0.${name}`);
+        }
+        assert.equal(state?.val, 90);
+    });
+
     it('Test JS: a script started while the instance loads its scripts runs once (#2561)', async function () {
         this.timeout(120000);
         const since = Date.now();
