@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "javascript",
-    "version": "10.10.0",
+    "version": "10.10.1",
     "blockedVersions": [
       "8.0.0",
       "8.0.1"
@@ -40,6 +40,19 @@
       "Matthias Kleine <info@haus-automatisierung.com>"
     ],
     "news": {
+      "10.10.1": {
+        "en": "Fixed: schedules of an older execution could continue to run after a script was restarted or disabled (#2618)",
+        "de": "Behoben: Ältere Versionen liefen auch nach Neustart oder Deaktivierung des Skripts weiter (#2618)",
+        "ru": "Исправлено: графики выполнения старых версий могли продолжать работать после перезапуска или отключения скрипта (#2618)",
+        "pt": "Corrigido: a agenda de uma execução antiga pode continuar após a reinicialização ou desativação do script (#2618)",
+        "nl": "Opgelost: planningen van een oudere uitvoering konden blijven draaien nadat een script opnieuw werd gestart of uitgeschakeld (#2618)",
+        "fr": "Corrigé : une ancienne exécution pouvait continuer après le redémarrage ou la désactivation d'un script (#2618)",
+        "it": "Risolto: le vecchie esecuzioni potevano continuare dopo il riavvio o la disattivazione dello script (#2618)",
+        "es": "Corregido: los programas de una ejecución antigua podían seguir ejecutándose tras reiniciar o deshabilitar el guion (#2618)",
+        "pl": "Naprawiono: harmonogramy starszych egzekucji mogły być kontynuowane po ponownym uruchomieniu lub wyłączeniu skryptu (#2618)",
+        "uk": "Виправлено: графіки старого виконання можуть продовжувати запускатися після перезапуску або вимкнення сценарію (#2618)",
+        "zh-cn": "修复：重新启动或禁用脚本后，旧版本的执行计划可以继续运行 (#2618)"
+      },
       "10.10.0": {
         "en": "Node.js 22.22.2 or newer is required\nAdded: a Blockly context-menu action to convert existing comments to statement comments\nFixed: the Blockly block \"replace\" for texts inserts a replacement text with `$&` or `$1` unchanged (Blockly 13.5.1)\nFixed: the icons in the menu of the script list have the same size and distance to the text\nFixed: \"Apply\" in the dialog of the start condition is active only after a change",
         "de": "Node.js 22.22.2 oder neuer ist nötig\nHinzugefügt: eine Aktion im Blockly-Kontextmenü, um vorhandene Kommentare in Anweisungskommentare umzuwandeln\nBehoben: Der Blockly-Block „ersetze“ für Texte fügt einen Ersatztext mit `$&` oder `$1` unverändert ein (Blockly 13.5.1)\nBehoben: Die Icons im Menü der Skriptliste haben dieselbe Größe und denselben Abstand zum Text\nBehoben: „Anwenden“ im Dialog der Startbedingung ist erst nach einer Änderung aktiv",
@@ -117,19 +130,6 @@
         "pl": "Zawiera zmiany 10.7.3, które nie zostały opublikowane",
         "uk": "Містить зміни 10.7.3, які не були опубліковані",
         "zh-cn": "包含 10.7.3 的更改，但尚未发布"
-      },
-      "10.7.3": {
-        "en": "Added: admin shows which scripts use a state or object (message `getStateUsages`); its link opens the script at the line",
-        "de": "Hinzugefügt: Admin zeigt, welche Skripte einen Status oder ein Objekt verwenden (`getStateUsages`); der Link öffnet das Script in",
-        "ru": "Добавлено: admin показывает, какие скрипты используют состояние или объект (сообщение `getStateUsages`); ссылка на него открывает скрипт в строке",
-        "pt": "Adicionado: admin mostra quais scripts usam um estado ou objeto (getStateUsages`); seu link abre o script na linha",
-        "nl": "Toegevoegd: admin laat zien welke scripts een status of object gebruiken (bericht `GetStateUsAges`); de link opent het script op de regel",
-        "fr": "Ajouté : admin indique quels scripts utilisent un état ou un objet (message « GetStateUsages ») ; son lien ouvre le script à la ligne",
-        "it": "Aggiunto: admin mostra quali script usano uno stato o un oggetto (getStateUsages); il link apre lo script",
-        "es": "Añadido: admin muestra qué guiones usan un estado u objeto (mensaje `GetStateUsages`); su enlace abre el guion en la línea",
-        "pl": "Dodano: admin pokazuje, które skrypty używają stanu lub obiektu (komunikat `GetStateUsages`); jego link otwiera skrypt w wierszu",
-        "uk": "Додано: адміністратор показує, які скрипти використовують стан або об'єкт (повідомлення `getStateUsages`); його посилання відкриває скрипт у рядку",
-        "zh-cn": "新增：管理员显示哪些脚本使用状态或对象（消息 `getStateUsages`）；它的链接会在该行打开脚本"
       }
     },
     "platform": "Javascript/Node.js",

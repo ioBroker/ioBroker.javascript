@@ -280,12 +280,16 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
         context.debugMode && console.log(`error$$${name}$$Exception in callback: ${e}`, Date.now());
     }
     /**
-     * Calls the callback of a trigger of the script: this is what counts as one run in the statistics
+     * Calls the callback of a trigger of the script: this is what counts as one run in the statistics.
+     * A stopped script does not run anymore (#2618).
      *
      * @param kind What started the callback
      * @param call Calls the callback and returns its result
      */
     function runTrigger(kind, call) {
+        if (script.stopped) {
+            return;
+        }
         try {
             if (runStatistics) {
                 runStatistics.run(name, kind, call);
@@ -3917,6 +3921,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
             }
             if (typeof callback === 'function') {
                 const int = setInterval(() => {
+                    if (script.stopped) {
+                        return;
+                    }
                     try {
                         callback.call(sandbox, ...args);
                     }
@@ -3958,6 +3965,9 @@ function sandBox(script, name, verbose, debug, context, logCollector) {
                 const to = setTimeout(() => {
                     // IO-10: Set.delete – O(1) instead of Array.indexOf+splice O(n)
                     script.timeouts.delete(to);
+                    if (script.stopped) {
+                        return;
+                    }
                     try {
                         callback.call(sandbox, ...args);
                     }
