@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "javascript",
-    "version": "10.4.4",
+    "version": "10.4.11",
     "blockedVersions": [
       "8.0.0",
       "8.0.1"
@@ -40,6 +40,19 @@
       "Matthias Kleine <info@haus-automatisierung.com>"
     ],
     "news": {
+      "10.4.11": {
+        "en": "Sentry no longer sends a session on every page load of the editor, only errors are reported\nMaintenance version for the stable repository: 10.4.4 with only this change, without the changes of 10.4.5 to 10.4.10",
+        "de": "Sentry sendet nicht mehr bei jedem Laden des Editors eine Sitzung, es werden nur noch Fehler gemeldet\nWartungsversion für das Stable-Repository: 10.4.4 nur mit dieser Änderung, ohne die Änderungen von 10.4.5 bis 10.4.10",
+        "ru": "Sentry больше не отправляет сессию при каждой загрузке страницы редактора, сообщается только об ошибках\nВерсия поддержки для стабильного репозитория: 10.4.4 только с этим изменением, без изменений версий с 10.4.5 по 10.4.10",
+        "pt": "O Sentry já não envia uma sessão a cada carregamento da página do editor, apenas os erros são comunicados\nVersão de manutenção para o repositório estável: 10.4.4 apenas com esta alteração, sem as alterações de 10.4.5 a 10.4.10",
+        "nl": "Sentry stuurt niet meer bij elke keer laden van de editor een sessie, alleen fouten worden gemeld\nOnderhoudsversie voor de stabiele repository: 10.4.4 met alleen deze wijziging, zonder de wijzigingen van 10.4.5 tot en met 10.4.10",
+        "fr": "Sentry n'envoie plus de session à chaque chargement de la page de l'éditeur, seules les erreurs sont signalées\nVersion de maintenance pour le dépôt stable : 10.4.4 avec uniquement cette modification, sans les modifications des versions 10.4.5 à 10.4.10",
+        "it": "Sentry non invia più una sessione a ogni caricamento della pagina dell'editor, vengono segnalati solo gli errori\nVersione di manutenzione per il repository stabile: 10.4.4 con solo questa modifica, senza le modifiche dalla 10.4.5 alla 10.4.10",
+        "es": "Sentry ya no envía una sesión en cada carga de la página del editor, solo se notifican los errores\nVersión de mantenimiento para el repositorio estable: 10.4.4 solo con este cambio, sin los cambios de 10.4.5 a 10.4.10",
+        "pl": "Sentry nie wysyła już sesji przy każdym wczytaniu strony edytora, zgłaszane są tylko błędy\nWersja serwisowa dla stabilnego repozytorium: 10.4.4 tylko z tą zmianą, bez zmian z wersji od 10.4.5 do 10.4.10",
+        "uk": "Sentry більше не надсилає сесію під час кожного завантаження сторінки редактора, повідомляється лише про помилки\nВерсія підтримки для стабільного репозиторію: 10.4.4 лише з цією зміною, без змін версій від 10.4.5 до 10.4.10",
+        "zh-cn": "Sentry 不再在每次加载编辑器页面时发送会话，仅报告错误\n稳定版仓库的维护版本：10.4.4 仅包含此更改，不包含 10.4.5 至 10.4.10 的更改"
+      },
       "10.4.4": {
         "en": "Fixed: a script that did not handle a rejected `setStateAsync` (e.g. of a missing state) or another asynchronous function terminated the adapter\nFixed: instances of different versions\nFixed: the AI chat stopped with \"m.default is not a constructor\"",
         "de": "Behoben: Ein Script, das abgelehnte `setStateAsync` (z. B. mit fehlendem Status) oder asynchroner Funktion nicht behandelte, beendete den Adapter\nBehoben: Instanzen anderer Versionen\nBehoben: Der KI-Chat endete mit „m.default is not a constructor“",
@@ -106,19 +119,6 @@
         "zh-cn": "规则：选州固定\n修复了调试器"
       },
       "10.2.3": {
-        "en": "Rules: selection of state fixed",
-        "de": "Regeln: Bundeslandwahl fest",
-        "ru": "Правила: выбор фиксированного государства",
-        "pt": "Regras: seleção de estado fixo",
-        "nl": "Regels: de keuze van de staat is vastgesteld",
-        "fr": "Règles : choix de l'État fixe",
-        "it": "Regole: scelta dello stato fissa",
-        "es": "Reglas: selección de estado fija",
-        "pl": "Zasady: wybór stanu stałego",
-        "uk": "Правила: вибір штату фіксований",
-        "zh-cn": "规则：选州固定"
-      },
-      "10.2.2": {
         "en": "Rules: selection of state fixed",
         "de": "Regeln: Bundeslandwahl fest",
         "ru": "Правила: выбор фиксированного государства",

@@ -30,7 +30,7 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.4.11 (2026-12-29)
 * (@GermanBluefox) Sentry no longer sends a session on every page load of the editor, only errors are reported
 * (@GermanBluefox) Maintenance version for the stable repository: 10.4.4 with only this change, without the changes of 10.4.5 to 10.4.10
 
@@ -66,9 +66,6 @@ Executes JavaScript, TypeScript Scripts.
 ### 10.3.0 (2026-09-20)
 * (@GermanBluefox) The code editor (Monaco), Blockly and the Rules blocks are loaded only when a script of that kind is opened, so the editor starts faster
 * (@GermanBluefox) Added function block diagrams (FBD, in the style of CFC): timers, counters, flip-flops, edges, comparison, arithmetic, conversions, control, calendar (cron, sun events), log and messages, and a block with own JavaScript - wired to ioBroker states. See [the description](docs/en/fbd.md)
-
-### 10.2.5 (2026-09-17)
-* (@GermanBluefox) Added the functions help dialog in editor
 
 ## License
 The MIT License (MIT)
