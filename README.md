@@ -38,7 +38,7 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.10.1 (2026-12-29)
 * (@GermanBluefox) Fixed: schedules of an older execution could continue to run after a script was restarted or disabled (#2618)
 
 ### 10.10.0 (2026-12-29)
@@ -77,9 +77,6 @@ Executes JavaScript, TypeScript Scripts.
 * (@GermanBluefox) Fixed: the line numbers of errors and warnings in the log were one too high for JavaScript, Blockly, Rules and FBD scripts
 * (@GermanBluefox) Reports to the system health of admin 8.4: scripts that do not run (and why), global scripts with errors, npm modules that failed, mirror problems
 * (@GermanBluefox) Docs: warned that `setObject` on an adapter instance can delete its passwords and tokens
-
-### 10.7.5 (2026-12-18)
-* (@GermanBluefox) Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
