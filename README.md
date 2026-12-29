@@ -38,6 +38,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: the lower end of the schedule wizard (validity) was cut off in low windows
+
 ### 10.10.1 (2026-12-29)
 * (@GermanBluefox) Fixed: schedules of an older execution could continue to run after a script was restarted or disabled (#2618)
 
