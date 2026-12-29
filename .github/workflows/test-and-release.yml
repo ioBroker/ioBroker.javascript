@@ -76,7 +76,9 @@ jobs:
         strategy:
             matrix:
                 node-version: [22.x, 24.x, 26.x]
-                os: [ubuntu-latest, windows-latest, macos-latest]
+                # No macOS: GitHub often has no free runner for it. The jobs are then cancelled after hours of waiting
+                # and the release is not published
+                os: [ubuntu-latest, windows-latest]
 
         steps:
             - uses: ioBroker/testing-action-adapter@v1
