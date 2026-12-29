@@ -71,6 +71,9 @@
     - [offFile](#offfile)
     - [onStop](#onstop)
     - [getHistory](#gethistory)
+    - [getForecast](#getforecast)
+    - [getForecastEnergy](#getforecastenergy)
+    - [findForecastWindow](#findforecastwindow)
     - [runScript](#runscript)
     - [runScriptAsync](#runscriptasync)
     - [startScript](#startscript)
@@ -1759,6 +1762,85 @@ getHistory({
 ```
 
 **Hinweis: ** Selbstverständlich muss die Historie für die gewählte ID zuerst im Admin aktiviert werden.
+
+### getForecast
+```js
+const forecast = await getForecast(id, { start, end });
+```
+
+Liest eine Prognose: Werte der Zukunft, z. B. die erwartete PV-Leistung oder die Strompreise von morgen. Der Adapter, der die
+Prognose liefert, legt sie in einem Datenpunkt mit der Rolle `json.forecast` ab. Das Format ist für alle Adapter gleich und
+[hier](https://github.com/ioBroker/adapter-core#forecasts) beschrieben.
+
+`start` und `end` sind ein `Date` oder eine Zeit in ms. Ohne sie erhält man alles von jetzt bis zum Ende der Prognose.
+
+```js
+const HOUR = 3600000;
+
+schedule('0 * * * *', async () => {
+    try {
+        const forecast = await getForecast('pv.0.forecast.power');
+
+        // Die zwei Stunden mit der meisten Leistung
+        const best = findForecastWindow(forecast, { duration: 2 * HOUR, find: 'max' });
+        if (best) {
+            log(`Beste Zeit ab ${formatDate(best.start, 'hh:mm')}, ${Math.round(best.value)} ${forecast.unit}`);
+        }
+
+        // Die Energie der nächsten drei Stunden
+        const energy = getForecastEnergy(forecast, { start: Date.now(), end: Date.now() + 3 * HOUR });
+        if (energy) {
+            log(`Erwartet in den nächsten drei Stunden: ${Math.round(energy.value)} ${energy.unit}`);
+        }
+    } catch (e) {
+        log(`Keine Prognose: ${e.message}`, 'warn');
+    }
+});
+```
+
+Das Ergebnis:
+
+| Attribut    | Bedeutung                                                                                                                                        |
+|-------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| `points`    | Alle Zeiträume, die das Fenster berühren: `{ start, end, value }`. `value` gilt ab `start` bis vor `end`                                          |
+| `unit`      | Einheit der Werte, z. B. `W`. Bei einer Energie (Wh, kWh) ist der Wert die Menge im Zeitraum, sonst immer der Mittelwert                          |
+| `status`    | `ok`: Fenster vollständig abgedeckt, `incomplete`: es gibt eine Lücke oder die Prognose ist zu kurz, `empty`: keine Werte im Fenster              |
+| `expired`   | `true`: Die Prognose ist zu alt. Damit sollte nichts mehr geschaltet werden                                                                       |
+| `issuedAt`  | Wann die Prognose erstellt wurde                                                                                                                 |
+| `expiresAt` | Ab dieser Zeit darf sie nicht mehr verwendet werden                                                                                              |
+
+Alle Zeiten sind UTC in ms. Lässt sich die Prognose nicht lesen, wird das Promise abgelehnt. Das Attribut `code` des Fehlers
+ist `notFound` (Datenpunkt fehlt oder hat noch keinen Wert), `noForecast` (der Datenpunkt enthält etwas anderes),
+`unsupportedVersion`, `noPermission` oder `invalid` (z. B. Ende vor dem Anfang).
+
+Auf eine neue Prognose reagiert man wie bei jedem Datenpunkt: `on({ id: 'pv.0.forecast.power', change: 'any' }, ...)`.
+
+### getForecastEnergy
+```js
+const energy = getForecastEnergy(forecast, { start, end }); // z. B. { value: 2500, unit: 'Wh' }
+```
+
+Berechnet die Energie in einem Fenster aus einer Prognose in W, kW, MW, Wh, kWh oder MWh. Zeiträume, die nur teilweise im
+Fenster liegen, zählen anteilig. Das Ergebnis ist `null`, wenn die Prognose abgelaufen ist oder das Fenster nicht vollständig
+abdeckt – eine Lücke zählt nie als 0. Bei einer anderen Einheit gibt es einen Fehler.
+
+Mit `getForecastEnergy(forecast, { start, end }, { allowExpired: true })` wird auch eine abgelaufene Prognose verwendet.
+
+Das Fenster muss in dem liegen, das bei `getForecast` angefragt wurde.
+
+### findForecastWindow
+```js
+const best = findForecastWindow(forecast, { duration: 2 * 3600000, find: 'max' });
+```
+
+Findet das beste zusammenhängende Fenster: `find: 'max'` für die höchsten Werte (z. B. PV-Leistung), `find: 'min'` für die
+niedrigsten (z. B. Preis). `duration` ist die Länge in ms. Mit `start` und `end` (`Date` oder ms) lässt sich die Suche
+eingrenzen, ohne Angabe beginnt sie jetzt.
+
+Das Ergebnis ist `{ start, end, value }`, `value` ist der Mittelwert im Fenster (bei einer Energie die Menge). Bei Gleichstand
+gewinnt das frühere Fenster. Das Ergebnis ist `null`, wenn die Prognose abgelaufen ist oder kein Fenster vollständig abgedeckt
+ist. `allowExpired: true` gilt auch hier.
+
 ### runScript
 ```js
 runScript('scriptName', () => {

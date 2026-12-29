@@ -39,6 +39,7 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@GermanBluefox) Added: `getForecast`, `getForecastEnergy` and `findForecastWindow` read forecasts (state role `json.forecast`), e.g. of the PV power, and calculate with them
 * (@GermanBluefox) Fixed: the lower end of the schedule wizard (validity) was cut off in low windows
 
 ### 10.10.1 (2026-12-29)
