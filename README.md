@@ -44,6 +44,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 ## Changelog
 ### **WORK IN PROGRESS**
 * (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
+* (@GermanBluefox) Fixed: one unreadable entry in the mirror directory, e.g. a broken link, let the script mirror overwrite changed files of the same folder with the old scripts at the start
 
 ### 10.11.0 (2026-12-29)
 * (@GermanBluefox) Added: `getForecast`, `getForecastEnergy` and `findForecastWindow` read forecasts (state role `json.forecast`), e.g. of the PV power, and calculate with them
