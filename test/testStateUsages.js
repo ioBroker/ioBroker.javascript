@@ -124,11 +124,31 @@ describe('Test state usages', function () {
                 ].join('\n'),
             );
             assert.deepEqual(usages, [
-                { id: 'hm-rpc.0.ABC.STATE', access: 'read', line: 1 },
-                { id: '0_userdata.0.mode', access: 'write', line: 2 },
+                { id: 'hm-rpc.0.ABC.STATE', expectedTypes: ['state'], access: 'read', line: 1 },
+                { id: '0_userdata.0.mode', expectedTypes: ['state'], access: 'write', line: 2 },
                 { id: 'alias.0.light', access: 'read', line: 3 },
-                { id: 'hm-rpc.0.DEF.STATE', access: 'trigger', line: 4 },
+                { id: 'hm-rpc.0.DEF.STATE', expectedTypes: ['state'], access: 'trigger', line: 4 },
             ]);
+        });
+
+        it('only declares expected state targets for actual state-specific calls', function () {
+            const usages = analyzeSource(
+                [
+                    "getState('radar2.0.phone');",
+                    "setState('radar2.0.phone', true);",
+                    "getObject('radar2.0.phone');",
+                    "setObject('radar2.0.phone', {});",
+                    "existsState('radar2.0.phone');",
+                    "createState('radar2.0.phone');",
+                    "getState('radar2.0.*');",
+                    'on(/^radar2/, cb);',
+                ].join('\n'),
+            );
+            assert.deepEqual(
+                usages.map(u => u.expectedTypes),
+                [['state'], ['state'], undefined, undefined, undefined, undefined, undefined, undefined],
+            );
+            assert.equal(analyzeSource("function getState(id) {} getState('a.0.b');")[0].expectedTypes, undefined);
         });
 
         it('knows lists, regular expressions, patterns and templates', function () {
@@ -142,8 +162,8 @@ describe('Test state usages', function () {
                 ].join('\n'),
             );
             assert.deepEqual(usages, [
-                { id: 'a.0.x', access: 'trigger', line: 1 },
-                { id: 'a.0.y', access: 'trigger', line: 1 },
+                { id: 'a.0.x', expectedTypes: ['state'], access: 'trigger', line: 1 },
+                { id: 'a.0.y', expectedTypes: ['state'], access: 'trigger', line: 1 },
                 { id: '/^hm-rpc\\.0\\..+\\.STATE$/', pattern: true, access: 'trigger', line: 2 },
                 { id: 'hm-rpc.0.*.STATE', pattern: true, access: 'trigger', line: 3 },
                 { id: 'hm-rpc.0.*.STATE', pattern: true, access: 'write', line: 4 },
@@ -159,12 +179,12 @@ describe('Test state usages', function () {
                 'Blockly',
             );
             assert.deepEqual(usages, [
-                { id: 'a.0.x', access: 'trigger', line: 1 },
-                { id: 'a.0.y', access: 'trigger', line: 1 },
+                { id: 'a.0.x', expectedTypes: ['state'], access: 'trigger', line: 1 },
+                { id: 'a.0.y', expectedTypes: ['state'], access: 'trigger', line: 1 },
                 { id: 'a.0.*', pattern: true, access: 'trigger', line: 1 },
-                { id: 'local', access: 'trigger', line: 1 },
-                { id: 'a.0.start', access: 'trigger', line: 2 },
-                { id: 'a.0.end', access: 'trigger', line: 2 },
+                { id: 'local', expectedTypes: ['state'], access: 'trigger', line: 1 },
+                { id: 'a.0.start', expectedTypes: ['state'], access: 'trigger', line: 2 },
+                { id: 'a.0.end', expectedTypes: ['state'], access: 'trigger', line: 2 },
             ]);
         });
 
@@ -178,7 +198,7 @@ describe('Test state usages', function () {
             );
             assert.deepEqual(usages, [
                 { id: 'a.0.unknown', line: 1 },
-                { id: 'a.0.fixed', access: 'trigger', line: 2 },
+                { id: 'a.0.fixed', expectedTypes: ['state'], access: 'trigger', line: 2 },
                 { id: 'a.0.input', line: 2 },
                 { id: 'a.0.mapped', line: 3 },
             ]);
@@ -191,8 +211,8 @@ describe('Test state usages', function () {
         it('knows both IDs of createAlias', function () {
             assert.deepEqual(analyzeSource("createAlias('light', { read: 'a.0.r', write: 'a.0.w' });"), [
                 { id: 'light', access: 'write', line: 1 },
-                { id: 'a.0.r', access: 'read', line: 1 },
-                { id: 'a.0.w', access: 'write', line: 1 },
+                { id: 'a.0.r', expectedTypes: ['state'], access: 'read', line: 1 },
+                { id: 'a.0.w', expectedTypes: ['state'], access: 'write', line: 1 },
             ]);
         });
 
@@ -212,11 +232,13 @@ describe('Test state usages', function () {
 
         it('reads TypeScript', function () {
             const usages = analyzeSource("const v = (await getStateAsync('a.0.b'))?.val as number;", 'TypeScript/ts');
-            assert.deepEqual(usages, [{ id: 'a.0.b', access: 'read', line: 1 }]);
+            assert.deepEqual(usages, [{ id: 'a.0.b', expectedTypes: ['state'], access: 'read', line: 1 }]);
         });
 
         it('survives broken code', function () {
-            assert.deepEqual(analyzeSource("setState('a.0.b', 1"), [{ id: 'a.0.b', access: 'write', line: 1 }]);
+            assert.deepEqual(analyzeSource("setState('a.0.b', 1"), [
+                { id: 'a.0.b', expectedTypes: ['state'], access: 'write', line: 1 },
+            ]);
             assert.deepEqual(analyzeSource(''), []);
         });
     });
@@ -246,11 +268,25 @@ describe('Test state usages', function () {
                 {
                     id: 'hm-rpc.0.ABC.STATE',
                     access: ['trigger', 'write', 'read'],
+                    expectedTypes: ['state'],
                     where: ['common', 'Light', 'Lines 1, 2'],
                     objectId: 'script.js.common.Light',
                     link: '#tab-javascript/script/script.js.common.Light/1',
                 },
             ]);
+        });
+
+        it('preserves the static expectation and navigates to the state access in mixed object/state usages', function () {
+            const usages = collect([
+                script('script.js.common.Phone', "getObject('radar2.0.phone');\ngetState('radar2.0.phone');"),
+                script('script.js.common.Other', "getObject('radar2.0.phone');"),
+                script('script.js.common.Disabled', "getState('radar2.0.phone');", { enabled: false }),
+            ]);
+            assert.deepEqual(usages[0].expectedTypes, ['state']);
+            assert.equal(usages[0].link, '#tab-javascript/script/script.js.common.Phone/2');
+            assert.equal(usages[1].expectedTypes, undefined);
+            assert.equal(usages[2].active, false);
+            assert.deepEqual(usages[2].expectedTypes, ['state']);
         });
 
         it('retains a Blockly trigger as a static reference after its object is deleted', function () {
@@ -270,6 +306,7 @@ describe('Test state usages', function () {
                 {
                     id,
                     access: ['trigger'],
+                    expectedTypes: ['state'],
                     where: ['common', 'Block'],
                     objectId: scriptId,
                     link: '#tab-javascript/script/script.js.common.Block',
