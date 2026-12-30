@@ -97,6 +97,8 @@ export class Mirror {
     private changeTimers: Record<string, NodeJS.Timeout> = {};
     /** The files with null characters that are read again, with the number of retries so far */
     private readonly nullRetries: Record<string, number> = {};
+    /** The IDs of the files and folders that scanDisk() found but could not read: their files are not overwritten */
+    private readonly unreadable = new Set<string>();
     private readonly diskList: Record<string, { ts: number; source: string; name: string }>;
     private dbList: Record<string, ioBroker.BaseObject> = {};
     private ready = false;
@@ -174,20 +176,20 @@ export class Mirror {
         root_ = root_.endsWith('/') ? root_ : `${root_}/`;
 
         // ignore all .xxx folders, like ".git", ".idea", so users may not have scripts starting with "."
+        let files: string[];
         try {
-            const files = readdirSync(root_).filter(name => !name.startsWith('.'));
-            files.forEach(file => {
-                const name = join(root_, file).replace(/\\/g, '/');
-                const stat = statSync(name);
-
-                if (stat.isDirectory()) {
+            files = readdirSync(root_).filter(name => !name.startsWith('.'));
+        } catch (err: unknown) {
+            this.watchErrors[root_] = String(err);
+            return this.log.warn(`Error while trying to watch folder ${root_}: ${err as Error}`);
+        }
+        for (const file of files) {
+            const name = join(root_, file).replace(/\\/g, '/');
+            // the folder is watched also if one of its entries cannot be, e.g. a broken link
+            try {
+                if (statSync(name).isDirectory()) {
                     this.watchFolders(name);
-                } else {
-                    const lstat = lstatSync(name);
-                    if (!lstat.isSymbolicLink()) {
-                        return;
-                    }
-
+                } else if (lstatSync(name).isSymbolicLink()) {
                     const linkTarget = realpathSync(name);
 
                     this.log.info(`Watch symlinked file ${name} -> ${linkTarget}`);
@@ -199,10 +201,9 @@ export class Mirror {
                         }),
                     );
                 }
-            });
-        } catch (err: unknown) {
-            this.watchErrors[root_] = String(err);
-            return this.log.warn(`Error while trying to watch folder ${root_}: ${err as Error}`);
+            } catch (err: unknown) {
+                this.log.warn(`Error while trying to watch ${name}: ${err as Error}`);
+            }
         }
         delete this.watchErrors[root_];
 
@@ -447,8 +448,8 @@ export class Mirror {
 
         // go through objects, that does not exist on disk
         for (let o = objects.length - 1; o >= 0; o--) {
-            if (nullIds.includes(`${dirDB}.${objects[o]}`)) {
-                // the file is there, but still has null characters
+            if (nullIds.includes(`${dirDB}.${objects[o]}`) || this._isUnreadable(`${dirDB}.${objects[o]}`)) {
+                // the file is there, but still has null characters or could not be read
                 continue;
             }
             const fileName = this._scriptId2FileName(
@@ -512,6 +513,30 @@ export class Mirror {
         }
 
         return `script.js.${parts.join('.')}`;
+    }
+
+    /**
+     * Whether the file of a script may be on disk with a content that the mirror does not know
+     *
+     * @param id the ID of the script
+     */
+    private _isUnreadable(id: string): boolean {
+        for (const one of this.unreadable) {
+            if (id === one || id.startsWith(`${one}.`)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Remembers a file or folder that could not be read
+     *
+     * @param path the file or folder
+     */
+    private _setUnreadable(path: string): void {
+        // the mirror directory itself results in "script.js."
+        this.unreadable.add(this._fileName2scriptId(path).replace(/\.$/, ''));
     }
 
     removeScriptsInFolder(folder: string): void {
@@ -881,7 +906,11 @@ export class Mirror {
             // A script that became TypeScript or JavaScript (e.g. by a ZIP import) gets a file with the other extension
             const previousFile = this.diskList[id]?.name;
             const typeChanged = !!previousFile && extname(previousFile) !== extname(file);
-            if (sourceChanged || typeChanged || !this.diskList[id] || this.diskList[id].source !== obj.common.source) {
+            const differs = this.diskList[id]
+                ? this.diskList[id].source !== obj.common.source
+                : // e.g. only enabled: that is no reason to overwrite a file whose content is not known
+                  !this._isUnreadable(id);
+            if (sourceChanged || typeChanged || differs) {
                 this.log.debug(`${known ? 'Update' : 'Create'} ${file} on disk`);
                 this.diskList[id] = { ts: 0, source: obj.common.source, name: file };
                 if (this._writeFile(id) && typeChanged && existsSync(previousFile)) {
@@ -905,32 +934,43 @@ export class Mirror {
     ): Record<string, { ts: number; source: string; name: string }> {
         dirPath = dirPath || this.diskRoot;
         list = list || {};
+        if (!dirPath || dirPath.startsWith('.') || !existsSync(dirPath)) {
+            return list;
+        }
+
+        let files: string[];
         try {
-            if (dirPath && !dirPath.startsWith('.') && existsSync(dirPath)) {
-                const files = readdirSync(dirPath).filter(name => !name.startsWith('.'));
-                for (const file of files) {
-                    const fullName = join(dirPath, file);
-                    const stats = statSync(fullName);
-                    if (stats.isDirectory()) {
-                        this.scanDisk(fullName.replace(/\\/g, '/'), list);
-                    } else if (file.match(/\.js$|\.ts$/)) {
-                        const f = this._fileName2scriptId(fullName);
-                        const source = readFileSync(fullName).toString();
-                        if (source.includes('\0')) {
-                            // still being copied: sync() leaves it alone, it is read again after the start (#2620)
-                            this.nullRetries[fullName.replace(/\\/g, '/')] = 0;
-                            continue;
-                        }
-                        list[f] = {
-                            ts: stats.mtime.getTime(),
-                            source,
-                            name: fullName,
-                        };
-                    }
-                }
-            }
+            files = readdirSync(dirPath).filter(name => !name.startsWith('.'));
         } catch (err: unknown) {
             this.log.error(`Error while checking files in directory ${dirPath}: ${err as Error}`);
+            this._setUnreadable(dirPath);
+            return list;
+        }
+
+        for (const file of files) {
+            const fullName = join(dirPath, file);
+            // One entry that cannot be read, e.g. a broken link, must not hide the other files of the folder: sync()
+            // would take them for missing and overwrite them with the scripts of the DB
+            try {
+                if (statSync(fullName).isDirectory()) {
+                    this.scanDisk(fullName.replace(/\\/g, '/'), list);
+                } else if (file.match(/\.js$|\.ts$/)) {
+                    const content = Mirror._readScriptFile(fullName);
+                    if (!content) {
+                        // deleted meanwhile
+                        continue;
+                    }
+                    if (content.source.includes('\0')) {
+                        // still being copied: sync() leaves it alone, it is read again after the start (#2620)
+                        this.nullRetries[fullName.replace(/\\/g, '/')] = 0;
+                        continue;
+                    }
+                    list[this._fileName2scriptId(fullName)] = { ...content, name: fullName };
+                }
+            } catch (err: unknown) {
+                this.log.error(`Cannot read ${fullName}: ${err as Error}`);
+                this._setUnreadable(fullName);
+            }
         }
         return list;
     }

@@ -752,6 +752,119 @@ describe('Mirror', () => {
     });
 
     /**
+     * One entry that could not be read ended the scan of its folder. The files after it were taken for missing and
+     * overwritten with the scripts of the DB, so changes made while the adapter was stopped were lost.
+     */
+    describe('An entry that cannot be read does not affect the other files', () => {
+        const HOUR = 3600000;
+        const ID = 'script.js.folder.Script';
+        let root = null;
+        let mirror = null;
+        let written = {};
+        let errors = [];
+        const fileOf = name => path.join(root, 'folder', name).replace(/\\/g, '/');
+        // a junction needs no special rights on Windows; the type is ignored on the other systems
+        const brokenLink = name => fs.symlinkSync(path.join(root, 'missing'), fileOf(name), 'junction');
+        const script = (id, source) => ({
+            _id: id,
+            type: 'script',
+            common: { name: id.split('.').pop(), source, engineType: 'Javascript/js', enabled: false },
+            native: {},
+            ts: Date.now() - HOUR,
+        });
+
+        function createMirror(scripts) {
+            const channel = { _id: 'script.js.folder', type: 'channel', common: { name: 'folder' }, native: {} };
+            const rows = list => ({ rows: list.map(value => ({ id: value._id, value })) });
+            mirror = new Mirror.Mirror({
+                diskRoot: root,
+                adapter: {
+                    namespace: 'javascript.0',
+                    getObjectView: (design, _search, _params, cb) =>
+                        cb(null, rows(design === 'script' ? scripts : [channel])),
+                    getForeignObject: (_id, cb) => cb(null, {}),
+                    getForeignState: (_id, cb) => cb(null, { val: Date.now() - HOUR }),
+                    setForeignObject: (id, obj, cb) => {
+                        written[id] = obj;
+                        cb && cb(null);
+                    },
+                    setForeignState: () => {},
+                },
+                log: {
+                    log: () => {},
+                    silly: () => {},
+                    debug: () => {},
+                    info: () => {},
+                    warn: () => {},
+                    error: text => errors.push(text),
+                },
+            });
+        }
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-unreadable-'));
+            fs.mkdirSync(path.join(root, 'folder'));
+            written = {};
+            errors = [];
+        });
+
+        afterEach(() => {
+            mirror.destroy();
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('takes over the changed file next to a broken link and watches the folder', () => {
+            brokenLink('A_link');
+            fs.writeFileSync(fileOf('Script.js'), 'log("disk");');
+            createMirror([script(ID, 'log("db");')]);
+
+            assert.equal(fs.readFileSync(fileOf('Script.js')).toString(), 'log("disk");', 'the file was overwritten');
+            assert.equal(written[ID]?.common.source, 'log("disk");');
+            assert.ok(mirror.watchedFolder[`${fileOf('')}/`], 'the folder is not watched');
+            assert.equal(errors.length, 1);
+            assert.ok(errors[0].includes('A_link'), errors[0]);
+        });
+
+        it('writes nothing through the link of a script that leads nowhere, until its source changes', () => {
+            brokenLink('Script.js');
+            const obj = script(ID, 'log("db");');
+            createMirror([obj]);
+            assert.ok(!fs.existsSync(path.join(root, 'missing')), 'written at the start');
+
+            const calls = [];
+            mirror._writeFile = id => calls.push(id);
+            mirror.onObjectChange(ID, { ...obj, common: { ...obj.common, enabled: true } });
+            assert.deepEqual(calls, [], 'written because the script was enabled');
+            mirror.onObjectChange(ID, { ...obj, common: { ...obj.common, source: 'log("new");' } });
+            assert.deepEqual(calls, [ID]);
+        });
+
+        it('leaves the files of a folder alone that cannot be listed', () => {
+            fs.writeFileSync(fileOf('Script.js'), 'log("disk");');
+            const readdirSync = fs.readdirSync;
+            fs.readdirSync = (dir, ...args) => {
+                if (path.basename(dir.toString()) === 'folder') {
+                    throw new Error('EACCES: permission denied');
+                }
+                return readdirSync(dir, ...args);
+            };
+            try {
+                createMirror([script(ID, 'log("db");'), script('script.js.folderOther', 'log("other");')]);
+            } finally {
+                fs.readdirSync = readdirSync;
+            }
+            assert.equal(fs.readFileSync(fileOf('Script.js')).toString(), 'log("disk");', 'the file was overwritten');
+            assert.equal(fs.readFileSync(path.join(root, 'folderOther.js')).toString(), 'log("other");');
+        });
+
+        it('still creates the files that are missing', () => {
+            brokenLink('A_link');
+            createMirror([script(ID, 'log("db");')]);
+            assert.equal(fs.readFileSync(fileOf('Script.js')).toString(), 'log("db");');
+        });
+    });
+
+    /**
      * A deleted script came as `null`, without its type, so the mirror looked for `<name>.js`: the `.ts` file
      * of a TypeScript script stayed on disk, also when the script was only renamed or moved.
      */
