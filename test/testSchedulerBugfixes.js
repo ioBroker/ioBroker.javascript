@@ -247,4 +247,75 @@ describe('Scheduler Bugfix Tests', function () {
             assert.equal(diffFeb % 2, 1); // does not fire
         });
     });
+
+    // ────────────────────────────────────────────────────────────
+    // Every N days, weeks, months or years, counted from the start date
+    // ────────────────────────────────────────────────────────────
+    describe('intervals of the wizard', function () {
+        /** Adds the schedule on its start date and returns all days in the next `days` days on which it runs */
+        function getRunDays(rule, days) {
+            const [day, month, year] = rule.valid.from.split('.').map(Number);
+            const [hours, minutes] = rule.time.start.split(':').map(Number);
+            tk.freeze(new Date(year, month - 1, day, 0, 0, 0));
+            const s = makeScheduler();
+            const id = s.add(JSON.stringify(rule), 'test', () => {});
+            assert.ok(id);
+            const result = [];
+            for (let i = 0; i < days; i++) {
+                tk.freeze(new Date(year, month - 1, day + i, hours, minutes, 0));
+                if (s.checkSchedule(s.getContext(), s.get(id))) {
+                    const now = new Date();
+                    result.push(`${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}`);
+                }
+            }
+            s.remove(id);
+            return result;
+        }
+
+        for (const start of ['00:00', '10:00', '10:30', '23:59']) {
+            const time = { exactTime: true, start };
+
+            it(`should run every 2 days at ${start}`, function () {
+                // the clocks change on 28.03.2027 in Europe
+                assert.deepEqual(getRunDays({ time, period: { days: 2 }, valid: { from: '25.03.2027' } }, 9), [
+                    '25.3.2027',
+                    '27.3.2027',
+                    '29.3.2027',
+                    '31.3.2027',
+                    '2.4.2027',
+                ]);
+            });
+
+            it(`should run every 4 weeks on the weekend at ${start}`, function () {
+                const period = { weeks: 4, dows: '[0, 6]' };
+                assert.deepEqual(getRunDays({ time, period, valid: { from: '07.04.2022' } }, 60), [
+                    '9.4.2022',
+                    '10.4.2022',
+                    '7.5.2022',
+                    '8.5.2022',
+                    '4.6.2022',
+                    '5.6.2022',
+                ]);
+            });
+
+            it(`should run every 3 months on the 1st at ${start}`, function () {
+                const period = { months: 3, dates: '[1]' };
+                assert.deepEqual(getRunDays({ time, period, valid: { from: '01.01.2027' } }, 365), [
+                    '1.1.2027',
+                    '1.4.2027',
+                    '1.7.2027',
+                    '1.10.2027',
+                ]);
+            });
+
+            it(`should run every 2 years at ${start}`, function () {
+                const period = { years: 2, yearDate: 24, yearMonth: 12 };
+                assert.deepEqual(getRunDays({ time, period, valid: { from: '01.01.2027' } }, 365 * 5), [
+                    '24.12.2027',
+                    '24.12.2029',
+                    '24.12.2031',
+                ]);
+            });
+        }
+    });
 });
