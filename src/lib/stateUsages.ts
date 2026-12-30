@@ -13,6 +13,14 @@ import {
     forEachChild,
     isArrayLiteralExpression,
     isCallExpression,
+    isBindingElement,
+    isFunctionDeclaration,
+    isFunctionExpression,
+    isVariableDeclaration,
+    isParameter,
+    isImportClause,
+    isImportSpecifier,
+    isNamespaceImport,
     isIdentifier,
     isNoSubstitutionTemplateLiteral,
     isObjectLiteralExpression,
@@ -36,6 +44,8 @@ export interface StateUsage {
     id: string;
     pattern?: boolean;
     access?: StateUsageAccess[];
+    /** Object types accepted by a static API call, if known. Omitted for generic object access. */
+    expectedTypes?: ioBroker.ObjectType[];
     /** Breadcrumbs in the language of the request: folders, script, lines */
     where: string[];
     /** The script that uses the ID */
@@ -55,6 +65,8 @@ export interface SourceUsage {
     pattern?: boolean;
     /** Missing: the ID is only a string somewhere in the script, e.g. in a variable or a list */
     access?: StateUsageAccess;
+    /** This literal target is used by a state-specific API. */
+    expectedTypes?: ioBroker.ObjectType[];
     /** 1-based line */
     line: number;
 }
@@ -99,6 +111,23 @@ const FUNCTIONS: Record<string, StateUsageAccess[]> = {
     subscribeObject: ['trigger'],
 };
 
+/**
+ * APIs that require a state as the literal target, not merely an object.
+ * Existence checks, create/delete operations and generic object APIs may intentionally inspect/replace other types.
+ */
+const STATE_FUNCTIONS = new Set([
+    'getState',
+    'getStateAsync',
+    'setState',
+    'setStateAsync',
+    'setStateChanged',
+    'setStateChangedAsync',
+    'setStateDelayed',
+    'on',
+    'once',
+    'subscribe',
+]);
+
 /** A string that may be an ID: no blanks, at least one dot, not too long */
 const ID_LIKE = /^[^\s'"`]+\.[^\s'"`]+$/;
 /** The fixed start of a template string that is turned into a pattern: `adapter.instance.` at least */
@@ -131,14 +160,25 @@ export function analyzeSource(source: string, engineType?: string): SourceUsage[
     const consumed = new Set<Node>();
     const lineOf = (node: Node): number => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 
-    const addId = (expr: Expression, access: StateUsageAccess, trigger: boolean, keys?: string[]): void => {
+    const addId = (
+        expr: Expression,
+        access: StateUsageAccess,
+        trigger: boolean,
+        keys?: string[],
+        expectsState = false,
+    ): void => {
         if (isStringLiteral(expr) || isNoSubstitutionTemplateLiteral(expr)) {
             consumed.add(expr);
             const id = expr.text.trim();
             if (!id || (trigger && CRON_LIKE.test(id))) {
                 return;
             }
-            result.push({ id, ...(id.includes('*') ? { pattern: true } : {}), access, line: lineOf(expr) });
+            result.push({
+                id,
+                ...(id.includes('*') ? { pattern: true } : expectsState ? { expectedTypes: ['state'] } : {}),
+                access,
+                line: lineOf(expr),
+            });
         } else if (isRegularExpressionLiteral(expr)) {
             result.push({ id: expr.text, pattern: true, access, line: lineOf(expr) });
         } else if (isTemplateExpression(expr)) {
@@ -152,7 +192,7 @@ export function analyzeSource(source: string, engineType?: string): SourceUsage[
             }
         } else if (isArrayLiteralExpression(expr)) {
             for (const element of expr.elements) {
-                addId(element, access, trigger, keys);
+                addId(element, access, trigger, keys, expectsState);
             }
         } else if (trigger && isCallExpression(expr)) {
             // Blockly's on_ext generator builds the trigger ID list with [].concat(...).concat(...).
@@ -170,10 +210,10 @@ export function analyzeSource(source: string, engineType?: string): SourceUsage[
                 root = root.expression.expression;
             }
             if (isArrayLiteralExpression(root)) {
-                addId(root, access, trigger, keys);
+                addId(root, access, trigger, keys, expectsState);
                 for (const args of groups.reverse()) {
                     for (const arg of args) {
-                        addId(arg, access, trigger, keys);
+                        addId(arg, access, trigger, keys, expectsState);
                     }
                 }
             }
@@ -184,23 +224,52 @@ export function analyzeSource(source: string, engineType?: string): SourceUsage[
                     if (keys.includes(key)) {
                         // createAlias(id, {read, write}): the access follows the key
                         const keyAccess = key === 'read' || key === 'write' ? key : access;
-                        addId(prop.initializer, keyAccess, trigger);
+                        addId(prop.initializer, keyAccess, trigger, undefined, expectsState);
                     }
                 }
             }
         }
     };
 
+    // If a script declares a same-named binding, the static call may not be the sandbox API.
+    // There is no type checker here: suppress the new type expectation conservatively across the file.
+    const shadowed = new Set<string>();
+    const findBindings = (node: Node): void => {
+        if (
+            isBindingElement(node) ||
+            isFunctionDeclaration(node) ||
+            isFunctionExpression(node) ||
+            isVariableDeclaration(node) ||
+            isParameter(node) ||
+            isImportClause(node) ||
+            isImportSpecifier(node) ||
+            isNamespaceImport(node)
+        ) {
+            if (node.name && isIdentifier(node.name)) {
+                shadowed.add(node.name.text);
+            }
+        }
+        forEachChild(node, findBindings);
+    };
+    findBindings(file);
+
     const visit = (node: Node): void => {
         if (isCallExpression(node) && isIdentifier(node.expression)) {
-            const accesses = FUNCTIONS[node.expression.text];
+            const functionName = node.expression.text;
+            const accesses = FUNCTIONS[functionName];
             if (accesses) {
-                const isAlias = node.expression.text.startsWith('createAlias');
+                const isAlias = functionName.startsWith('createAlias');
                 accesses.forEach((access, i) => {
                     const arg = node.arguments[i];
                     if (arg) {
                         const keys = access === 'trigger' ? ['id'] : isAlias && i === 1 ? ['read', 'write'] : undefined;
-                        addId(arg, access, access === 'trigger', keys);
+                        addId(
+                            arg,
+                            access,
+                            access === 'trigger',
+                            keys,
+                            !shadowed.has(functionName) && (STATE_FUNCTIONS.has(functionName) || (isAlias && i === 1)),
+                        );
                     }
                 });
             }
@@ -522,7 +591,15 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
         // one usage per ID in a script, with all accesses and lines
         const byId = new Map<
             string,
-            { id: string; pattern?: boolean; access: Set<StateUsageAccess>; lines: Set<number>; runtime?: boolean }
+            {
+                id: string;
+                pattern?: boolean;
+                access: Set<StateUsageAccess>;
+                lines: Set<number>;
+                expectedTypes?: ioBroker.ObjectType[];
+                firstTypedLine?: number;
+                runtime?: boolean;
+            }
         >();
         const add = (
             id: string,
@@ -530,6 +607,7 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
             access: StateUsageAccess | undefined,
             line?: number,
             runtime?: boolean,
+            expectedTypes?: ioBroker.ObjectType[],
         ): void => {
             const key = `${pattern ? '*' : ''}${id}`;
             let entry = byId.get(key);
@@ -548,6 +626,12 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
             }
             if (line) {
                 entry.lines.add(line);
+                if (expectedTypes) {
+                    entry.firstTypedLine = Math.min(entry.firstTypedLine ?? line, line);
+                }
+            }
+            if (expectedTypes) {
+                entry.expectedTypes = expectedTypes;
             }
         };
 
@@ -561,12 +645,19 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
                 }
             } else if (usage.access === 'trigger') {
                 // like the sandbox: an ID without a dot is one of this instance
-                add(usage.id.includes('.') ? usage.id : `${namespace}.${usage.id}`, false, usage.access, usage.line);
+                add(
+                    usage.id.includes('.') ? usage.id : `${namespace}.${usage.id}`,
+                    false,
+                    usage.access,
+                    usage.line,
+                    undefined,
+                    usage.expectedTypes,
+                );
             } else {
                 // like the sandbox: a relative ID is one of this instance, if that exists (or is created there)
                 const full = `${namespace}.${usage.id}`;
                 const id = !exists(usage.id) && (exists(full) || !usage.id.includes('.')) ? full : usage.id;
-                add(id, false, usage.access, usage.line);
+                add(id, false, usage.access, usage.line, undefined, usage.expectedTypes);
             }
         }
 
@@ -595,6 +686,7 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
                 result.push({
                     id,
                     access: ['trigger'],
+                    expectedTypes: ['state'],
                     where: [...where, translate('Start condition', lang, '')],
                     objectId: script.id,
                     link,
@@ -607,13 +699,15 @@ export function collectStateUsages(options: CollectOptions): StateUsage[] {
                 continue;
             }
             const lines = [...entry.lines].sort((a, b) => a - b);
+            const firstLine = entry.firstTypedLine ?? lines[0];
             const usage: StateUsage = {
                 id: entry.id,
                 ...(entry.pattern ? { pattern: true } : {}),
                 ...(entry.access.size ? { access: [...entry.access] } : {}),
+                ...(entry.expectedTypes ? { expectedTypes: entry.expectedTypes } : {}),
                 where: withLines && lines.length ? [...where, linesText(lines, lang)] : where,
                 objectId: script.id,
-                link: withLines && lines.length ? `${link}/${lines[0]}` : link,
+                link: withLines && lines.length ? `${link}/${firstLine}` : link,
             };
             if (!script.enabled) {
                 usage.active = false;

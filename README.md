@@ -29,6 +29,10 @@ Executes JavaScript, TypeScript Scripts.
   - 🇩🇪 Hier kann man die Beschreibung von [Blockly](docs/de/blockly.md) finden. 
   - 🇷🇺 Описание по [blockly](docs/ru/blockly.md) можно найти [здесь](docs/ru/blockly.md).
 
+## System Health references
+
+Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.id", value)` report the expected object type to compatible Admin versions. If the ID now identifies a channel, rather than a state, Admin can report a type conflict. Generic object APIs and computed IDs do not assert an object type. Older Admin versions continue to receive the same usages.
+
 ## Messages for scripts and AI agents
 
 `sendTo('javascript.0', 'help', {})` answers with a description of the messages (`toScript`, `execute`, `calcAstro`, script versions, ...) for AI agents (e.g. pi-agent) and script authors; the answer lists all commands with `write` (whether a command changes something).
@@ -38,6 +42,9 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
+
 ### 10.11.0 (2026-12-29)
 * (@GermanBluefox) Added: `getForecast`, `getForecastEnergy` and `findForecastWindow` read forecasts (state role `json.forecast`), e.g. of the PV power, and calculate with them
 * (@GermanBluefox) Fixed: the lower end of the schedule wizard (validity) was cut off in low windows
