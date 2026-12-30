@@ -42,7 +42,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.11.1 (2026-12-30)
 * (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
 * (@GermanBluefox) Fixed: one unreadable entry in the mirror directory, e.g. a broken link, let the script mirror overwrite changed files of the same folder with the old scripts at the start
 
@@ -65,19 +65,6 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 
 ### 10.9.1 (2026-12-27)
 * (@GermanBluefox) Contains the changes of 10.9.0, which was not published
-
-### 10.9.0 (2026-12-27)
-* (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
-* (@Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
-* (@GermanBluefox) Added: recipes and the AI chat know the new device types and states of the type-detector 6.4, e.g. presence sensors
-* (@Voodoo2man) Added: a Blockly comment wrapper for statements can be resized with a handle at its bottom or with the arrow keys
-* (@Voodoo2man) Fixed: the system health of admin reports missing states that Blockly triggers use
-* (@GermanBluefox) Added: a script can have a start condition: it starts only when the given instances are connected and the given states have a fresh value. The script list shows what a waiting script waits for (#2568)
-* (@GermanBluefox) Added: the function `waitForReady()` and the Blockly block "Wait until ready" wait for the same conditions within a script (#2568)
-* (@GermanBluefox) Added: a script can be paused for a time or until states have the wanted values: in the editor, with `pauseScript()`/`resumeScript()` or with Blockly. The pause survives a restart of the instance, and the script stays enabled (#2569)
-* (@GermanBluefox) Added: the function `waitUntil()` lets a single flow of a script wait for a condition (#2569)
-* (@GermanBluefox) Added: a heatmap in the menu of the script editor shows by weekday and hour how often the scripts run and fail (#2570)
-* (@GermanBluefox) Fixed: after a script with `onObject('*')` was stopped, the instance did not notice changes of objects any more until its restart: `getObject()` returned old objects
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
