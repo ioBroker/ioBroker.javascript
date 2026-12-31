@@ -23,6 +23,7 @@ export const COMMANDS: { command: string; write: boolean }[] = [
     { command: 'deleteHistory', write: true },
     { command: 'prettier', write: false },
     { command: 'getSecrets', write: false },
+    { command: 'findPlainSecrets', write: false },
     { command: 'getIoBrokerDataDir', write: false },
     { command: 'getRecipes', write: false },
     { command: 'getStateUsages', write: false },
@@ -105,6 +106,9 @@ Commands (sendTo javascript.0):
 - prettier {code, type?}: formats code (type "typescript" for TypeScript): {code} or {error}.
 - getSecrets: {enabled, secrets: [{name, fields}]}: the credentials scripts read as SECRETS.<name>.<field> (no
   values). getIoBrokerDataDir: {dataDir, sep}.
+- findPlainSecrets {source}: where passwords, tokens or keys seem to stand in plain text in the source of a script:
+  {secrets: [{start, end, credentials?}]} - offsets in the source from 0, end exclusive; credentials = how a script
+  reads the same value, e.g. ["SECRETS.mail.password"]. Never the value itself.
 - getRecipes {force?}: the catalog of automation recipes (Blockly templates, setting recipesUrl), without
   internet the stored copy: {recipes, buildTime, loaded, fromCache?, hidden, version, url, error?}. A script made
   from a recipe carries common.recipe = {id, version, params, hash}.
@@ -116,7 +120,7 @@ Commands (sendTo javascript.0):
 - getHealth {lang?}: for the system health of admin, what is wrong now: [{check, severity, lens, subject, title,
   message, link}] - enabled scripts that do not run (and why), global scripts with errors, npm modules of the
   settings that could not be installed, a mirror directory that does not work, Blockly scripts that wait "NaN"
-  ms, scripts that call outdated functions. [] if all is well.
+  ms, scripts that call outdated functions, scripts with passwords in plain text. [] if all is well.
 - getRunStatistics {days?}: how often the scripts ran (triggers and schedules) and failed in the last days (7):
   {enabled, keepDays, days, recorded: ms per cell, scripts: {<id>: {<cell>: [events, schedules, errors, finished,
   elapsedMs]}}}. cell = weekday * 24 + hour in the time of the host, 0 = Sunday; recorded 0 = not recorded.
