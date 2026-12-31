@@ -43,6 +43,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@Claniel) Fixed: schedules of the wizard with "every N days", "every N weeks", "every N months" or "every N years" ran on every possible day or never. The interval is now counted from the start date (#1081)
 * (@GermanBluefox) Fixed: the editor reported an error for `on()` and other functions if the handler returned a value, e.g. `on(id, () => myFunction())` (#2567)
 * (@GermanBluefox) Updated `@iobroker/adapter-core` to 4.0.0
 * (@GermanBluefox) Fixed: a start condition with an instance that is started by a schedule, e.g. `dwd.0`, was met only while the instance was running, or never. Now it is enough that such an instance is enabled
