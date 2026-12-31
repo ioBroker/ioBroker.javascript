@@ -1,5 +1,5 @@
 const assert = require('node:assert').strict;
-const { findPlainSecrets } = require('../build/lib/plainSecrets');
+const { findPlainSecretRanges, findPlainSecrets } = require('../build/lib/plainSecrets');
 const { healthFindings } = require('../build/lib/health');
 
 /** Passwords in plain text in the scripts, for the system health of admin (#2547) */
@@ -189,5 +189,57 @@ describe('Passwords in plain text in the source of a script', () => {
                 assert.ok(message.length <= 500 && !message.includes('%s'), message);
             }
         }
+    });
+});
+
+/** The markers of the script editor (#2547) */
+describe('Where passwords stand in the source of a script', () => {
+    const basic = Buffer.from('admin:Geheim1').toString('base64');
+    /** The marked texts, and the values that are compared with the credentials */
+    const marked = source => {
+        const values = [];
+        const texts = findPlainSecretRanges(source, found => {
+            values.push(...found);
+            return [];
+        }).map(({ start, end }) => source.substring(start, end));
+        return { texts, values };
+    };
+
+    for (const [source, text, value] of [
+        ["const password = 'Geheim1';", 'Geheim1', 'Geheim1'],
+        ["cfg['apiKey'] = `abc123def`;", 'abc123def', 'abc123def'],
+        ["const secret = 'It\\'s1234';", "It\\'s1234", "It's1234"],
+        ["httpGet('http://admin:Geheim%401@camera.local/');", 'Geheim%401', 'Geheim@1'],
+        ["httpGet('http://camera.local/?usr=admin&pwd=Geheim%401&x=1');", 'Geheim%401', 'Geheim@1'],
+        ["httpGet('http://admin:100%x@camera.local/');", '100%x', '100%x'],
+        [`headers: { Authorization: 'Basic ${basic}' }`, basic, 'Geheim1'],
+        ["'Bearer eyJhbGciOiJIUzI1NiJ9.abc'", 'eyJhbGciOiJIUzI1NiJ9.abc', 'eyJhbGciOiJIUzI1NiJ9.abc'],
+    ]) {
+        it(`marks only the password in ${source}`, () => {
+            const { texts, values } = marked(`// first line\n${source}`);
+            assert.deepEqual(texts, [text]);
+            assert.ok(values.includes(value), values.join());
+        });
+    }
+
+    it('marks the first line of a private key', () => {
+        const pem = '-----BEGIN PRIVATE KEY-----';
+        assert.deepEqual(marked(`const x = \`${pem}\nMIIE\n\`;`).texts, [pem]);
+    });
+
+    it('marks a text that is found twice only once and in the order of the source', () => {
+        const source = "const a = 'http://u:Geheim2@host';\nconst password = 'http://u:Geheim1@host/?token=abc123def';";
+        assert.deepEqual(marked(source).texts, ['Geheim2', 'http://u:Geheim1@host/?token=abc123def']);
+    });
+
+    it('names the credentials, but never the value', () => {
+        const source = "const password = 'Geheim1'; const token = 'abc123def';";
+        const found = findPlainSecretRanges(source, values =>
+            values.includes('Geheim1') ? ['SECRETS.mail.password'] : [],
+        );
+        assert.deepEqual(found, [
+            { start: 18, end: 25, credentials: ['SECRETS.mail.password'] },
+            { start: 43, end: 52 },
+        ]);
     });
 });

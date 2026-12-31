@@ -680,5 +680,7 @@
     "stat_no_answer": "Brak odpowiedzi od %s. Instancja musi działać w wersji, która liczy wykonania.",
     "stat_off": "%s niczego nie zapisuje. W ustawieniach instancji podaj, ile dni przechowywać dane.",
     "stat_help": "Wykonanie to wywołanie przez wyzwalacz lub harmonogram. Start skryptu i timery (setTimeout, setInterval) nie są liczone. Godziny są podane w czasie hosta ioBroker.",
-    "stat_refresh": "Odśwież"
+    "stat_refresh": "Odśwież",
+    "plain_secret": "Wygląda to na hasło, token lub klucz zapisany jawnym tekstem, który trafia też do każdej kopii zapasowej. Zapisz go w danych uwierzytelniających w ustawieniach systemu i odczytuj przez SECRETS.",
+    "plain_secret_stored": "To hasło, token lub klucz jest tu zapisany jawnym tekstem i trafia do każdej kopii zapasowej. Ta sama wartość jest już zapisana w danych uwierzytelniających. Użyj zamiast tego: %s"
 }

@@ -680,5 +680,7 @@
     "stat_no_answer": "Sem resposta de %s. A instância tem de estar em execução com uma versão que conte as execuções.",
     "stat_off": "%s não regista nada. Defina nas definições da instância quantos dias guardar.",
     "stat_help": "Uma execução é uma chamada por um gatilho ou agendamento. O arranque de um script e os temporizadores (setTimeout, setInterval) não contam. As horas são as do host do ioBroker.",
-    "stat_refresh": "Atualizar"
+    "stat_refresh": "Atualizar",
+    "plain_secret": "Isto parece ser uma senha, um token ou uma chave em texto simples, que também está em cada backup. Guarde-o nas credenciais das configurações do sistema e leia-o com SECRETS.",
+    "plain_secret_stored": "Esta senha, este token ou esta chave está aqui em texto simples e, portanto, em cada backup. O mesmo valor já está guardado nas credenciais. Use em vez disso: %s"
 }

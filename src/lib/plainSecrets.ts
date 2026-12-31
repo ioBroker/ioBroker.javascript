@@ -1,7 +1,7 @@
 /**
  * Finds passwords, tokens and keys that stand in plain text in the source of a script, for the system health of admin
- * (#2547). It goes by names and patterns, so it misses some and takes some texts for one that are none. The result
- * tells only where they are, never what they are.
+ * and for the script editor (#2547). It goes by names and patterns, so it misses some and takes some texts for one that
+ * are none. The result tells only where they are, never what they are.
  */
 
 /** Where a script has passwords, tokens or keys in plain text */
@@ -10,6 +10,28 @@ export interface PlainSecrets {
     lines: number[];
     /** Blockly: one is left in a block that is covered by another one, so it is neither visible nor in the code */
     hidden: boolean;
+}
+
+/** One password, token or key in plain text, for the script editor */
+export interface PlainSecretRange {
+    /** Where the text starts in the source, from 0 */
+    start: number;
+    /** Where it ends, exclusive */
+    end: number;
+    /** How a script reads the same value from the credentials, e.g. `SECRETS.mail.password` */
+    credentials?: string[];
+}
+
+/** A text in the source that seems to be a secret */
+interface Match {
+    /** Where the match starts, e.g. at the name of the variable */
+    index: number;
+    /** Where the secret itself starts */
+    start: number;
+    /** Where the secret ends, exclusive */
+    end: number;
+    /** What the secret may be: as it is written, and decoded */
+    values: string[];
 }
 
 /** The shortest text that counts as a password */
@@ -68,12 +90,21 @@ function mayBeSecret(text: string): boolean {
     );
 }
 
-/** Whether `Basic <text>` is a login: `Basic authentication` is none */
-function isBasicLogin(text: string): boolean {
+/** The passwords that `Basic <text>` may stand for, none if it is no login: `Basic authentication` */
+function basicPasswords(text: string): string[] {
     const bytes = Buffer.from(text, 'base64');
-    return [bytes.toString('utf8'), bytes.toString('latin1')].some(login =>
-        /^[\x20-\x7e\u00a0-\u024f]+:[\x20-\x7e\u00a0-\u024f]+$/.test(login),
-    );
+    return [bytes.toString('utf8'), bytes.toString('latin1')]
+        .filter(login => /^[\x20-\x7e\u00a0-\u024f]+:[\x20-\x7e\u00a0-\u024f]+$/.test(login))
+        .map(login => login.substring(login.indexOf(':') + 1));
+}
+
+/** A part of an address as it is written and without the `%40` in it */
+function urlValues(text: string): string[] {
+    try {
+        return [text, decodeURIComponent(text)];
+    } catch {
+        return [text];
+    }
 }
 
 /**
@@ -98,16 +129,24 @@ function isSecretName(name: string): boolean {
     return !!match && isOwnWord(text, match.index);
 }
 
-/** Where secrets start in a text, in no order */
-function secretPositions(text: string): number[] {
-    const found: number[] = [];
+/** The secrets in a text, in no order */
+function secretMatches(text: string): Match[] {
+    const found: Match[] = [];
+    const add = (index: number, start: number, length: number, values: string[]): void => {
+        found.push({ index, start, end: start + length, values });
+    };
     for (const match of text.matchAll(PRIVATE_KEY)) {
-        found.push(match.index);
+        add(match.index, match.index, match[0].length, []);
     }
     ASSIGNED.lastIndex = 0;
     for (let match = ASSIGNED.exec(text); match; match = ASSIGNED.exec(text)) {
-        if (mayBeSecret(match[3]) && isOwnWord(text, match.index)) {
-            found.push(match.index);
+        const value = match[3];
+        if (mayBeSecret(value) && isOwnWord(text, match.index)) {
+            // the value ends before the closing quote
+            add(match.index, match.index + match[0].length - 1 - value.length, value.length, [
+                value,
+                value.replace(/\\(.)/g, '$1'),
+            ]);
         } else {
             // `log('token: ' + x); password = '...'`: the quote was the end of a text, not the start of one
             ASSIGNED.lastIndex = match.index + match[1].length;
@@ -115,17 +154,22 @@ function secretPositions(text: string): number[] {
     }
     for (const match of text.matchAll(IN_URL)) {
         if (!match[1].includes('${') && !PLACEHOLDER.test(match[1])) {
-            found.push(match.index);
+            // the password ends before the @
+            const start = match.index + match[0].length - 1 - match[1].length;
+            add(match.index, start, match[1].length, urlValues(match[1]));
         }
     }
     for (const match of text.matchAll(IN_QUERY)) {
         if (mayBeSecret(match[1])) {
-            found.push(match.index);
+            const start = match.index + match[0].length - match[1].length;
+            add(match.index, start, match[1].length, urlValues(match[1]));
         }
     }
     for (const match of text.matchAll(HEADER)) {
-        if (match[1] === 'Basic' ? isBasicLogin(match[2]) : match[2].length >= 16 && /\d/.test(match[2])) {
-            found.push(match.index);
+        const start = match.index + match[0].length - match[2].length;
+        const values = match[1] === 'Basic' ? basicPasswords(match[2]) : [match[2]];
+        if (match[1] === 'Basic' ? values.length : match[2].length >= 16 && /\d/.test(match[2])) {
+            add(match.index, start, match[2].length, values);
         }
     }
     return found;
@@ -207,7 +251,7 @@ function hasHiddenSecret(xml: string): boolean {
                 if (
                     closed?.covered &&
                     closed.texts.some(
-                        value => (isSecretName(closed.name) && mayBeSecret(value)) || secretPositions(value).length,
+                        value => (isSecretName(closed.name) && mayBeSecret(value)) || secretMatches(value).length,
                     )
                 ) {
                     return true;
@@ -241,7 +285,36 @@ function hasHiddenSecret(xml: string): boolean {
  */
 export function findPlainSecrets(source: string, engineType?: string): PlainSecrets {
     return {
-        lines: linesOf(source, secretPositions(source)),
+        lines: linesOf(
+            source,
+            secretMatches(source).map(match => match.index),
+        ),
         hidden: engineType === 'Blockly' && hasHiddenSecret(blocklyXml(source)),
     };
+}
+
+/**
+ * Finds where exactly the passwords, tokens and keys in plain text stand in the source of a script
+ *
+ * @param source the source of the script
+ * @param findCredentials finds how a script reads a value from the credentials, see `SecretsManager.findValue`
+ */
+export function findPlainSecretRanges(
+    source: string,
+    findCredentials?: (values: string[]) => string[],
+): PlainSecretRange[] {
+    const ranges: PlainSecretRange[] = [];
+    // `token = 'Bearer ...'` is found twice: the first one that starts stays, with the credentials of both
+    for (const { start, end, values } of secretMatches(source).sort((a, b) => a.start - b.start || b.end - a.end)) {
+        const credentials = findCredentials?.(values) || [];
+        const last = ranges[ranges.length - 1];
+        if (last && start < last.end) {
+            if (credentials.length) {
+                last.credentials = [...new Set([...(last.credentials || []), ...credentials])];
+            }
+        } else {
+            ranges.push(credentials.length ? { start, end, credentials } : { start, end });
+        }
+    }
+    return ranges;
 }

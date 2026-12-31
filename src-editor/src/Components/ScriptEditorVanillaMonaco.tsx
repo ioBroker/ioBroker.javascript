@@ -20,11 +20,15 @@ import type { DebuggerLocation, SetBreakpointParameterType } from './Debugger/ty
 import type { EditorAiActionRequest } from '../AiChat/AiChatTypes';
 import { findSymbolAtLine } from '../AiChat/aiCodeLensProvider';
 import { areAiHelpersEnabled, onAiHelpersEnabledChanged } from '../AiChat/aiHelpersEnabled';
+import { PLAIN_SECRETS_OWNER, plainSecretMarkers, type PlainSecret } from '../plainSecrets';
 import { getMonaco, loadMonaco } from './loadMonaco';
 
 function isIdOfGlobalScript(id: string): boolean {
     return /^script\.js\.global\./.test(id);
 }
+
+/** So long after the last change passwords in plain text are searched */
+const PLAIN_SECRETS_DELAY = 1000;
 
 let index = 0;
 
@@ -52,6 +56,8 @@ interface ScriptEditorProps {
     onToggleBreakpoint?: (lineNumber: number) => void;
     triggerPrettier: number;
     aiCompletionsEnabled?: boolean;
+    /** Mark passwords, tokens and keys that stand in plain text in the script */
+    markPlainSecrets?: boolean;
     /**
      * Called when the user invokes a VS-Code-like AI action
      *  (context menu, keyboard shortcut, code lens).
@@ -140,6 +146,8 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
     private contentChangeDisposable: monacoEditor.IDisposable | null = null;
 
     private mouseDownDisposable: monacoEditor.IDisposable | null = null;
+
+    private plainSecretsTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(props: ScriptEditorProps) {
         super(props);
@@ -276,7 +284,7 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                     fixedOverflowWidgets: true,
                 });
 
-                this.contentChangeDisposable = this.editor.onDidChangeModelContent(() => this.onChange());
+                this.contentChangeDisposable = this.editor.onDidChangeModelContent(e => this.onContentChanged(e));
 
                 // Register datapoint autocomplete provider
                 if (this.monaco && !this.datapointProviderDisposable) {
@@ -512,6 +520,10 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
 
     componentWillUnmount(): void {
         this.unmounted = true;
+        if (this.plainSecretsTimer) {
+            clearTimeout(this.plainSecretsTimer);
+            this.plainSecretsTimer = null;
+        }
         this.contentChangeDisposable?.dispose();
         this.contentChangeDisposable = null;
         this.mouseDownDisposable?.dispose();
@@ -623,7 +635,9 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                 this.editor.setModel(newModel);
                 // Re-register content change listener on the new model
                 this.contentChangeDisposable?.dispose();
-                this.contentChangeDisposable = this.editor.onDidChangeModelContent(() => this.onChange());
+                this.contentChangeDisposable = this.editor.onDidChangeModelContent(e => this.onContentChanged(e));
+                // the markers went with the old model
+                this.schedulePlainSecrets();
             }
         }
     }
@@ -981,7 +995,10 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                         if (model && pos) {
                             const markers = monaco.editor.getModelMarkers({ resource: model.uri });
                             const hit = markers.find(
-                                m => pos.lineNumber >= m.startLineNumber && pos.lineNumber <= m.endLineNumber,
+                                m =>
+                                    m.owner !== PLAIN_SECRETS_OWNER &&
+                                    pos.lineNumber >= m.startLineNumber &&
+                                    pos.lineNumber <= m.endLineNumber,
                             );
                             if (hit) {
                                 diagnostic = hit.message;
@@ -1162,7 +1179,10 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
             return [];
         }
         // MarkerSeverity: Hint=1, Info=2, Warning=4, Error=8
-        const markers = this.monaco.editor.getModelMarkers({ resource: model.uri });
+        // the AI gets these, and the names of the credentials are none of its business
+        const markers = this.monaco.editor
+            .getModelMarkers({ resource: model.uri })
+            .filter(m => m.owner !== PLAIN_SECRETS_OWNER);
         const severityMap: Record<number, 'error' | 'warning' | 'info' | 'hint'> = {
             8: 'error',
             4: 'warning',
@@ -1376,6 +1396,8 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
             if (!this.state.typingsLoaded) {
                 this.loadTypings(nextProps.runningInstances);
             }
+            // the instance that searches for the passwords may run only now
+            this.schedulePlainSecrets();
         }
 
         // if the code not yet changed, update the new code
@@ -1467,6 +1489,73 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                     this.insert,
                 );
             }
+        }
+    }
+
+    componentDidUpdate(prevProps: ScriptEditorProps): void {
+        if (prevProps.markPlainSecrets !== this.props.markPlainSecrets) {
+            this.clearPlainSecrets();
+            this.schedulePlainSecrets();
+        }
+    }
+
+    onContentChanged(event: monacoEditor.editor.IModelContentChangedEvent): void {
+        if (event.isFlush) {
+            // the whole text is new, e.g. another script: the markers would stand at any place
+            this.clearPlainSecrets();
+        }
+        this.schedulePlainSecrets();
+        this.onChange();
+    }
+
+    clearPlainSecrets(): void {
+        const model = this.editor?.getModel();
+        if (model) {
+            this.monaco?.editor.setModelMarkers(model, PLAIN_SECRETS_OWNER, []);
+        }
+    }
+
+    /** Searches for passwords in plain text when the user pauses */
+    schedulePlainSecrets(): void {
+        if (this.plainSecretsTimer) {
+            clearTimeout(this.plainSecretsTimer);
+        }
+        this.plainSecretsTimer = setTimeout(() => {
+            this.plainSecretsTimer = null;
+            this.showPlainSecrets().catch((e: unknown) =>
+                console.error(`Cannot search for passwords in plain text: ${e as Error}`),
+            );
+        }, PLAIN_SECRETS_DELAY);
+    }
+
+    /**
+     * Marks passwords, tokens and keys in plain text. The adapter searches for them, because it knows whether one of
+     * them is stored in the credentials already.
+     */
+    async showPlainSecrets(): Promise<void> {
+        const model = this.editor?.getModel();
+        const instance = Object.keys(this.props.runningInstances || {}).find(id => this.props.runningInstances[id]);
+        if (!model || !this.props.markPlainSecrets || !instance) {
+            return;
+        }
+        const version = model.getVersionId();
+        const result: { secrets?: PlainSecret[] } | null = await this.props.socket.sendTo(
+            instance.replace('system.adapter.', ''),
+            'findPlainSecrets',
+            { source: model.getValue() },
+        );
+        // if the text was changed in the meantime, the next search is planned already
+        if (
+            !this.unmounted &&
+            this.props.markPlainSecrets &&
+            model === this.editor?.getModel() &&
+            model.getVersionId() === version
+        ) {
+            this.monaco?.editor.setModelMarkers(
+                model,
+                PLAIN_SECRETS_OWNER,
+                plainSecretMarkers(result?.secrets || [], offset => model.getPositionAt(offset), I18n.t),
+            );
         }
     }
 

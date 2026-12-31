@@ -2150,6 +2150,48 @@ describe('Test JS', function () {
         setTimeout(() => objects.setObject(asker._id, asker), 1000);
     });
 
+    it('Test JS: the message findPlainSecrets tells the editor where a password is and which credential has it', function (done) {
+        this.timeout(10000);
+        const credential = {
+            _id: 'system.credentials.editorTest',
+            type: 'config',
+            common: { name: 'editorTest' },
+            native: { type: 'custom', version: 1, encryptedFields: [], login: 'admin', password: 'Geheim1' },
+        };
+        const source = `const password = "Geheim1";\nconst token = "abc123def";`;
+        const asker = {
+            _id: 'script.js.plainSecretsAsker',
+            type: 'script',
+            common: {
+                name: 'plainSecretsAsker',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `createState('test_plainSecrets', '', () => sendTo('javascript.0', 'findPlainSecrets', ` +
+                    `{ source: ${JSON.stringify(source)} }, ` +
+                    `result => setState('test_plainSecrets', JSON.stringify(result), true)));`,
+            },
+            native: {},
+        };
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_plainSecrets' && state?.val) {
+                removeStateChangedHandler(onStateChanged);
+                assert.deepEqual(JSON.parse(state.val), {
+                    secrets: [
+                        { start: 18, end: 25, credentials: ['SECRETS.editorTest.password'] },
+                        { start: 43, end: 52 },
+                    ],
+                });
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+        objects.setObject(credential._id, credential);
+        setTimeout(() => objects.setObject(asker._id, asker), 1000);
+    });
+
     it('Test JS: stopScript(undefined) stops the own script and resets scriptEnabled', function (done) {
         this.timeout(10000);
         const script = {

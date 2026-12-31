@@ -680,5 +680,7 @@
     "stat_no_answer": "Sin respuesta de %s. La instancia debe estar en marcha con una versión que cuente las ejecuciones.",
     "stat_off": "%s no registra nada. Indique en la configuración de la instancia cuántos días conservar.",
     "stat_help": "Una ejecución es una llamada por un disparador o una programación. El inicio de un script y los temporizadores (setTimeout, setInterval) no cuentan. Las horas son las del host de ioBroker.",
-    "stat_refresh": "Actualizar"
+    "stat_refresh": "Actualizar",
+    "plain_secret": "Parece una contraseña, un token o una clave en texto plano, que también está en cada copia de seguridad. Guárdala en las credenciales de la configuración del sistema y léela con SECRETS.",
+    "plain_secret_stored": "Esta contraseña, este token o esta clave está aquí en texto plano y, por tanto, en cada copia de seguridad. El mismo valor ya está guardado en las credenciales. Usa en su lugar: %s"
 }

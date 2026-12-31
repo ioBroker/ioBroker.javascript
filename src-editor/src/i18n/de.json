@@ -680,5 +680,7 @@
     "stat_no_answer": "Keine Antwort von %s. Die Instanz muss laufen, und zwar mit einer Version, die Ausführungen zählt.",
     "stat_off": "%s zeichnet nichts auf. In den Einstellungen der Instanz lässt sich festlegen, wie viele Tage aufbewahrt werden.",
     "stat_help": "Eine Ausführung ist ein Aufruf durch einen Trigger oder einen Zeitplan. Der Start eines Skripts und Timer (setTimeout, setInterval) zählen nicht. Die Stunden gelten in der Zeit des ioBroker-Hosts.",
-    "stat_refresh": "Aktualisieren"
+    "stat_refresh": "Aktualisieren",
+    "plain_secret": "Das sieht nach einem Passwort, Token oder Schlüssel im Klartext aus, auch in jedem Backup. Besser in den Zugangsdaten der Systemeinstellungen speichern und mit SECRETS lesen.",
+    "plain_secret_stored": "Dieses Passwort, dieser Token oder Schlüssel steht hier im Klartext und damit auch in jedem Backup. Derselbe Wert ist bereits in den Zugangsdaten gespeichert. Stattdessen verwenden: %s"
 }

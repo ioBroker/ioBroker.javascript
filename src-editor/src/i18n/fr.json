@@ -680,5 +680,7 @@
     "stat_no_answer": "Pas de réponse de %s. L'instance doit fonctionner avec une version qui compte les exécutions.",
     "stat_off": "%s n'enregistre rien. Indiquez le nombre de jours à conserver dans les paramètres de l'instance.",
     "stat_help": "Une exécution est un appel par un déclencheur ou une planification. Le démarrage d'un script et les minuteries (setTimeout, setInterval) ne comptent pas. Les heures sont celles de l'hôte ioBroker.",
-    "stat_refresh": "Actualiser"
+    "stat_refresh": "Actualiser",
+    "plain_secret": "Cela ressemble à un mot de passe, un jeton ou une clé en clair, également présent dans chaque sauvegarde. Enregistrez-le dans les identifiants des paramètres système et lisez-le avec SECRETS.",
+    "plain_secret_stored": "Ce mot de passe, ce jeton ou cette clé est ici en clair, donc aussi dans chaque sauvegarde. La même valeur est déjà enregistrée dans les identifiants. Utilisez plutôt : %s"
 }

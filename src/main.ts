@@ -108,7 +108,7 @@ import {
     type MirrorProblem,
     type ScriptProblemKind,
 } from './lib/health';
-import { findPlainSecrets } from './lib/plainSecrets';
+import { findPlainSecretRanges, findPlainSecrets, type PlainSecretRange } from './lib/plainSecrets';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     MAX_STATISTICS_DAYS,
@@ -2543,6 +2543,18 @@ class JavaScript extends Adapter {
                 break;
             }
 
+            case 'findPlainSecrets': {
+                // The script editor asks where passwords stand in plain text in the script that is being edited
+                if (obj.callback) {
+                    // `user` is not in the older `@iobroker/types` this adapter builds against
+                    void this.getPlainSecretRanges(obj.message, (obj as { user?: string }).user)
+                        .then(secrets => ({ secrets }))
+                        .catch((err: unknown): { error: string } => ({ error: String(err) }))
+                        .then(answer => this.sendTo(obj.from, obj.command, answer, obj.callback));
+                }
+                break;
+            }
+
             case 'prettier': {
                 // Format the code with Prettier
                 if (obj.message && typeof obj.message.code === 'string') {
@@ -2751,6 +2763,25 @@ class JavaScript extends Adapter {
             async id => !!(await this.getForeignObjectAsync(id, { user: user as ioBroker.ObjectIDs.User | undefined })),
         );
         return { enabled: true, keepDays, ...result };
+    }
+
+    /**
+     * Where passwords, tokens and keys stand in plain text in a script, and which credentials hold the same value. The
+     * comparison is done here, so that no stored value gets to the browser.
+     *
+     * @param request the source of the script
+     * @param user who asks; undefined if the controller does not tell it
+     */
+    async getPlainSecretRanges(
+        request: { source?: unknown } | null | undefined,
+        user?: string,
+    ): Promise<PlainSecretRange[]> {
+        if (typeof request?.source !== 'string') {
+            return [];
+        }
+        // a match would tell a user without the rights that the guessed password is the stored one
+        const readable = await this.secretsManager.getReadable(user);
+        return findPlainSecretRanges(request.source, values => this.secretsManager.findValue(values, readable));
     }
 
     logError(scriptName: string, msg: string, e: Error, offs?: number): void {

@@ -680,5 +680,7 @@
     "stat_no_answer": "%s 没有响应。实例必须正在运行，且版本支持统计执行次数。",
     "stat_off": "%s 没有记录任何内容。请在实例设置中指定保留天数。",
     "stat_help": "一次执行是指由触发器或定时任务发起的调用。脚本启动和计时器（setTimeout、setInterval）不计入。小时以 ioBroker 主机时间为准。",
-    "stat_refresh": "刷新"
+    "stat_refresh": "刷新",
+    "plain_secret": "这似乎是明文的密码、令牌或密钥，每个备份中也会有。请将其保存到系统设置的凭据中，并通过 SECRETS 读取。",
+    "plain_secret_stored": "此密码、令牌或密钥在这里是明文，因此每个备份中也会有。相同的值已保存在凭据中。请改用：%s"
 }
