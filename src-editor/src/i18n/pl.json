@@ -631,6 +631,7 @@
     "startCondition_notRunning": "nie działa",
     "startCondition_notConnected": "nie jest połączona",
     "startCondition_noIndicator": "nie ma stanu \"info.connection\". Wyłącz \"musi być połączona\" lub użyj stanu instancji jako warunku",
+    "startCondition_scheduled": "Ta instancja jest uruchamiana według harmonogramu i pomiędzy uruchomieniami nie działa. Warunek jest spełniony, jeśli instancja jest włączona. Aby mieć świeże wartości, użyj jako warunku jednego z jej stanów z \"Nie starsze niż\"",
     "startCondition_noValue": "nie ma wartości",
     "startCondition_notConfirmed": "nie jest potwierdzone",
     "startCondition_confirmed": "jest potwierdzone",

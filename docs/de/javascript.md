@@ -2020,7 +2020,7 @@ try {
 
 Alle Bedingungen in `all` müssen gleichzeitig erfüllt sein:
 
-- `{ instance: 'modbus.0' }` - die Instanz läuft und ist verbunden (`modbus.0.info.connection`). Manche Instanzen haben diesen Datenpunkt nicht; dann ist nicht erkennbar, ob sie verbunden sind, und die Bedingung wird nie erfüllt. Mit `connected: false` genügt es, dass die Instanz läuft, oder man nimmt einen ihrer Datenpunkte als Bedingung.
+- `{ instance: 'modbus.0' }` - die Instanz läuft und ist verbunden (`modbus.0.info.connection`). Manche Instanzen haben diesen Datenpunkt nicht; dann ist nicht erkennbar, ob sie verbunden sind, und die Bedingung wird nie erfüllt. Mit `connected: false` genügt es, dass die Instanz läuft, oder man nimmt einen ihrer Datenpunkte als Bedingung. Eine Instanz, die per Zeitplan gestartet wird, z.B. `dwd.0`, läuft dazwischen nicht; bei ihr ist die Bedingung erfüllt, wenn die Instanz aktiviert ist. Braucht das Skript frische Werte von ihr, nimmt man einen ihrer Datenpunkte mit `maxAgeMs` als Bedingung.
 - `{ id: 'alias.0.battery.soc' }` - der Datenpunkt hat einen Wert. `0`, `false` und ein leerer Text sind Werte, `null` nicht. Zusätzlich kann verlangt werden:
     - `ack` - `true`: der Wert ist vom Gerät bestätigt, `false`: er ist ein Befehl
     - `q` - die Qualität, `0` ist gut

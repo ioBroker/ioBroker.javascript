@@ -631,6 +631,7 @@
     "startCondition_notRunning": "läuft nicht",
     "startCondition_notConnected": "ist nicht verbunden",
     "startCondition_noIndicator": "hat keinen Datenpunkt \"info.connection\". \"muss verbunden sein\" abschalten oder einen Datenpunkt der Instanz als Bedingung verwenden",
+    "startCondition_scheduled": "Diese Instanz wird per Zeitplan gestartet und läuft dazwischen nicht. Die Bedingung ist erfüllt, wenn die Instanz aktiviert ist. Für frische Werte einen ihrer Datenpunkte mit \"Nicht älter als\" als Bedingung verwenden",
     "startCondition_noValue": "hat keinen Wert",
     "startCondition_notConfirmed": "ist nicht bestätigt",
     "startCondition_confirmed": "ist bestätigt",

@@ -631,6 +631,7 @@
     "startCondition_notRunning": "no está en ejecución",
     "startCondition_notConnected": "no está conectada",
     "startCondition_noIndicator": "no tiene el estado \"info.connection\". Desactive \"debe estar conectada\" o use un estado de la instancia como condición",
+    "startCondition_scheduled": "Esta instancia se inicia según una programación y no se ejecuta entre medias. La condición se cumple si la instancia está activada. Para valores recientes, use uno de sus estados con \"No más antiguo que\" como condición",
     "startCondition_noValue": "no tiene valor",
     "startCondition_notConfirmed": "no está confirmado",
     "startCondition_confirmed": "está confirmado",

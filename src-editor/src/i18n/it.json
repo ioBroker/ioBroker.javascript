@@ -631,6 +631,7 @@
     "startCondition_notRunning": "non è in esecuzione",
     "startCondition_notConnected": "non è connessa",
     "startCondition_noIndicator": "non ha lo stato \"info.connection\". Disattivare \"deve essere connessa\" o usare uno stato dell'istanza come condizione",
+    "startCondition_scheduled": "Questa istanza viene avviata secondo una pianificazione e non è in esecuzione negli intervalli. La condizione è soddisfatta se l'istanza è attivata. Per valori recenti usare come condizione uno dei suoi stati con \"Non più vecchio di\"",
     "startCondition_noValue": "non ha valore",
     "startCondition_notConfirmed": "non è confermato",
     "startCondition_confirmed": "è confermato",

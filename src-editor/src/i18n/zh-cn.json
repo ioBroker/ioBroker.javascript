@@ -631,6 +631,7 @@
     "startCondition_notRunning": "未运行",
     "startCondition_notConnected": "未连接",
     "startCondition_noIndicator": "没有状态 \"info.connection\"。请关闭“必须已连接”，或将该实例的某个状态用作条件",
+    "startCondition_scheduled": "该实例按计划启动，其间不运行。只要实例已启用，条件即满足。如需最新的值，请将该实例的某个状态与“不早于”一起用作条件",
     "startCondition_noValue": "没有值",
     "startCondition_notConfirmed": "未确认",
     "startCondition_confirmed": "已确认",

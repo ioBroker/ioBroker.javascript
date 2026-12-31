@@ -631,6 +631,7 @@
     "startCondition_notRunning": "is not running",
     "startCondition_notConnected": "is not connected",
     "startCondition_noIndicator": "has no state \"info.connection\". Switch off \"must be connected\" or use a state of the instance as condition",
+    "startCondition_scheduled": "This instance is started by a schedule and does not run in between. The condition is met if the instance is enabled. For new values use one of its states with \"Not older than\" as condition",
     "startCondition_noValue": "has no value",
     "startCondition_notConfirmed": "is not confirmed",
     "startCondition_confirmed": "is confirmed",

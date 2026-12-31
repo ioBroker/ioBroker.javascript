@@ -253,7 +253,7 @@ You can notice, that the flag "clear running" is set by last command. This clear
 Explanation:
 
 First we must to define the variable to remember if the email yet sent for actual temperature alert or not and fill it with "false".
-Then we subscribe on changes of temperature. We can execute our rule periodically, but is is not so effective. 
+Then we subscribe on changes of temperature. We can execute our rule periodically, but it is not so effective. 
 
 If temperature was changed we compare its value with 25 and check if the email yet sent or not. 
 If email is not sent, we remember, that email sent and send the email. Of course email adapter must be installed and configured before.

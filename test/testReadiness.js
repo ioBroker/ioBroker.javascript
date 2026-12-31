@@ -95,6 +95,43 @@ describe('Readiness of instances and states (#2568)', () => {
         assert.equal(log.ready, 1);
     });
 
+    it('does not ask an instance that is started by a schedule whether it runs or is connected', async () => {
+        host.setInstance('dwd.0', { enabled: true, scheduled: true });
+        host.set('system.adapter.dwd.0.alive', false);
+        for (const connected of [true, false]) {
+            const log = watch(host, { all: [{ instance: 'dwd.0', connected }], timeoutMs: 60_000 });
+            assert.equal(log.ready, 0);
+            await settle();
+            assert.equal(log.ready, 1, `connected: ${connected}`);
+            assert.ok(host.clean);
+        }
+    });
+
+    it('waits until an instance that is started by a schedule is enabled', async () => {
+        host.setInstance('dwd.0', { enabled: false, scheduled: true });
+        host.set('system.adapter.dwd.0.alive', false);
+        const log = watch(host, { all: [{ instance: 'dwd.0' }], timeoutMs: 60_000 });
+        await host.advance(60_000);
+        assert.deepEqual(reasons(log), ['notRunning']);
+        assert.equal(log.timeouts.length, 1);
+        host.setInstance('dwd.0', { enabled: true, scheduled: true });
+        assert.equal(log.ready, 1);
+        assert.ok(host.clean);
+    });
+
+    it('still asks every other instance whether it runs and is connected', async () => {
+        host.setInstance('modbus.0', { enabled: true, scheduled: false });
+        host.set(ALIVE, false);
+        host.set(CONNECTION, false);
+        const log = watch(host, { all: [{ instance: 'modbus.0' }] });
+        await settle();
+        assert.deepEqual(reasons(log), ['notRunning']);
+        host.set(ALIVE, true);
+        assert.deepEqual(reasons(log), ['notConnected']);
+        host.set(CONNECTION, true);
+        assert.equal(log.ready, 1);
+    });
+
     it('takes 0, false and an empty text as values, but not null', async () => {
         for (const val of [0, false, '']) {
             host.set(SOC, val);
