@@ -924,11 +924,16 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
                 // the blocks were changed in the meantime: the next search is planned or runs already
                 return;
             }
+            if (workspace.isDragging()) {
+                this.schedulePlainSecrets();
+                return;
+            }
             found = result?.blocks || [];
         }
         const ids = found.map(block => block.id);
         // The icon makes a block bigger, and Blockly then pushes a loose block that is too close away. That is no change of
-        // the user, so the script must not become a changed one.
+        // the user, so the script must not become a changed one: all blocks go back to where they were.
+        const positions = workspace.getTopBlocks().map(block => ({ block, position: block.getRelativeToSurfaceXY() }));
         BlocklyEditor.Blockly.Events.disable();
         try {
             for (const id of this.plainSecretBlocks.filter(old => !ids.includes(old))) {
@@ -940,6 +945,12 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
                     ?.setWarningText(wrapText(plainSecretText(block, I18n.t)), PLAIN_SECRETS_OWNER);
             }
             BlocklyEditor.Blockly.renderManagement.triggerQueuedRenders(workspace);
+            for (const { block, position } of positions) {
+                const { x, y } = block.getRelativeToSurfaceXY();
+                if (x !== position.x || y !== position.y) {
+                    block.moveBy(position.x - x, position.y - y);
+                }
+            }
         } finally {
             BlocklyEditor.Blockly.Events.enable();
         }
