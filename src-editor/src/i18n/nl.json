@@ -631,6 +631,7 @@
     "startCondition_notRunning": "draait niet",
     "startCondition_notConnected": "is niet verbonden",
     "startCondition_noIndicator": "heeft geen datapunt \"info.connection\". Schakel \"moet verbonden zijn\" uit of gebruik een datapunt van de instantie als voorwaarde",
+    "startCondition_scheduled": "Deze instantie wordt volgens een schema gestart en draait daartussen niet. Aan de voorwaarde is voldaan als de instantie is ingeschakeld. Gebruik voor nieuwe waarden een van haar datapunten met \"Niet ouder dan\" als voorwaarde",
     "startCondition_noValue": "heeft geen waarde",
     "startCondition_notConfirmed": "is niet bevestigd",
     "startCondition_confirmed": "is bevestigd",

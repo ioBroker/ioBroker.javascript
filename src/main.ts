@@ -544,6 +544,8 @@ class JavaScript extends Adapter {
     private readonly waitingScripts = new Map<string, WaitingScript>();
     /** Who waits for an update of a state, by the ID of the state, see `readinessHost` */
     private readonly readinessListeners = new Map<string, Set<(state: ioBroker.State | null) => void>>();
+    /** Who waits for a change of an instance, by the ID of its object, see `readinessHost` */
+    private readonly instanceListeners = new Map<string, Set<() => void>>();
     private waitingScriptsTimer: NodeJS.Timeout | null = null;
     /** Counts the attempts to start a script: only the last one may start it, see `prepareScript` */
     private readonly startAttempts = new Map<string, number>();
@@ -1102,6 +1104,11 @@ class JavaScript extends Adapter {
         const formerObj = this.objects[id];
 
         this.updateObjectContext(id, obj); // Update all Meta object data
+
+        // a listener may end itself or others while it is called
+        for (const listener of [...(this.instanceListeners.get(id) || [])]) {
+            listener();
+        }
 
         // for the alias object changes on the state objects, we need to manually update the
         // state cache value, because the new value is only published on the next change
@@ -3466,6 +3473,27 @@ class JavaScript extends Adapter {
                     delete this.subscribedPatterns[id];
                     this.unsubscribeForeignStates(id);
                     delete this.states[id];
+                }
+            };
+        },
+        getInstance: instance => {
+            const obj = this.objects[`system.adapter.${instance}`] as ioBroker.InstanceObject | undefined;
+            return obj?.type === 'instance'
+                ? { enabled: !!obj.common?.enabled, scheduled: obj.common?.mode === 'schedule' }
+                : undefined;
+        },
+        watchInstance: (instance, callback) => {
+            const id = `system.adapter.${instance}`;
+            let listeners = this.instanceListeners.get(id);
+            if (!listeners) {
+                listeners = new Set();
+                this.instanceListeners.set(id, listeners);
+            }
+            listeners.add(callback);
+            return () => {
+                listeners.delete(callback);
+                if (!listeners.size && this.instanceListeners.get(id) === listeners) {
+                    this.instanceListeners.delete(id);
                 }
             };
         },

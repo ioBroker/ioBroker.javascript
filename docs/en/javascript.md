@@ -2020,7 +2020,7 @@ try {
 
 All conditions in `all` must be met at the same time:
 
-- `{ instance: 'modbus.0' }` - the instance runs and is connected (`modbus.0.info.connection`). Some instances have no such state; then nothing can tell whether they are connected, and the condition is never met. Use `connected: false` if it is enough that the instance runs, or one of its states as condition.
+- `{ instance: 'modbus.0' }` - the instance runs and is connected (`modbus.0.info.connection`). Some instances have no such state; then nothing can tell whether they are connected, and the condition is never met. Use `connected: false` if it is enough that the instance runs, or one of its states as condition. An instance that is started by a schedule, e.g. `dwd.0`, does not run in between; for it the condition is met if the instance is enabled. If the script needs new values of it, use one of its states with `maxAgeMs` as condition.
 - `{ id: 'alias.0.battery.soc' }` - the state has a value. `0`, `false` and an empty text are values, `null` is not. More can be asked for:
     - `ack` - `true`: the value is confirmed by the device, `false`: it is a command
     - `q` - the quality, `0` is good

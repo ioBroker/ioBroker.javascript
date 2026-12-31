@@ -3232,6 +3232,31 @@ describe('Test JS', function () {
             assert.equal((await getState(`javascript.0.${name}`)).val, 1);
         });
 
+        it('Test JS: an instance that is started by a schedule must only be enabled', async function () {
+            this.timeout(30000);
+            const name = 'test_startConditionScheduled';
+            const id = `script.js.${name}`;
+            await createCounter(name);
+            // as dwd: it ends itself after every run and has no info.connection
+            const instance = enabled => ({
+                type: 'instance',
+                common: { name: 'waitforcron', enabled, mode: 'schedule', schedule: '0 0 1 1 *' },
+                native: {},
+            });
+            await setObject('system.adapter.waitforcron.0', instance(false));
+            await setState('system.adapter.waitforcron.0.alive', { val: false, ack: true });
+            await setObject(id, countingScript(name, { all: [{ instance: 'waitforcron.0' }] }));
+            await until(
+                'waiting',
+                async () => (await waitingScripts())[id]?.missing[0]?.reason === 'notRunning',
+            );
+            assert.equal((await getState(`javascript.0.${name}`)).val, 0);
+
+            await setObject('system.adapter.waitforcron.0', instance(true));
+            await until('started', async () => (await getState(`javascript.0.${name}`)).val === 1);
+            await until('not listed anymore', async () => !(await waitingScripts())[id]);
+        });
+
         it('Test JS: a script that is stopped while it waits does not start', async function () {
             this.timeout(30000);
             const name = 'test_startConditionStopped';

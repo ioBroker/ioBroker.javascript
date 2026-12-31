@@ -631,6 +631,7 @@
     "startCondition_notRunning": "n'est pas en cours d'exécution",
     "startCondition_notConnected": "n'est pas connectée",
     "startCondition_noIndicator": "n'a pas d'état \"info.connection\". Désactivez \"doit être connectée\" ou utilisez un état de l'instance comme condition",
+    "startCondition_scheduled": "Cette instance est démarrée selon une planification et ne fonctionne pas entre-temps. La condition est remplie si l'instance est activée. Pour des valeurs récentes, utilisez un de ses états avec \"Pas plus ancien que\" comme condition",
     "startCondition_noValue": "n'a pas de valeur",
     "startCondition_notConfirmed": "n'est pas confirmé",
     "startCondition_confirmed": "est confirmé",
