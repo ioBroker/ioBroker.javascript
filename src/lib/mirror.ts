@@ -429,7 +429,11 @@ export class Mirror {
                             this._writeFile(id);
                         } else if (
                             isDbCorrupted ||
-                            (this.dbList[id].ts && this.diskList[id].ts - this.dbList[id].ts > 2000)
+                            // The file is also newer after the mirror itself wrote it. Writing the same source back
+                            // would restart the script (#2638)
+                            (this.dbList[id].ts &&
+                                this.diskList[id].ts - this.dbList[id].ts > 2000 &&
+                                this.dbList[id].common.source !== this.diskList[id].source)
                         ) {
                             // copy file to DB
                             this.dbList[id].common.source = this.diskList[id].source;

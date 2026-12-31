@@ -864,6 +864,61 @@ describe('Mirror', () => {
         });
     });
 
+    describe('A newer file with the same source is not written to the database (#2638)', () => {
+        const HOUR = 3600000;
+        const ID = 'script.js.Script';
+        let root = null;
+        let mirror = null;
+
+        function start(source) {
+            const script = {
+                _id: ID,
+                type: 'script',
+                common: { name: 'Script', source, engineType: 'Javascript/js', enabled: true },
+                native: {},
+                ts: Date.now() - HOUR,
+            };
+            const written = [];
+            mirror = new Mirror.Mirror({
+                diskRoot: root,
+                adapter: {
+                    namespace: 'javascript.0',
+                    getObjectView: (design, _search, _params, cb) =>
+                        cb(null, { rows: design === 'script' ? [{ id: ID, value: script }] : [] }),
+                    getForeignObject: (_id, cb) => cb(null, {}),
+                    getForeignState: (_id, cb) => cb(null, { val: Date.now() - HOUR }),
+                    setForeignObject: (id, obj, cb) => {
+                        if (id === ID) {
+                            written.push(obj.common.source);
+                        }
+                        cb && cb(null);
+                    },
+                    setForeignState: () => {},
+                },
+                log: { log() {}, silly() {}, debug() {}, info() {}, warn() {}, error() {} },
+            });
+            return written;
+        }
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-same-'));
+            fs.writeFileSync(path.join(root, 'Script.js'), 'log("disk");');
+        });
+
+        afterEach(() => {
+            mirror.destroy();
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('leaves the script alone if only the time differs', () => {
+            assert.deepEqual(start('log("disk");'), []);
+        });
+
+        it('still takes over a changed source', () => {
+            assert.deepEqual(start('log("db");'), ['log("disk");']);
+        });
+    });
+
     /**
      * A deleted script came as `null`, without its type, so the mirror looked for `<name>.js`: the `.ts` file
      * of a TypeScript script stayed on disk, also when the script was only renamed or moved.

@@ -46,6 +46,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 * (@GermanBluefox) Fixed: the editor reported an error for `on()` and other functions if the handler returned a value, e.g. `on(id, () => myFunction())` (#2567)
 * (@GermanBluefox) Updated `@iobroker/adapter-core` to 4.0.0
 * (@GermanBluefox) Fixed: a start condition with an instance that is started by a schedule, e.g. `dwd.0`, was met only while the instance was running, or never. Now it is enough that such an instance is enabled
+* (@1RB) Fixed: the script mirror restarted unchanged scripts at the start if only the time of their file was newer (#2638)
 
 ### 10.11.1 (2026-12-30)
 * (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
