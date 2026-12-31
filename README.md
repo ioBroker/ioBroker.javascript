@@ -82,7 +82,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 ## License
 The MIT License (MIT)
 
-Copyright (c) 2014-2026 bluefox <dogafox@gmail.com>  
+Copyright (c) 2014-2027 bluefox <dogafox@gmail.com>  
 Copyright (c) 2014 hobbyquaker
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
