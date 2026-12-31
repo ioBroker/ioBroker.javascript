@@ -29,6 +29,10 @@ Executes JavaScript, TypeScript Scripts.
   - 🇩🇪 Hier kann man die Beschreibung von [Blockly](docs/de/blockly.md) finden. 
   - 🇷🇺 Описание по [blockly](docs/ru/blockly.md) можно найти [здесь](docs/ru/blockly.md).
 
+## System Health references
+
+Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.id", value)` report the expected object type to compatible Admin versions. If the ID now identifies a channel, rather than a state, Admin can report a type conflict. Generic object APIs and computed IDs do not assert an object type. Older Admin versions continue to receive the same usages.
+
 ## Messages for scripts and AI agents
 
 `sendTo('javascript.0', 'help', {})` answers with a description of the messages (`toScript`, `execute`, `calcAstro`, script versions, ...) for AI agents (e.g. pi-agent) and script authors; the answer lists all commands with `write` (whether a command changes something).
@@ -38,6 +42,15 @@ Executes JavaScript, TypeScript Scripts.
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: the editor reported an error for `on()` and other functions if the handler returned a value, e.g. `on(id, () => myFunction())` (#2567)
+* (@GermanBluefox) Updated `@iobroker/adapter-core` to 4.0.0
+* (@GermanBluefox) Fixed: a start condition with an instance that is started by a schedule, e.g. `dwd.0`, was met only while the instance was running, or never. Now it is enough that such an instance is enabled
+
+### 10.11.1 (2026-12-30)
+* (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
+* (@GermanBluefox) Fixed: one unreadable entry in the mirror directory, e.g. a broken link, let the script mirror overwrite changed files of the same folder with the old scripts at the start
+
 ### 10.11.0 (2026-12-29)
 * (@GermanBluefox) Added: `getForecast`, `getForecastEnergy` and `findForecastWindow` read forecasts (state role `json.forecast`), e.g. of the PV power, and calculate with them
 * (@GermanBluefox) Fixed: the lower end of the schedule wizard (validity) was cut off in low windows
@@ -57,19 +70,6 @@ Executes JavaScript, TypeScript Scripts.
 
 ### 10.9.1 (2026-12-27)
 * (@GermanBluefox) Contains the changes of 10.9.0, which was not published
-
-### 10.9.0 (2026-12-27)
-* (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
-* (@Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
-* (@GermanBluefox) Added: recipes and the AI chat know the new device types and states of the type-detector 6.4, e.g. presence sensors
-* (@Voodoo2man) Added: a Blockly comment wrapper for statements can be resized with a handle at its bottom or with the arrow keys
-* (@Voodoo2man) Fixed: the system health of admin reports missing states that Blockly triggers use
-* (@GermanBluefox) Added: a script can have a start condition: it starts only when the given instances are connected and the given states have a fresh value. The script list shows what a waiting script waits for (#2568)
-* (@GermanBluefox) Added: the function `waitForReady()` and the Blockly block "Wait until ready" wait for the same conditions within a script (#2568)
-* (@GermanBluefox) Added: a script can be paused for a time or until states have the wanted values: in the editor, with `pauseScript()`/`resumeScript()` or with Blockly. The pause survives a restart of the instance, and the script stays enabled (#2569)
-* (@GermanBluefox) Added: the function `waitUntil()` lets a single flow of a script wait for a condition (#2569)
-* (@GermanBluefox) Added: a heatmap in the menu of the script editor shows by weekday and hour how often the scripts run and fail (#2570)
-* (@GermanBluefox) Fixed: after a script with `onObject('*')` was stopped, the instance did not notice changes of objects any more until its restart: `getObject()` returned old objects
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
