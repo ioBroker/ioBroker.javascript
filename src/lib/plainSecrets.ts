@@ -1,7 +1,9 @@
 /**
  * Finds passwords, tokens and keys that stand in plain text in the source of a script, for the system health of admin
- * (#2547). It goes by names and patterns, so it misses some and takes some texts for one that are none. The result
- * tells only where they are, never what they are.
+ * and for the script editor (#2547). It goes by names and patterns, so it misses some and takes some texts for one that
+ * are none. The result tells only where they are, never what they are.
+ *
+ * The editor uses this file as well: no Node here, only what the browser has too.
  */
 
 /** Where a script has passwords, tokens or keys in plain text */
@@ -10,6 +12,48 @@ export interface PlainSecrets {
     lines: number[];
     /** Blockly: one is left in a block that is covered by another one, so it is neither visible nor in the code */
     hidden: boolean;
+}
+
+/** One password, token or key in plain text */
+export interface PlainSecretPlace {
+    /** Where it starts in the source, without the quote */
+    start: number;
+    /** Where it ends in the source, without the quote */
+    end: number;
+    /** The variable or attribute that it is assigned to, e.g. `mqttPassword`; empty if it is only a part of a text */
+    name: string;
+    /** It is a whole text in quotes that is assigned to a name, and not only a part of a text */
+    whole: boolean;
+    /** What the secret may be: as it is written, and decoded (`%40` in an address, the password in `Basic ...`) */
+    values: string[];
+}
+
+/** One password, token or key in plain text, as the script editor gets it from the adapter */
+export interface PlainSecretRange {
+    /** Where the text starts in the source, from 0 */
+    start: number;
+    /** Where it ends, exclusive */
+    end: number;
+    /** How a script reads the same value from the credentials, e.g. `SECRETS.mail.password` */
+    credentials?: string[];
+}
+
+/** A block with a password, token or key in plain text, for the Blockly editor */
+export interface PlainSecretBlock {
+    /** ID of the block */
+    id: string;
+    /** The secret is left in a text that this block covers, so nobody sees it */
+    hidden?: boolean;
+    /** How a script reads the same value from the credentials, e.g. `SECRETS.mail.password` */
+    credentials?: string[];
+}
+
+/** A block with a text that seems to be a secret */
+interface BlockMatch {
+    id: string;
+    hidden: boolean;
+    /** What the secret may be: as it is written, and decoded */
+    values: string[];
 }
 
 /** The shortest text that counts as a password */
@@ -49,7 +93,7 @@ const PLACEHOLDER =
     /^(?:(.)\1+|undefined|changeme|(?:your|dein|ihr|mein|my)[_-].*|<.*>|\{.*\}|%.*%|(?:password|passwort|passwd|pass|pwd|pw|kennwort|secret|api[_-]?key|access[_-]?token|token|string):?)$/i;
 
 /** The tags of the Blockly XML that matter here, each with the text behind it */
-const XML_TAG = /<(\/?)(block|shadow|value|field|mutation|attribute)\b([^<>]*)>([^<]*)/g;
+const XML_TAG = /<(\/?)(block|shadow|value|field|mutation|attribute|comment)\b([^<>]*)>([^<]*)/g;
 
 const XML_ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&amp;': '&' };
 
@@ -68,12 +112,36 @@ function mayBeSecret(text: string): boolean {
     );
 }
 
-/** Whether `Basic <text>` is a login: `Basic authentication` is none */
-function isBasicLogin(text: string): boolean {
-    const bytes = Buffer.from(text, 'base64');
-    return [bytes.toString('utf8'), bytes.toString('latin1')].some(login =>
-        /^[\x20-\x7e\u00a0-\u024f]+:[\x20-\x7e\u00a0-\u024f]+$/.test(login),
-    );
+/** Decodes base64 to one character per byte. Skips what does not belong there, `atob` alone would throw */
+function fromBase64(text: string): string {
+    const code = text
+        .replace(/=.*/s, '')
+        .replace(/-/g, '+')
+        .replace(/_/g, '/')
+        .replace(/[^A-Za-z0-9+/]/g, '');
+    return atob(code.length % 4 === 1 ? code.slice(0, -1) : code);
+}
+
+/** Reads the bytes of {@link fromBase64} as UTF-8 */
+function fromUtf8(bytes: string): string {
+    return new TextDecoder().decode(Uint8Array.from(bytes, char => char.charCodeAt(0)));
+}
+
+/** The passwords that `Basic <text>` may stand for, none if it is no login: `Basic authentication` */
+function basicPasswords(text: string): string[] {
+    const latin1 = fromBase64(text);
+    return [fromUtf8(latin1), latin1]
+        .filter(login => /^[\x20-\x7e\u00a0-\u024f]+:[\x20-\x7e\u00a0-\u024f]+$/.test(login))
+        .map(login => login.substring(login.indexOf(':') + 1));
+}
+
+/** A part of an address as it is written and without the `%40` in it */
+function urlValues(text: string): string[] {
+    try {
+        return [text, decodeURIComponent(text)];
+    } catch {
+        return [text];
+    }
 }
 
 /**
@@ -98,16 +166,34 @@ function isSecretName(name: string): boolean {
     return !!match && isOwnWord(text, match.index);
 }
 
-/** Where secrets start in a text, in no order */
-function secretPositions(text: string): number[] {
-    const found: number[] = [];
+/** The whole name of which the end is found: `mqttPassword`, if `Password` starts at `start` */
+function wholeName(text: string, start: number, end: string): string {
+    return /[\w$-]*$/.exec(text.substring(Math.max(0, start - 50), start))![0] + end;
+}
+
+/** The secrets in a text, in no order */
+function secretPlaces(text: string): PlainSecretPlace[] {
+    const found: PlainSecretPlace[] = [];
+    /** Adds a secret that stands at the end of a match, before `after` more characters */
+    const add = (
+        match: RegExpMatchArray,
+        secret: string,
+        values: string[],
+        after = 0,
+        name = '',
+        whole = false,
+    ): void => {
+        const end = match.index! + match[0].length - after;
+        found.push({ start: end - secret.length, end, name, whole, values });
+    };
     for (const match of text.matchAll(PRIVATE_KEY)) {
-        found.push(match.index);
+        add(match, match[0], []);
     }
     ASSIGNED.lastIndex = 0;
     for (let match = ASSIGNED.exec(text); match; match = ASSIGNED.exec(text)) {
         if (mayBeSecret(match[3]) && isOwnWord(text, match.index)) {
-            found.push(match.index);
+            const values = [match[3], match[3].replace(/\\(.)/g, '$1')];
+            add(match, match[3], values, 1, wholeName(text, match.index, match[1]), true);
         } else {
             // `log('token: ' + x); password = '...'`: the quote was the end of a text, not the start of one
             ASSIGNED.lastIndex = match.index + match[1].length;
@@ -115,17 +201,18 @@ function secretPositions(text: string): number[] {
     }
     for (const match of text.matchAll(IN_URL)) {
         if (!match[1].includes('${') && !PLACEHOLDER.test(match[1])) {
-            found.push(match.index);
+            add(match, match[1], urlValues(match[1]), 1);
         }
     }
     for (const match of text.matchAll(IN_QUERY)) {
         if (mayBeSecret(match[1])) {
-            found.push(match.index);
+            add(match, match[1], urlValues(match[1]));
         }
     }
     for (const match of text.matchAll(HEADER)) {
-        if (match[1] === 'Basic' ? isBasicLogin(match[2]) : match[2].length >= 16 && /\d/.test(match[2])) {
-            found.push(match.index);
+        const values = match[1] === 'Basic' ? basicPasswords(match[2]) : [match[2]];
+        if (match[1] === 'Basic' ? values.length : match[2].length >= 16 && /\d/.test(match[2])) {
+            add(match, match[2], values);
         }
     }
     return found;
@@ -160,11 +247,15 @@ function blocklyXml(source: string): string {
         return last.substring(2);
     }
     try {
-        const xml = decodeURIComponent(Buffer.from(last.substring(2), 'base64').toString('latin1'));
+        const xml = decodeURIComponent(fromBase64(last.substring(2)));
         return xml.startsWith('<xml') ? xml : '';
     } catch {
         return '';
     }
+}
+
+function unescapeXml(text: string): string {
+    return text.replace(/&(?:lt|gt|quot|apos|amp);/g, entity => XML_ENTITIES[entity]);
 }
 
 function attribute(attributes: string, name: string): string {
@@ -172,16 +263,31 @@ function attribute(attributes: string, name: string): string {
 }
 
 /**
- * Whether a secret is left in a shadow block: the text that stood in an input stays in the XML when another block, e.g.
- * the one that reads the credential, is plugged in there.
+ * Finds the secrets in the blocks of a Blockly script. A text gets its name from the block around it, e.g. the one that
+ * sets a variable.
+ *
+ * The secret may also be left in a shadow block: the text that stood in an input stays in the XML when another block,
+ * e.g. the one that reads the credential, is plugged in there.
  *
  * @param xml the XML of the Blockly editor
  */
-function hasHiddenSecret(xml: string): boolean {
+function blockSecrets(xml: string): BlockMatch[] {
+    const found: BlockMatch[] = [];
+    const addSecrets = (id: string, text: string): void => {
+        const places = secretPlaces(text);
+        if (places.length) {
+            found.push({ id, hidden: false, values: places.flatMap(place => place.values) });
+        }
+    };
     /** The open blocks, with what names their inputs: the variable or attribute that is set, or names for each input */
-    const blocks: { shadow: boolean; variable: string; names: Record<string, string> }[] = [];
-    /** The open inputs, with the texts of their shadow block and whether another block covers it */
-    const inputs: { name: string; texts: string[]; covered: boolean; depth: number }[] = [];
+    const blocks: { id: string; type: string; shadow: boolean; variable: string; names: Record<string, string> }[] = [];
+    /** The open inputs, with the texts in them and the block that covers the shadow block, if there is one */
+    const inputs: {
+        name: string;
+        texts: { id: string; shadow: boolean; value: string }[];
+        cover?: string;
+        depth: number;
+    }[] = [];
     for (const [, closing, tag, attributes, text] of xml.matchAll(XML_TAG)) {
         const empty = attributes.endsWith('/');
         const block = blocks[blocks.length - 1];
@@ -191,26 +297,35 @@ function hasHiddenSecret(xml: string): boolean {
                 blocks.pop();
                 continue;
             }
+            const id = unescapeXml(attribute(attributes, 'id'));
             if (tag === 'block' && input?.depth === blocks.length) {
-                input.covered = true;
+                input.cover = id;
             }
             if (!empty) {
-                blocks.push({ shadow: tag === 'shadow', variable: '', names: {} });
+                const type = attribute(attributes, 'type');
+                blocks.push({ id, type, shadow: tag === 'shadow', variable: '', names: {} });
             }
         } else if (tag === 'value') {
             if (!closing && !empty) {
                 const id = attribute(attributes, 'name');
-                const name = block?.names[id] || block?.variable || id;
-                inputs.push({ name, texts: [], covered: false, depth: blocks.length });
+                // the texts that are joined belong to the input that gets the result
+                const joined = block?.type === 'text_join' && input?.depth === blocks.length - 1 && input.name;
+                const name = block?.names[id] || block?.variable || joined || id;
+                inputs.push({ name, texts: [], depth: blocks.length });
             } else if (closing) {
                 const closed = inputs.pop();
-                if (
-                    closed?.covered &&
-                    closed.texts.some(
-                        value => (isSecretName(closed.name) && mayBeSecret(value)) || secretPositions(value).length,
-                    )
-                ) {
-                    return true;
+                for (const { id, shadow, value } of closed?.texts || []) {
+                    const values =
+                        isSecretName(closed!.name) && mayBeSecret(value)
+                            ? [value]
+                            : secretPlaces(value).flatMap(place => [
+                                  value.substring(place.start, place.end),
+                                  ...place.values,
+                              ]);
+                    if (values.length) {
+                        const hidden = shadow && closed!.cover !== undefined;
+                        found.push({ id: hidden ? closed!.cover! : id, hidden, values });
+                    }
                 }
             }
         } else if (tag === 'mutation' && !closing && block) {
@@ -222,15 +337,39 @@ function hasHiddenSecret(xml: string): boolean {
             // the attributes of a new object
             block.names[attribute(attributes, 'id')] = attribute(attributes, 'name');
         } else if (tag === 'field' && !closing && block) {
-            const value = text.replace(/&(?:lt|gt|quot|apos|amp);/g, entity => XML_ENTITIES[entity]);
-            if (block.shadow && input?.depth === blocks.length - 1) {
-                input.texts.push(value);
-            } else if (['VAR', 'ATTR'].includes(attribute(attributes, 'name'))) {
+            const value = unescapeXml(text);
+            const name = attribute(attributes, 'name');
+            // the fields of other blocks are no texts, e.g. the name of the variable that is read
+            const isText = block.shadow || (block.type.startsWith('text') && name === 'TEXT');
+            if (isText && input?.depth === blocks.length - 1) {
+                input.texts.push({ id: block.id, shadow: block.shadow, value });
+            } else if (['VAR', 'ATTR'].includes(name)) {
                 block.variable = value;
+            } else {
+                // the code of a JavaScript function is in base64
+                addSecrets(block.id, name === 'SCRIPT' ? fromUtf8(fromBase64(value)) : value);
             }
+        } else if (tag === 'comment' && !closing && block) {
+            addSecrets(block.id, unescapeXml(text));
         }
     }
-    return false;
+    return found;
+}
+
+/**
+ * Finds the passwords, tokens and keys in plain text in the source of a script, with their places in it: in their order,
+ * and each once, also if it is found in two ways (`token = 'Bearer ...'`)
+ *
+ * @param source the source of the script
+ */
+export function findPlainSecretPlaces(source: string): PlainSecretPlace[] {
+    const places: PlainSecretPlace[] = [];
+    for (const place of secretPlaces(source).sort((a, b) => a.start - b.start || b.end - a.end)) {
+        if (!places.length || place.start >= places[places.length - 1].end) {
+            places.push(place);
+        }
+    }
+    return places;
 }
 
 /**
@@ -241,7 +380,54 @@ function hasHiddenSecret(xml: string): boolean {
  */
 export function findPlainSecrets(source: string, engineType?: string): PlainSecrets {
     return {
-        lines: linesOf(source, secretPositions(source)),
-        hidden: engineType === 'Blockly' && hasHiddenSecret(blocklyXml(source)),
+        lines: linesOf(
+            source,
+            secretPlaces(source).map(place => place.start),
+        ),
+        hidden: engineType === 'Blockly' && blockSecrets(blocklyXml(source)).some(match => match.hidden),
     };
+}
+
+/**
+ * Finds where exactly the passwords, tokens and keys in plain text stand in the source of a script, and the credentials
+ * with the same value
+ *
+ * @param source the source of the script
+ * @param findCredentials finds how a script reads a value from the credentials, see `SecretsManager.findValue`
+ */
+export function findPlainSecretRanges(
+    source: string,
+    findCredentials?: (values: string[]) => string[],
+): PlainSecretRange[] {
+    return findPlainSecretPlaces(source).map(({ start, end, values }) => {
+        const credentials = findCredentials?.(values) || [];
+        return credentials.length ? { start, end, credentials } : { start, end };
+    });
+}
+
+/**
+ * Finds the blocks of a Blockly script that have passwords, tokens or keys in plain text
+ *
+ * @param xml the XML of the Blockly editor
+ * @param findCredentials finds how a script reads a value from the credentials, see `SecretsManager.findValue`
+ */
+export function findPlainSecretBlocks(
+    xml: string,
+    findCredentials?: (values: string[]) => string[],
+): PlainSecretBlock[] {
+    const blocks = new Map<string, PlainSecretBlock>();
+    // a block that has a secret itself and covers another one: the visible one goes first
+    const matches = blockSecrets(xml).sort((a, b) => Number(a.hidden) - Number(b.hidden));
+    for (const { id, hidden, values } of matches) {
+        const block = blocks.get(id) || (hidden ? { id, hidden } : { id });
+        if (hidden && !block.hidden) {
+            continue;
+        }
+        const credentials = findCredentials?.(values) || [];
+        if (credentials.length) {
+            block.credentials = [...new Set([...(block.credentials || []), ...credentials])];
+        }
+        blocks.set(id, block);
+    }
+    return [...blocks.values()];
 }

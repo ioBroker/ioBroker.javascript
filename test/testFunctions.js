@@ -2150,6 +2150,57 @@ describe('Test JS', function () {
         setTimeout(() => objects.setObject(asker._id, asker), 1000);
     });
 
+    it('Test JS: the message findPlainSecrets tells the editor where a password is and which credential has it', function (done) {
+        this.timeout(10000);
+        const credential = {
+            _id: 'system.credentials.editorTest',
+            type: 'config',
+            common: { name: 'editorTest' },
+            native: { type: 'custom', version: 1, encryptedFields: [], login: 'admin', password: 'Geheim1' },
+        };
+        const source = `const password = "Geheim1";\nconst token = "abc123def";`;
+        const asker = {
+            _id: 'script.js.plainSecretsAsker',
+            type: 'script',
+            common: {
+                name: 'plainSecretsAsker',
+                enabled: true,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source:
+                    `const ask = (options, cb) => sendTo('javascript.0', 'findPlainSecrets', ` +
+                    `{ source: ${JSON.stringify(source)} }, options, cb);\n` +
+                    `createState('test_plainSecrets', '', () => ask({ user: 'system.user.admin' }, admin => ask({}, unknown => ` +
+                    `setState('test_plainSecrets', JSON.stringify({ admin, unknown }), true))));`,
+            },
+            native: {},
+        };
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_plainSecrets' && state?.val) {
+                removeStateChangedHandler(onStateChanged);
+                const { admin, unknown } = JSON.parse(state.val);
+                assert.deepEqual(admin, {
+                    secrets: [
+                        { start: 18, end: 25, credentials: ['SECRETS.editorTest.password'] },
+                        { start: 43, end: 52 },
+                    ],
+                });
+                // a match would confirm a guessed password to somebody who may not read it
+                assert.deepEqual(unknown, {
+                    secrets: [
+                        { start: 18, end: 25 },
+                        { start: 43, end: 52 },
+                    ],
+                });
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+        objects.setObject(credential._id, credential);
+        setTimeout(() => objects.setObject(asker._id, asker), 1000);
+    });
+
     it('Test JS: stopScript(undefined) stops the own script and resets scriptEnabled', function (done) {
         this.timeout(10000);
         const script = {

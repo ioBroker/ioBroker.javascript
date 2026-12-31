@@ -2444,6 +2444,14 @@ Blockly hat für denselben Zweck einen **Zugangsdaten**-Baustein - siehe die
 Der Zugriff kann mit der Instanzoption **Skripten den Zugriff auf die Zugangsdaten erlauben** abgeschaltet werden.
 `SECRETS` ist dann leer, und es wird eine Warnung ins Log geschrieben.
 
+Der Code-Editor markiert, was anscheinend ein Passwort, ein Token oder ein Schlüssel im Klartext ist. Gibt es Zugangsdaten
+mit demselben Wert oder einem ähnlichen Namen, z. B. `Mqtt` zur Variable `mqttPassword`, nennt der Hinweis sie, und die
+Schnellkorrektur (`Strg+.`) setzt `SECRETS.Mqtt.password` an die Stelle des Textes. Der Blockly-Editor zeigt eine Warnung
+am Baustein, auch wenn der Text von einem anderen Baustein verdeckt ist.
+
+Die Werte vergleicht die Instanz, sie muss also laufen. Sie verschickt nie einen Wert und nennt nur Zugangsdaten, die der
+Benutzer lesen darf (js-controller 7.2.5 oder neuer).
+
 **Hinweis:** Dies erfordert js-controller 7.2 oder neuer.
 
 ## Option - "Nicht alle Zustände beim Start abonnieren"

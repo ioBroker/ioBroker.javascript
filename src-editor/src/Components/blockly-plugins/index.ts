@@ -92,6 +92,11 @@ export interface BlocklyType {
         VIEWPORT_CHANGE: 'viewport_change';
         CREATE: 'create';
         UI: 'ui';
+        disable: () => void;
+        enable: () => void;
+    };
+    renderManagement: {
+        triggerQueuedRenders: (workspace?: WorkspaceSvg) => void;
     };
     FieldMultilineInput: typeof FieldMultilineInput;
     FieldColour: typeof FieldColour;

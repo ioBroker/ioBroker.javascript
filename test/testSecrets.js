@@ -229,6 +229,65 @@ describe('Test Secrets (global SECRETS object)', function () {
         });
     });
 
+    describe('findValue', function () {
+        const all = ['CameraPassword', 'My camera', 'MyMail'];
+
+        it('names the credentials with the same value as a script reads them', async function () {
+            const objects = createObjects();
+            objects[`${SECRETS_PREFIX}My camera`] = createCredentialObject('My camera', {
+                type: 'custom',
+                version: 1,
+                encryptedFields: ['key'],
+                key: 'mail-secret',
+            });
+            const manager = new SecretsManager(createAdapter(objects));
+            await manager.load(true);
+            assert.deepEqual(manager.findValue(['x', 'decrypted:mail-secret'], all), [
+                'SECRETS["My camera"].key',
+                'SECRETS.MyMail.password',
+            ]);
+            assert.deepEqual(manager.findValue(['mail-secret'], all), []);
+            assert.deepEqual(manager.findValue([], all), []);
+        });
+
+        it('waits until the credentials are read at the start of the adapter', async function () {
+            const manager = new SecretsManager(createAdapter(createObjects()));
+            const readable = manager.getReadable('system.user.admin');
+            await manager.load(true);
+            assert.deepEqual(await readable, ['CameraPassword', 'MyMail']);
+        });
+
+        it('does not compare the login', async function () {
+            const manager = new SecretsManager(createAdapter(createObjects()));
+            await manager.load(true);
+            assert.deepEqual(manager.findValue(['user@example.com'], all), []);
+        });
+
+        it('finds nothing if the access is disabled', async function () {
+            const manager = new SecretsManager(createAdapter(createObjects()));
+            await manager.load(false);
+            assert.deepEqual(manager.findValue(['decrypted:mail-secret'], await manager.getReadable('system.user.admin')), []);
+        });
+
+        it('looks only at the credentials that the user may read', async function () {
+            const adapter = createAdapter(createObjects());
+            const read = adapter.getForeignObjectAsync;
+            adapter.getForeignObjectAsync = async (id, options) => {
+                if (options?.user === 'system.user.guest' && id.endsWith('MyMail')) {
+                    throw new Error('permissionError');
+                }
+                return read(id);
+            };
+            const manager = new SecretsManager(adapter);
+            await manager.load(true);
+            assert.deepEqual(await manager.getReadable(), [], 'nobody knows who asks');
+            assert.deepEqual(await manager.getReadable('system.user.admin'), ['CameraPassword', 'MyMail']);
+            const readable = await manager.getReadable('system.user.guest');
+            assert.deepEqual(readable, ['CameraPassword']);
+            assert.deepEqual(manager.findValue(['decrypted:mail-secret'], readable), []);
+        });
+    });
+
     describe('getDeclarations', function () {
         it('declares the real fields of every credential for the editor', async function () {
             const manager = new SecretsManager(createAdapter(createObjects()));

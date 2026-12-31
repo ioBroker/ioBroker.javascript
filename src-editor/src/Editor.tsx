@@ -659,7 +659,8 @@ class Editor extends React.Component<EditorProps, EditorState> {
     }
 
     /**
-     * Reads which credentials the central store holds, so the Blockly "secret" block can offer them.
+     * Reads which credentials the central store holds, so the Blockly "secret" block and the hints on
+     * passwords in plain text can offer them.
      * Only the names and the field names are transferred - the decrypted values stay in the adapter.
      *
      * @param runningInstances The javascript instances that are alive; defaults to the known ones
@@ -677,6 +678,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
                 null,
             );
             window.main.secrets = result?.secrets || [];
+            this.scriptEditorRef.current?.updatePlainSecretHints?.();
         } catch (e) {
             console.error(`Cannot read the credentials: ${e as Error}`);
         }
@@ -2442,6 +2444,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
                         onChange={newValue => this.onChange({ script: newValue })}
                         language={currentLanguage}
                         aiCompletionsEnabled={this.state.aiCompletionsEnabled}
+                        engine={this.scripts[this.state.selected].engine}
                         onAiAction={req => this.handleAiAction(req)}
                         onInlineAsk={
                             this.state.inlineAskHandler
@@ -2615,6 +2618,10 @@ class Editor extends React.Component<EditorProps, EditorState> {
                         code={this.scripts[this.state.selected].source || ''}
                         scriptId={this.state.selected}
                         onChange={newValue => this.onChange({ script: newValue })}
+                        runningInstances={this.state.runningInstances}
+                        engine={this.scripts[this.state.selected].engine}
+                        // a protected script is stored encrypted
+                        markPlainSecrets={!this.props.objects[this.state.selected].native?.protected}
                     />
                 </Suspense>
             );
