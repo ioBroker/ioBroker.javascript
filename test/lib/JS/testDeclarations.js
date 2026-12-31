@@ -49,3 +49,8 @@ const cameraPassword = SECRETS.CameraPassword.key;
 
 // Repro from #1760: the instance as a number
 messageTo({ instance: 0, script: 'script.js.test', message: 'topic' }, { payload: true });
+
+// #2567: a handler may return a value, nobody uses it
+on({ id: ['a', 'b'], change: 'ne' }, () => ['a']);
+on('a', async () => 1);
+schedule('* * * * *', () => 1);

@@ -1975,7 +1975,7 @@ await resumeScript('script.js.common.Garage');
 isScriptActive('scriptName');
 ```
 
-Returns if a script enabled or disabled. Please note that that does not give back if the script is now running or not.
+Returns if a script enabled or disabled. Please note that this does not give back if the script is now running or not.
 The script can be finished, but still activated.
 
 It is not a function. It is a variable with javascript instance, that is visible in script's scope.

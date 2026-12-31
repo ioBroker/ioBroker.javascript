@@ -179,3 +179,30 @@ messageTo({ instance: null, message: 'topic' }, { payload: true });
     // @ts-expect-error only max and min
     findForecastWindow(forecast, { duration: 3600000, find: 'best' });
 })();
+
+// #2567: a handler may return a value, nobody uses it
+(() => {
+    const count = (active: boolean): string[] => [String(active)];
+    const countAsync = async (): Promise<number> => 1;
+    on({ id: ['a', 'b'], change: 'ne' }, () => count(true));
+    on('a', obj => count(obj.state.val));
+    on('a', () => countAsync());
+    on('a', async () => count(true));
+    once('a', () => count(true));
+    subscribe('a', () => count(true));
+    onFile('vis.0', '*', true, (id, fileName, size, data) => data.length);
+    onObject('a', () => count(true));
+    schedule('* * * * *', () => count(true));
+    onMessage('topic', () => count(true));
+    onLog('error', () => count(true));
+    setState('a', 1, () => count(true));
+    existsState('a', () => count(true));
+    $('state[id=*]').each(id => count(!!id));
+    $('state[id=*]').on(() => count(true));
+    httpGet('http://localhost', () => count(true));
+    // the callback of the adapter can still be used in a function without a result
+    onStop(async (callback): Promise<void> => callback?.());
+    onMessage('topic', async (_data, callback): Promise<void> => callback(1));
+    // @ts-expect-error the parameters are still checked
+    on('a', (obj: string) => count(!!obj));
+})();
