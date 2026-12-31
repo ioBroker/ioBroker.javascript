@@ -2444,6 +2444,10 @@ Blockly has a **credential** block for the same purpose - see the
 The access can be switched off with the instance option **Allow scripts to read the credentials**.
 `SECRETS` is then empty and a warning is written to the log.
 
+The code editor marks what seems to be a password, token or key in plain text. If there is a credential with a
+similar name, e.g. `Mqtt` for the variable `mqttPassword`, the hint names it, and the quick fix (`Ctrl+.`) puts
+`SECRETS.Mqtt.password` in place of the text.
+
 **Note:** this requires js-controller 7.2 or newer.
 
 ## Option - "Do not subscribe all states on start"
