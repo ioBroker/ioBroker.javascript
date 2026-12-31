@@ -682,5 +682,5 @@
     "stat_help": "Un'esecuzione è una chiamata da un trigger o da una pianificazione. L'avvio di uno script e i timer (setTimeout, setInterval) non contano. Le ore sono quelle dell'host ioBroker.",
     "stat_refresh": "Aggiorna",
     "plain_secret": "Sembra una password, un token o una chiave in chiaro, presente anche in ogni backup. Salvala nelle credenziali delle impostazioni di sistema e leggila con SECRETS.",
-    "plain_secret_stored": "Questa password, questo token o questa chiave è qui in chiaro e quindi anche in ogni backup. Lo stesso valore è già salvato nelle credenziali. Usa invece: %s"
+    "plain_secret_stored": "Qui c'è una password, un token o una chiave in chiaro, quindi anche in ogni backup. Questo valore è già salvato nelle credenziali. Uno script lo legge lì con: %s"
 }

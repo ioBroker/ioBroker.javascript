@@ -2442,6 +2442,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
                         onChange={newValue => this.onChange({ script: newValue })}
                         language={currentLanguage}
                         aiCompletionsEnabled={this.state.aiCompletionsEnabled}
+                        engine={this.scripts[this.state.selected].engine}
                         markPlainSecrets={
                             // not in generated code, and a protected script is stored encrypted
                             !this.state.showCompiledCode && !this.props.objects[this.state.selected].native?.protected

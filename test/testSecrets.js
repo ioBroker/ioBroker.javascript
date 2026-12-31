@@ -230,7 +230,7 @@ describe('Test Secrets (global SECRETS object)', function () {
     });
 
     describe('findValue', function () {
-        const all = new Set(['CameraPassword', 'MyMail', 'My camera']);
+        const all = ['CameraPassword', 'My camera', 'MyMail'];
 
         it('names the credentials with the same value as a script reads them', async function () {
             const objects = createObjects();
@@ -248,6 +248,13 @@ describe('Test Secrets (global SECRETS object)', function () {
             ]);
             assert.deepEqual(manager.findValue(['mail-secret'], all), []);
             assert.deepEqual(manager.findValue([], all), []);
+        });
+
+        it('waits until the credentials are read at the start of the adapter', async function () {
+            const manager = new SecretsManager(createAdapter(createObjects()));
+            const readable = manager.getReadable();
+            await manager.load(true);
+            assert.deepEqual(await readable, ['CameraPassword', 'MyMail']);
         });
 
         it('does not compare the login', async function () {
@@ -273,10 +280,10 @@ describe('Test Secrets (global SECRETS object)', function () {
             };
             const manager = new SecretsManager(adapter);
             await manager.load(true);
-            assert.deepEqual([...(await manager.getReadable())], ['CameraPassword', 'MyMail']);
-            assert.deepEqual([...(await manager.getReadable('system.user.admin'))], ['CameraPassword', 'MyMail']);
+            assert.deepEqual(await manager.getReadable(), ['CameraPassword', 'MyMail']);
+            assert.deepEqual(await manager.getReadable('system.user.admin'), ['CameraPassword', 'MyMail']);
             const readable = await manager.getReadable('system.user.guest');
-            assert.deepEqual([...readable], ['CameraPassword']);
+            assert.deepEqual(readable, ['CameraPassword']);
             assert.deepEqual(manager.findValue(['decrypted:mail-secret'], readable), []);
         });
     });

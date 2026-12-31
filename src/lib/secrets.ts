@@ -71,6 +71,11 @@ export class SecretsManager {
     /** If the scripts may read the credentials at all (adapter option `enableSecrets`) */
     private enabled = false;
 
+    private setLoaded: () => void = () => {};
+
+    /** Resolved as soon as the credentials are read for the first time */
+    private readonly loaded = new Promise<void>(resolve => (this.setLoaded = resolve));
+
     /** Warn only once per script run that the feature is disabled */
     private disabledWarningShown = false;
 
@@ -123,6 +128,11 @@ export class SecretsManager {
      * @param enabled Value of the adapter option `enableSecrets`
      */
     async load(enabled: boolean): Promise<void> {
+        await this.read(enabled);
+        this.setLoaded();
+    }
+
+    private async read(enabled: boolean): Promise<void> {
         this.cache.clear();
         this.disabledWarningShown = false;
         this.enabled = enabled;
@@ -194,14 +204,16 @@ export class SecretsManager {
     }
 
     /**
-     * The names of the credentials that a user may read
+     * The names of the credentials that a user may read, sorted. Messages arrive already while the adapter starts, so
+     * it waits until the credentials are read.
      *
      * @param user User ID; undefined if the controller does not tell who asks
      */
-    async getReadable(user?: string): Promise<Set<string>> {
-        const names = Array.from(this.cache.keys());
+    async getReadable(user?: string): Promise<string[]> {
+        await this.loaded;
+        const names = Array.from(this.cache.keys()).sort((a, b) => a.localeCompare(b));
         if (!user || user === 'system.user.admin') {
-            return new Set(names);
+            return names;
         }
         const options = { user: user as ioBroker.ObjectIDs.User };
         const readable = await Promise.all(
@@ -212,7 +224,7 @@ export class SecretsManager {
                     .catch(() => false),
             ),
         );
-        return new Set(names.filter((_name, i) => readable[i]));
+        return names.filter((_name, i) => readable[i]);
     }
 
     /**
@@ -222,12 +234,10 @@ export class SecretsManager {
      * @param values What the secret in a script may be: as it is written and decoded
      * @param names The credentials to look at, see {@link getReadable}
      */
-    findValue(values: string[], names: Set<string>): string[] {
+    findValue(values: string[], names: string[]): string[] {
         const found: string[] = [];
-        for (const { name, fields } of this.getStructure().filter(credential => names.has(credential.name))) {
-            const credential = this.cache.get(name)!;
-            for (const field of fields) {
-                const value = credential[field];
+        for (const name of names) {
+            for (const [field, value] of Object.entries(this.cache.get(name) || {})) {
                 if (field !== 'login' && typeof value === 'string' && value && values.includes(value)) {
                     found.push(`SECRETS${member(name)}${member(field)}`);
                 }

@@ -682,5 +682,5 @@
     "stat_help": "Una ejecución es una llamada por un disparador o una programación. El inicio de un script y los temporizadores (setTimeout, setInterval) no cuentan. Las horas son las del host de ioBroker.",
     "stat_refresh": "Actualizar",
     "plain_secret": "Parece una contraseña, un token o una clave en texto plano, que también está en cada copia de seguridad. Guárdala en las credenciales de la configuración del sistema y léela con SECRETS.",
-    "plain_secret_stored": "Esta contraseña, este token o esta clave está aquí en texto plano y, por tanto, en cada copia de seguridad. El mismo valor ya está guardado en las credenciales. Usa en su lugar: %s"
+    "plain_secret_stored": "Aquí hay una contraseña, un token o una clave en texto plano y, por tanto, en cada copia de seguridad. Este valor ya está guardado en las credenciales. Un script lo lee allí con: %s"
 }

@@ -682,5 +682,5 @@
     "stat_help": "A run is a call by a trigger or a schedule. The start of a script and timers (setTimeout, setInterval) do not count. The hours are in the time of the ioBroker host.",
     "stat_refresh": "Refresh",
     "plain_secret": "This looks like a password, token or key in plain text, which is also in every backup. Store it in the credentials of the system settings and read it with SECRETS.",
-    "plain_secret_stored": "This password, token or key is in plain text here, and so in every backup. The same value is already stored in the credentials. Use this instead: %s"
+    "plain_secret_stored": "A password, token or key is in plain text here, and so in every backup. It is already stored in the credentials. A script reads it there with: %s"
 }

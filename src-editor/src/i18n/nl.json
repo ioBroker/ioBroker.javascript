@@ -682,5 +682,5 @@
     "stat_help": "Een uitvoering is een aanroep door een trigger of een schema. De start van een script en timers (setTimeout, setInterval) tellen niet mee. De uren zijn in de tijd van de ioBroker-host.",
     "stat_refresh": "Vernieuwen",
     "plain_secret": "Dit lijkt op een wachtwoord, token of sleutel in leesbare tekst, die ook in elke back-up staat. Sla die op bij de inloggegevens in de systeeminstellingen en lees die met SECRETS.",
-    "plain_secret_stored": "Dit wachtwoord, deze token of sleutel staat hier in leesbare tekst en dus ook in elke back-up. Dezelfde waarde is al opgeslagen bij de inloggegevens. Gebruik in plaats daarvan: %s"
+    "plain_secret_stored": "Hier staat een wachtwoord, token of sleutel in leesbare tekst en dus ook in elke back-up. Deze waarde is al opgeslagen bij de inloggegevens. Een script leest die daar met: %s"
 }

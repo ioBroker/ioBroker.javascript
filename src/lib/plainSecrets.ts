@@ -304,7 +304,7 @@ export function findPlainSecretRanges(
     findCredentials?: (values: string[]) => string[],
 ): PlainSecretRange[] {
     const ranges: PlainSecretRange[] = [];
-    // `token = 'Bearer ...'` is found twice: the first one that starts stays, with the credentials of both
+    // `password = 'http://user:...@host'` is found twice: the first one that starts stays, with the credentials of both
     for (const { start, end, values } of secretMatches(source).sort((a, b) => a.start - b.start || b.end - a.end)) {
         const credentials = findCredentials?.(values) || [];
         const last = ranges[ranges.length - 1];

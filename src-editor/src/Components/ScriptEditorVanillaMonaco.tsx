@@ -56,6 +56,8 @@ interface ScriptEditorProps {
     onToggleBreakpoint?: (lineNumber: number) => void;
     triggerPrettier: number;
     aiCompletionsEnabled?: boolean;
+    /** The instance of the script, e.g. `system.adapter.javascript.0` */
+    engine?: string;
     /** Mark passwords, tokens and keys that stand in plain text in the script */
     markPlainSecrets?: boolean;
     /**
@@ -1496,6 +1498,8 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
         if (prevProps.markPlainSecrets !== this.props.markPlainSecrets) {
             this.clearPlainSecrets();
             this.schedulePlainSecrets();
+        } else if (prevProps.engine !== this.props.engine) {
+            this.schedulePlainSecrets();
         }
     }
 
@@ -1534,8 +1538,18 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
      */
     async showPlainSecrets(): Promise<void> {
         const model = this.editor?.getModel();
-        const instance = Object.keys(this.props.runningInstances || {}).find(id => this.props.runningInstances[id]);
-        if (!model || !this.props.markPlainSecrets || !instance) {
+        if (!model || !this.props.markPlainSecrets) {
+            return;
+        }
+        // the own instance of the script first: each one decides whether its scripts may read the credentials
+        const { engine, runningInstances } = this.props;
+        const instance =
+            engine && runningInstances?.[engine]
+                ? engine
+                : Object.keys(runningInstances || {}).find(id => runningInstances[id]);
+        if (!instance) {
+            // nobody can tell whether the old markers still fit
+            this.clearPlainSecrets();
             return;
         }
         const version = model.getVersionId();

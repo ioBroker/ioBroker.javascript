@@ -682,5 +682,5 @@
     "stat_help": "Eine Ausführung ist ein Aufruf durch einen Trigger oder einen Zeitplan. Der Start eines Skripts und Timer (setTimeout, setInterval) zählen nicht. Die Stunden gelten in der Zeit des ioBroker-Hosts.",
     "stat_refresh": "Aktualisieren",
     "plain_secret": "Das sieht nach einem Passwort, Token oder Schlüssel im Klartext aus, auch in jedem Backup. Besser in den Zugangsdaten der Systemeinstellungen speichern und mit SECRETS lesen.",
-    "plain_secret_stored": "Dieses Passwort, dieser Token oder Schlüssel steht hier im Klartext und damit auch in jedem Backup. Derselbe Wert ist bereits in den Zugangsdaten gespeichert. Stattdessen verwenden: %s"
+    "plain_secret_stored": "Hier steht ein Passwort, Token oder Schlüssel im Klartext und damit auch in jedem Backup. Es ist bereits in den Zugangsdaten gespeichert. Ein Skript liest es dort mit: %s"
 }
