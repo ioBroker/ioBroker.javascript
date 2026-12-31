@@ -108,7 +108,8 @@ Commands (sendTo javascript.0):
   values). getIoBrokerDataDir: {dataDir, sep}.
 - findPlainSecrets {source}: where passwords, tokens or keys seem to stand in plain text in the source of a script:
   {secrets: [{start, end, credentials?}]} - offsets in the source from 0, end exclusive; credentials = how a script
-  reads the same value, e.g. ["SECRETS.mail.password"]. Never the value itself.
+  reads the same value, e.g. ["SECRETS.mail.password"]. Never the value itself. With {xml} of a Blockly script:
+  {blocks: [{id, hidden?, credentials?}]}; hidden = in a text that is covered by this block.
 - getRecipes {force?}: the catalog of automation recipes (Blockly templates, setting recipesUrl), without
   internet the stored copy: {recipes, buildTime, loaded, fromCache?, hidden, version, url, error?}. A script made
   from a recipe carries common.recipe = {id, version, params, hash}.

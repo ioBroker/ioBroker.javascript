@@ -20,15 +20,18 @@ import type { DebuggerLocation, SetBreakpointParameterType } from './Debugger/ty
 import type { EditorAiActionRequest } from '../AiChat/AiChatTypes';
 import { findSymbolAtLine } from '../AiChat/aiCodeLensProvider';
 import { areAiHelpersEnabled, onAiHelpersEnabledChanged } from '../AiChat/aiHelpersEnabled';
-import { PLAIN_SECRETS_OWNER, plainSecretMarkers, type PlainSecret } from '../plainSecrets';
+import {
+    PLAIN_SECRETS_DELAY,
+    PLAIN_SECRETS_OWNER,
+    plainSecretMarkers,
+    plainSecretsInstance,
+    type PlainSecret,
+} from '../plainSecrets';
 import { getMonaco, loadMonaco } from './loadMonaco';
 
 function isIdOfGlobalScript(id: string): boolean {
     return /^script\.js\.global\./.test(id);
 }
-
-/** So long after the last change passwords in plain text are searched */
-const PLAIN_SECRETS_DELAY = 1000;
 
 let index = 0;
 
@@ -1541,12 +1544,7 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
         if (!model || !this.props.markPlainSecrets) {
             return;
         }
-        // the own instance of the script first: each one decides whether its scripts may read the credentials
-        const { engine, runningInstances } = this.props;
-        const instance =
-            engine && runningInstances?.[engine]
-                ? engine
-                : Object.keys(runningInstances || {}).find(id => runningInstances[id]);
+        const instance = plainSecretsInstance(this.props.engine, this.props.runningInstances);
         if (!instance) {
             // nobody can tell whether the old markers still fit
             this.clearPlainSecrets();
@@ -1554,7 +1552,7 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
         }
         const version = model.getVersionId();
         const result: { secrets?: PlainSecret[] } | null = await this.props.socket.sendTo(
-            instance.replace('system.adapter.', ''),
+            instance,
             'findPlainSecrets',
             { source: model.getValue() },
         );

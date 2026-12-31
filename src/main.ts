@@ -108,7 +108,13 @@ import {
     type MirrorProblem,
     type ScriptProblemKind,
 } from './lib/health';
-import { findPlainSecretRanges, findPlainSecrets, type PlainSecretRange } from './lib/plainSecrets';
+import {
+    findPlainSecretBlocks,
+    findPlainSecretRanges,
+    findPlainSecrets,
+    type PlainSecretBlock,
+    type PlainSecretRange,
+} from './lib/plainSecrets';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     MAX_STATISTICS_DAYS,
@@ -2547,8 +2553,7 @@ class JavaScript extends Adapter {
                 // The script editor asks where passwords stand in plain text in the script that is being edited
                 if (obj.callback) {
                     // `user` is not in the older `@iobroker/types` this adapter builds against
-                    void this.getPlainSecretRanges(obj.message, (obj as { user?: string }).user)
-                        .then(secrets => ({ secrets }))
+                    void this.getPlainSecrets(obj.message, (obj as { user?: string }).user)
                         .catch((err: unknown): { error: string } => ({ error: String(err) }))
                         .then(answer => this.sendTo(obj.from, obj.command, answer, obj.callback));
                 }
@@ -2769,19 +2774,21 @@ class JavaScript extends Adapter {
      * Where passwords, tokens and keys stand in plain text in a script, and which credentials hold the same value. The
      * comparison is done here, so that no stored value gets to the browser.
      *
-     * @param request the source of the script
+     * @param request the source of the script, or the XML of a Blockly script
      * @param user who asks; undefined if the controller does not tell it
      */
-    async getPlainSecretRanges(
-        request: { source?: unknown } | null | undefined,
+    async getPlainSecrets(
+        request: { source?: unknown; xml?: unknown } | null | undefined,
         user?: string,
-    ): Promise<PlainSecretRange[]> {
-        if (typeof request?.source !== 'string') {
-            return [];
-        }
+    ): Promise<{ secrets: PlainSecretRange[] } | { blocks: PlainSecretBlock[] }> {
         // a match would tell a user without the rights that the guessed password is the stored one
         const readable = await this.secretsManager.getReadable(user);
-        return findPlainSecretRanges(request.source, values => this.secretsManager.findValue(values, readable));
+        const findCredentials = (values: string[]): string[] => this.secretsManager.findValue(values, readable);
+        if (typeof request?.xml === 'string') {
+            return { blocks: findPlainSecretBlocks(request.xml, findCredentials) };
+        }
+        const source = typeof request?.source === 'string' ? request.source : '';
+        return { secrets: findPlainSecretRanges(source, findCredentials) };
     }
 
     logError(scriptName: string, msg: string, e: Error, offs?: number): void {

@@ -682,5 +682,6 @@
     "stat_help": "Uma execução é uma chamada por um gatilho ou agendamento. O arranque de um script e os temporizadores (setTimeout, setInterval) não contam. As horas são as do host do ioBroker.",
     "stat_refresh": "Atualizar",
     "plain_secret": "Isto parece ser uma senha, um token ou uma chave em texto simples, que também está em cada backup. Guarde-o nas credenciais das configurações do sistema e leia-o com SECRETS.",
-    "plain_secret_stored": "Há aqui uma senha, um token ou uma chave em texto simples e, portanto, em cada backup. Esse valor já está guardado nas credenciais. Um script lê-o ali com: %s"
+    "plain_secret_stored": "Há aqui uma senha, um token ou uma chave em texto simples e, portanto, em cada backup. Esse valor já está guardado nas credenciais. Um script lê-o ali com: %s",
+    "plain_secret_hidden": "Por baixo deste bloco parece ainda haver uma senha, um token ou uma chave em texto simples, também em cada backup. Retire este bloco, apague o texto por baixo, encaixe o bloco novamente e salve."
 }

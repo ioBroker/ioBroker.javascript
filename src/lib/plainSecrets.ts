@@ -22,6 +22,24 @@ export interface PlainSecretRange {
     credentials?: string[];
 }
 
+/** A block with a password, token or key in plain text, for the Blockly editor */
+export interface PlainSecretBlock {
+    /** ID of the block */
+    id: string;
+    /** The secret is left in a text that this block covers, so nobody sees it */
+    hidden?: boolean;
+    /** How a script reads the same value from the credentials, e.g. `SECRETS.mail.password` */
+    credentials?: string[];
+}
+
+/** A block with a text that seems to be a secret */
+interface BlockMatch {
+    id: string;
+    hidden: boolean;
+    /** What the secret may be: as it is written, and decoded */
+    values: string[];
+}
+
 /** A text in the source that seems to be a secret */
 interface Match {
     /** Where the match starts, e.g. at the name of the variable */
@@ -211,21 +229,34 @@ function blocklyXml(source: string): string {
     }
 }
 
+function unescapeXml(text: string): string {
+    return text.replace(/&(?:lt|gt|quot|apos|amp);/g, entity => XML_ENTITIES[entity]);
+}
+
 function attribute(attributes: string, name: string): string {
     return new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1] || '';
 }
 
 /**
- * Whether a secret is left in a shadow block: the text that stood in an input stays in the XML when another block, e.g.
- * the one that reads the credential, is plugged in there.
+ * Finds the secrets in the blocks of a Blockly script. A text gets its name from the block around it, e.g. the one that
+ * sets a variable.
+ *
+ * The secret may also be left in a shadow block: the text that stood in an input stays in the XML when another block,
+ * e.g. the one that reads the credential, is plugged in there.
  *
  * @param xml the XML of the Blockly editor
  */
-function hasHiddenSecret(xml: string): boolean {
+function blockSecrets(xml: string): BlockMatch[] {
+    const found: BlockMatch[] = [];
     /** The open blocks, with what names their inputs: the variable or attribute that is set, or names for each input */
-    const blocks: { shadow: boolean; variable: string; names: Record<string, string> }[] = [];
-    /** The open inputs, with the texts of their shadow block and whether another block covers it */
-    const inputs: { name: string; texts: string[]; covered: boolean; depth: number }[] = [];
+    const blocks: { id: string; type: string; shadow: boolean; variable: string; names: Record<string, string> }[] = [];
+    /** The open inputs, with the texts in them and the block that covers the shadow block, if there is one */
+    const inputs: {
+        name: string;
+        texts: { id: string; shadow: boolean; value: string }[];
+        cover?: string;
+        depth: number;
+    }[] = [];
     for (const [, closing, tag, attributes, text] of xml.matchAll(XML_TAG)) {
         const empty = attributes.endsWith('/');
         const block = blocks[blocks.length - 1];
@@ -235,26 +266,33 @@ function hasHiddenSecret(xml: string): boolean {
                 blocks.pop();
                 continue;
             }
+            const id = unescapeXml(attribute(attributes, 'id'));
             if (tag === 'block' && input?.depth === blocks.length) {
-                input.covered = true;
+                input.cover = id;
             }
             if (!empty) {
-                blocks.push({ shadow: tag === 'shadow', variable: '', names: {} });
+                const type = attribute(attributes, 'type');
+                blocks.push({ id, type, shadow: tag === 'shadow', variable: '', names: {} });
             }
         } else if (tag === 'value') {
             if (!closing && !empty) {
                 const id = attribute(attributes, 'name');
                 const name = block?.names[id] || block?.variable || id;
-                inputs.push({ name, texts: [], covered: false, depth: blocks.length });
+                inputs.push({ name, texts: [], depth: blocks.length });
             } else if (closing) {
                 const closed = inputs.pop();
-                if (
-                    closed?.covered &&
-                    closed.texts.some(
-                        value => (isSecretName(closed.name) && mayBeSecret(value)) || secretMatches(value).length,
-                    )
-                ) {
-                    return true;
+                for (const { id, shadow, value } of closed?.texts || []) {
+                    const values =
+                        isSecretName(closed!.name) && mayBeSecret(value)
+                            ? [value]
+                            : secretMatches(value).flatMap(match => [
+                                  value.substring(match.start, match.end),
+                                  ...match.values,
+                              ]);
+                    if (values.length) {
+                        const hidden = shadow && closed!.cover !== undefined;
+                        found.push({ id: hidden ? closed!.cover! : id, hidden, values });
+                    }
                 }
             }
         } else if (tag === 'mutation' && !closing && block) {
@@ -266,15 +304,18 @@ function hasHiddenSecret(xml: string): boolean {
             // the attributes of a new object
             block.names[attribute(attributes, 'id')] = attribute(attributes, 'name');
         } else if (tag === 'field' && !closing && block) {
-            const value = text.replace(/&(?:lt|gt|quot|apos|amp);/g, entity => XML_ENTITIES[entity]);
-            if (block.shadow && input?.depth === blocks.length - 1) {
-                input.texts.push(value);
-            } else if (['VAR', 'ATTR'].includes(attribute(attributes, 'name'))) {
+            const value = unescapeXml(text);
+            const name = attribute(attributes, 'name');
+            // the fields of other blocks are no texts, e.g. the name of the variable that is read
+            const isText = block.shadow || (block.type.startsWith('text') && name === 'TEXT');
+            if (isText && input?.depth === blocks.length - 1) {
+                input.texts.push({ id: block.id, shadow: block.shadow, value });
+            } else if (['VAR', 'ATTR'].includes(name)) {
                 block.variable = value;
             }
         }
     }
-    return false;
+    return found;
 }
 
 /**
@@ -289,7 +330,7 @@ export function findPlainSecrets(source: string, engineType?: string): PlainSecr
             source,
             secretMatches(source).map(match => match.index),
         ),
-        hidden: engineType === 'Blockly' && hasHiddenSecret(blocklyXml(source)),
+        hidden: engineType === 'Blockly' && blockSecrets(blocklyXml(source)).some(match => match.hidden),
     };
 }
 
@@ -317,4 +358,29 @@ export function findPlainSecretRanges(
         }
     }
     return ranges;
+}
+
+/**
+ * Finds the blocks of a Blockly script that have passwords, tokens or keys in plain text
+ *
+ * @param xml the XML of the Blockly editor
+ * @param findCredentials finds how a script reads a value from the credentials, see `SecretsManager.findValue`
+ */
+export function findPlainSecretBlocks(
+    xml: string,
+    findCredentials?: (values: string[]) => string[],
+): PlainSecretBlock[] {
+    const blocks = new Map<string, PlainSecretBlock>();
+    for (const { id, hidden, values } of blockSecrets(xml)) {
+        const block = blocks.get(id) || { id };
+        const credentials = findCredentials?.(values) || [];
+        if (hidden) {
+            block.hidden = true;
+        }
+        if (credentials.length) {
+            block.credentials = [...new Set([...(block.credentials || []), ...credentials])];
+        }
+        blocks.set(id, block);
+    }
+    return [...blocks.values()];
 }

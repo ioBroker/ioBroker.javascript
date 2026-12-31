@@ -1,5 +1,5 @@
 const assert = require('node:assert').strict;
-const { findPlainSecretRanges, findPlainSecrets } = require('../build/lib/plainSecrets');
+const { findPlainSecretBlocks, findPlainSecretRanges, findPlainSecrets } = require('../build/lib/plainSecrets');
 const { healthFindings } = require('../build/lib/health');
 
 /** Passwords in plain text in the scripts, for the system health of admin (#2547) */
@@ -241,5 +241,49 @@ describe('Where passwords stand in the source of a script', () => {
             { start: 18, end: 25, credentials: ['SECRETS.mail.password'] },
             { start: 43, end: 52 },
         ]);
+    });
+});
+
+/** The warnings on the blocks of the Blockly editor (#2547) */
+describe('Which blocks have passwords in plain text', () => {
+    const text = (id, value, tag = 'shadow') =>
+        `<${tag} type="text" id="${id}"><field name="TEXT">${value}</field></${tag}>`;
+    const secret = '<block type="secret" id="cover"><field name="NAME">Mail</field></block>';
+    const setVariable = (name, input) =>
+        `<block type="variables_set" id="set"><field name="VAR" id="v">${name}</field><value name="VALUE">${input}</value></block>`;
+    const sendTo = input =>
+        `<block type="sendto_custom" id="send"><mutation items="host,password"></mutation><value name="ARG0">${text('host', 'Geheim1')}</value><value name="ARG1">${input}</value></block>`;
+
+    for (const [name, xml, expected] of [
+        ['a text that is set to a variable', setVariable('mqttPassword', text('t', 'Geheim1')), [{ id: 't' }]],
+        ['a text block instead of the shadow', setVariable('pwd', text('t', 'Geheim1', 'block')), [{ id: 't' }]],
+        ['a parameter of sendTo', sendTo(text('t', 'Geheim1')), [{ id: 't' }]],
+        ['a password in an address', setVariable('url', text('t', 'http://u:Geheim1@host/')), [{ id: 't' }]],
+        ['the block that covers the text', setVariable('pwd', text('t', 'Geheim1') + secret), [{ id: 'cover', hidden: true }]],
+        [
+            'the text that covers another one, only as hidden',
+            setVariable('pwd', text('t', 'Geheim1') + text('new', '', 'block')),
+            [{ id: 'new', hidden: true }],
+        ],
+    ]) {
+        it(`finds ${name}`, () => assert.deepEqual(findPlainSecretBlocks(`<xml>${xml}</xml>`), expected));
+    }
+
+    for (const [name, xml] of [
+        ['another variable', setVariable('name', text('t', 'Geheim1'))],
+        [
+            'the name of a variable that is read',
+            setVariable('pwd', '<block type="variables_get" id="g"><field name="VAR">meinMqttWert1</field></block>'),
+        ],
+        ['the credentials', setVariable('pwd', text('t', '') + secret)],
+        ['a script without blocks', ''],
+    ]) {
+        it(`does not find ${name}`, () => assert.deepEqual(findPlainSecretBlocks(`<xml>${xml}</xml>`), []));
+    }
+
+    it('names the credentials and compares the unescaped text', () => {
+        const xml = `<xml>${setVariable('pwd', text('a', 'Geheim&amp;1'))}${sendTo(text('b', 'Geheim2'))}</xml>`;
+        const found = findPlainSecretBlocks(xml, values => (values.includes('Geheim&1') ? ['SECRETS.mail.password'] : []));
+        assert.deepEqual(found, [{ id: 'a', credentials: ['SECRETS.mail.password'] }, { id: 'b' }]);
     });
 });
