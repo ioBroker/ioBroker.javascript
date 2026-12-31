@@ -10,6 +10,8 @@ class FakeHost {
         this.states = {};
         this.objects = new Set();
         this.listeners = new Map();
+        this.instances = {};
+        this.instanceListeners = new Map();
         this.timers = new Map();
         this.nextTimer = 1;
         this.reads = [];
@@ -37,6 +39,31 @@ class FakeHost {
                 this.listeners.delete(id);
             }
         };
+    }
+
+    getInstance(instance) {
+        return this.instances[instance];
+    }
+
+    watchInstance(instance, callback) {
+        if (!this.instanceListeners.has(instance)) {
+            this.instanceListeners.set(instance, new Set());
+        }
+        this.instanceListeners.get(instance).add(callback);
+        return () => {
+            this.instanceListeners.get(instance).delete(callback);
+            if (!this.instanceListeners.get(instance).size) {
+                this.instanceListeners.delete(instance);
+            }
+        };
+    }
+
+    /** Changes the object of an instance as admin does */
+    setInstance(instance, info) {
+        this.instances[instance] = info;
+        for (const callback of [...(this.instanceListeners.get(instance) || [])]) {
+            callback();
+        }
     }
 
     now() {
@@ -90,7 +117,7 @@ class FakeHost {
     }
 
     get clean() {
-        return !this.listeners.size && !this.timers.size;
+        return !this.listeners.size && !this.instanceListeners.size && !this.timers.size;
     }
 }
 

@@ -631,6 +631,7 @@
     "startCondition_notRunning": "не работает",
     "startCondition_notConnected": "не подключён",
     "startCondition_noIndicator": "не имеет состояния \"info.connection\". Отключите \"должен быть подключён\" или используйте состояние экземпляра как условие",
+    "startCondition_scheduled": "Этот экземпляр запускается по расписанию и в промежутках не работает. Условие выполнено, если экземпляр включён. Для свежих значений используйте как условие одно из его состояний с \"Не старше\"",
     "startCondition_noValue": "не имеет значения",
     "startCondition_notConfirmed": "не подтверждено",
     "startCondition_confirmed": "подтверждено",

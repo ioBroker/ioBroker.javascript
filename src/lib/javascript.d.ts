@@ -474,7 +474,10 @@ declare global {
 
         type ReadyHandler = () => void | Promise<void>;
 
-        /** An instance that must run and be connected, see `waitForReady()` */
+        /**
+         * An instance that must run and be connected, see `waitForReady()`. An instance that is started by a schedule,
+         * e.g. `dwd.0`, must only be enabled
+         */
         interface ReadyInstanceCondition {
             /** e.g. `modbus.0` */
             instance: string;

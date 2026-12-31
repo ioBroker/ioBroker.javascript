@@ -42,6 +42,9 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Fixed: a start condition with an instance that is started by a schedule, e.g. `dwd.0`, was met only while the instance was running, or never. Now it is enough that such an instance is enabled
+
 ### 10.11.1 (2026-12-30)
 * (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
 * (@GermanBluefox) Fixed: one unreadable entry in the mirror directory, e.g. a broken link, let the script mirror overwrite changed files of the same folder with the old scripts at the start

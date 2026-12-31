@@ -631,6 +631,7 @@
     "startCondition_notRunning": "не працює",
     "startCondition_notConnected": "не підключений",
     "startCondition_noIndicator": "не має стану \"info.connection\". Вимкніть \"має бути підключений\" або використайте стан екземпляра як умову",
+    "startCondition_scheduled": "Цей екземпляр запускається за розкладом і в проміжках не працює. Умову виконано, якщо екземпляр увімкнено. Для свіжих значень використайте як умову один із його станів з \"Не старіше ніж\"",
     "startCondition_noValue": "не має значення",
     "startCondition_notConfirmed": "не підтверджено",
     "startCondition_confirmed": "підтверджено",
