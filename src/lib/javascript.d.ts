@@ -41,11 +41,11 @@ type SubscribeObject = {
     callback: (id: string, obj?: iobJS.Object | null) => void;
 };
 
-type EmptyCallback = () => void | Promise<void>;
-type ErrorCallback = (err?: Error) => void | Promise<void>;
-type GenericCallback<T> = (err?: Error | null, result?: T) => void | Promise<void>;
-type SimpleCallback<T> = (result?: T) => void | Promise<void>;
-type MessageCallback<T> = (data: T, callback: iobJS.MessageCallback) => void | Promise<void>;
+type EmptyCallback = () => void;
+type ErrorCallback = (err?: Error) => void;
+type GenericCallback<T> = (err?: Error | null, result?: T) => void;
+type SimpleCallback<T> = (result?: T) => void;
+type MessageCallback<T> = (data: T, callback: iobJS.MessageCallback) => void;
 
 type SecondParameterOf<T extends (...args: any[]) => any> = T extends (arg0: any, arg1: infer R, ...args: any[]) => any
     ? R
@@ -472,7 +472,7 @@ declare global {
             // This is a stub to be augmented in every adapter
         }
 
-        type ReadyHandler = () => void | Promise<void>;
+        type ReadyHandler = () => void;
 
         /**
          * An instance that must run and be connected, see `waitForReady()`. An instance that is started by a schedule,
@@ -593,11 +593,11 @@ declare global {
                 detail?: string;
             }[];
         }
-        type ObjectChangeHandler = (id: string, obj: iobJS.Object | null | undefined) => void | Promise<void>;
-        type OriginalStateChangeHandler = (id: string, obj: State | null | undefined) => void | Promise<void>;
+        type ObjectChangeHandler = (id: string, obj: iobJS.Object | null | undefined) => void;
+        type OriginalStateChangeHandler = (id: string, obj: State | null | undefined) => void;
         type OriginalFileChangeHandler = (id: string, fileName: string, size: number | null) => void;
-        type MessageHandler = (obj: Message) => void | Promise<void>;
-        type UnloadHandler = (callback: EmptyCallback) => void | Promise<void>;
+        type MessageHandler = (obj: Message) => void;
+        type UnloadHandler = (callback: EmptyCallback) => void;
         type ErrorHandler = (err: Error) => boolean;
 
         type EmptyCallback = () => void;
@@ -2178,42 +2178,24 @@ declare global {
         type GetStateCallback<T extends ioBroker.StateValue = any> = (
             err?: Error | null,
             state?: TypedState<T> | AbsentState,
-        ) => void | Promise<void>;
-        type ExistsStateCallback = (err?: Error | null, exists?: boolean) => void | Promise<void>;
+        ) => void;
+        type ExistsStateCallback = (err?: Error | null, exists?: boolean) => void;
 
         type StateChangeHandler<TOld extends ioBroker.StateValue = any, TNew extends TOld = any> = (
             obj: ChangedStateObject<TOld, TNew>,
-        ) => void | Promise<void>;
+        ) => void;
 
         type FileChangeHandler<WithFile extends boolean> =
             // Variant 1: WithFile is false, data/mimeType is definitely not there
             [WithFile] extends [false]
-                ? (
-                      id: string,
-                      fileName: string,
-                      size: number,
-                      data?: undefined,
-                      mimeType?: undefined,
-                  ) => void | Promise<void>
+                ? (id: string, fileName: string, size: number, data?: undefined, mimeType?: undefined) => void
                 : // Variant 2: WithFile is true, data (and mimeType?) is definitely there
                   [WithFile] extends [true]
-                  ? (
-                        id: string,
-                        fileName: string,
-                        size: number,
-                        data: Buffer | string,
-                        mimeType?: string,
-                    ) => void | Promise<void>
+                  ? (id: string, fileName: string, size: number, data: Buffer | string, mimeType?: string) => void
                   : // Variant 3: WithFile is not known, data/mimeType might be there
-                    (
-                        id: string,
-                        fileName: string,
-                        size: number,
-                        data?: Buffer | string,
-                        mimeType?: string,
-                    ) => void | Promise<void>;
+                    (id: string, fileName: string, size: number, data?: Buffer | string, mimeType?: string) => void;
 
-        type SetObjectCallback = (err?: Error | null, obj?: { id: string }) => void | Promise<void>;
+        type SetObjectCallback = (err?: Error | null, obj?: { id: string }) => void;
         type SetObjectPromise = Promise<NonNullCallbackReturnTypeOf<SetObjectCallback>>;
 
         type GetObjectCallback<T extends string = string> = (
@@ -2224,10 +2206,10 @@ declare global {
 
         type LogLevel = 'silly' | 'debug' | 'info' | 'warn' | 'error' | 'force';
 
-        type ReadFileCallback = (err?: Error | null, file?: Buffer | string, mimeType?: string) => void | Promise<void>;
+        type ReadFileCallback = (err?: Error | null, file?: Buffer | string, mimeType?: string) => void;
         type ReadFilePromise = Promise<NonNullCallbackReturnTypeOf<ReadFileCallback>>;
 
-        type MessageCallback = (result?: any) => void | Promise<void>;
+        type MessageCallback = (result?: any) => void;
 
         interface SendToOptions {
             /** Method throws or calls error cb, if callback not called in time, works for single targets only */
@@ -2354,7 +2336,7 @@ declare global {
              * Executes a function for each state id in the result array
              * The execution is canceled if a callback returns false
              */
-            each(callback?: (id: string, index: number) => boolean | void | Promise<void>): this;
+            each(callback?: (id: string, index: number) => unknown): this;
 
             /**
              * Returns the first state found by this query.
@@ -2568,7 +2550,7 @@ declare global {
             validateCertificate?: boolean;
         }
 
-        type HttpResponseCallback = (err?: Error | null, response?: iobJS.httpResponse) => void | Promise<void>;
+        type HttpResponseCallback = (err?: Error | null, response?: iobJS.httpResponse) => void;
         interface httpResponse {
             statusCode: number;
             data: string;
