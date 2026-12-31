@@ -9,6 +9,9 @@
  * device or service (`<instance>.info.connection`), and a state can be used (it has a value that is confirmed,
  * good, new and plausible - as far as it is asked for).
  *
+ * An instance that is started by a schedule (`common.mode: 'schedule'`, e.g. `dwd.0`) runs only for some seconds and
+ * is neither alive nor connected in between. Of such an instance only is asked whether it is enabled.
+ *
  * The module knows nothing about the adapter: it gets the states and the clock from a {@link ReadinessHost}.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -143,8 +146,13 @@ function isConnected(value) {
     return typeof value === 'string' ? !!value && value !== 'false' && value !== '0' : !!value;
 }
 /** `null` if the condition is met; `until` tells when the value gets too old */
-function checkCondition(condition, states, now) {
+function checkCondition(condition, states, getInstance, now) {
     if (isInstanceCondition(condition)) {
+        const info = getInstance(condition.instance);
+        if (info?.scheduled) {
+            // "alive" and "info.connection" tell only whether it runs just now
+            return { missing: info.enabled ? null : { reason: 'notRunning' } };
+        }
         const alive = states.get(`system.adapter.${condition.instance}.alive`);
         if (!alive.known) {
             return { missing: alive.error ? { reason: 'error', detail: alive.error } : { reason: 'reading' } };
@@ -235,6 +243,13 @@ class ReadinessWatcher {
         for (const id of this.states.keys()) {
             this.unwatch.push(host.watch(id, state => this.update(id, { known: true, state })));
         }
+        for (const instance of new Set(options.all.filter(isInstanceCondition).map(({ instance }) => instance))) {
+            this.unwatch.push(host.watchInstance(instance, () => {
+                if (!this.done) {
+                    this.evaluate();
+                }
+            }));
+        }
         for (const id of this.states.keys()) {
             void this.read(id);
         }
@@ -301,7 +316,7 @@ class ReadinessWatcher {
         /** How long the values are still new enough */
         let freshFor = Infinity;
         for (const condition of this.options.all) {
-            const { missing, until } = checkCondition(condition, this.states, wall);
+            const { missing, until } = checkCondition(condition, this.states, instance => this.host.getInstance(instance), wall);
             if (missing) {
                 this.missing.push({ condition, ...missing });
             }
