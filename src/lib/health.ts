@@ -593,20 +593,6 @@ export function healthFindings(input: HealthInput): HealthFinding[] {
         }
     }
 
-    for (const script of input.plainSecrets || []) {
-        // the lines first: a covered block is reported when they are gone
-        const lines = script.lines.slice(0, MAX_LINES).join(', ') + (script.lines.length > MAX_LINES ? ', …' : '');
-        findings.push({
-            check: 'plainSecret',
-            severity: 'info',
-            lens: 'security',
-            subject: script.id,
-            title: TEXTS.plainSecretTitle,
-            message: fill(lines ? TEXTS.plainSecret : TEXTS.plainSecretHidden, script.name, lines),
-            link: scriptLink(script.id, tab),
-        });
-    }
-
     for (const script of input.scripts) {
         const used = (script.deprecated || []).map(name => REPLACEMENTS[name] || `${name}()`);
         if (script.running && used.length) {
@@ -620,6 +606,20 @@ export function healthFindings(input: HealthInput): HealthFinding[] {
                 link: scriptLink(script.id, tab),
             });
         }
+    }
+
+    for (const script of input.plainSecrets || []) {
+        // last, so that many of them do not cut off the others. The lines first: a covered block is reported when they are gone
+        const lines = script.lines.slice(0, MAX_LINES).join(', ') + (script.lines.length > MAX_LINES ? ', …' : '');
+        findings.push({
+            check: 'plainSecret',
+            severity: 'info',
+            lens: 'security',
+            subject: script.id,
+            title: TEXTS.plainSecretTitle,
+            message: fill(lines ? TEXTS.plainSecret : TEXTS.plainSecretHidden, script.name, lines),
+            link: scriptLink(script.id, tab),
+        });
     }
 
     return findings.slice(0, MAX_HEALTH_FINDINGS);

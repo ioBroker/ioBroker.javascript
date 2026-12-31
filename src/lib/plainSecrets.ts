@@ -16,7 +16,7 @@ export interface PlainSecrets {
 const MIN_LENGTH = 6;
 
 /** The end of a name that stands for a secret, e.g. `mqttPassword` or `api_key` */
-const NAME = '(?:password|passwort|passwd|(?<![a-z])pass|pwd|secret|api_?key|access_?token|token)';
+const NAME = '(?:password|passwort|passwd|pass|pwd|secret|api[_-]?key|access[_-]?token|token)';
 
 const SECRET_NAME = new RegExp(`${NAME}$`, 'i');
 
@@ -26,7 +26,7 @@ const SECRET_NAME = new RegExp(`${NAME}$`, 'i');
  * Blockly is a comment in base64) are read only once.
  */
 const ASSIGNED = new RegExp(
-    String.raw`${NAME}(?:['"\x60]?\])?['"\x60]?[ \t]{0,20}(?::[ \t]{0,20}string[ \t]{0,20})?[:=][ \t]{0,20}(['"\x60])((?:(?!\1)[^\\\r\n]|\\.){6,500})\1`,
+    String.raw`(${NAME})(?:['"\x60]?\])?['"\x60]?[ \t]{0,20}(?::[ \t]{0,20}string[ \t]{0,20})?[:=][ \t]{0,20}(['"\x60])((?:(?!\2)[^\\\r\n]|\\.){6,2000})\2`,
     'gi',
 );
 
@@ -34,7 +34,7 @@ const ASSIGNED = new RegExp(
 const IN_URL = /:\/\/[^\s/:@'"`<>]{1,100}:([^\s/@'"`<>]{1,200})@/g;
 
 /** A secret as a parameter of an address: `?user=x&pwd=...` */
-const IN_QUERY = /[?&](?:password|passwd|pwd|api_?key|access_?token|token)=([^\s&#'"`<>$]{6,500})/gi;
+const IN_QUERY = /[?&](?:password|passwd|pwd|api[_-]?key|access[_-]?token|token)=([^\s&#'"`<>$]{6,2000})/gi;
 
 /** The value of an `Authorization` header */
 const HEADER = /\b(Basic|Bearer) ([A-Za-z0-9+/._~-]{8,2000}={0,2})/g;
@@ -42,14 +42,14 @@ const HEADER = /\b(Basic|Bearer) ([A-Za-z0-9+/._~-]{8,2000}={0,2})/g;
 const PRIVATE_KEY = /-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH) )?PRIVATE KEY-----/g;
 
 /** An ID of an object or a state: `hue.0.token`, `0_userdata.0.mail.password`, `system.credentials.mail` */
-const OBJECT_ID = /^(?:[a-z0-9_-]+\.\d+(?:\.|$)|(?:system|enum|script|alias)\.)/i;
+const OBJECT_ID = /^(?:[a-z0-9_-]+\.\d+\.|(?:system|enum|script|alias)\.)/i;
 
 /** Texts that only stand for a secret */
 const PLACEHOLDER =
-    /^(?:(.)\1+|undefined|your[_-].*|<.*>|password|passwort|passwd|secret|api[_-]?key|access[_-]?token|token|string)$/i;
+    /^(?:(.)\1+|undefined|changeme|(?:your|dein|ihr|mein|my)[_-].*|<.*>|\{.*\}|%.*%|(?:password|passwort|passwd|pass|pwd|pw|kennwort|secret|api[_-]?key|access[_-]?token|token|string):?)$/i;
 
 /** The tags of the Blockly XML that matter here, each with the text behind it */
-const XML_TAG = /<(\/?)(block|shadow|value|field|mutation)\b([^>]*)>([^<]*)/g;
+const XML_TAG = /<(\/?)(block|shadow|value|field|mutation|attribute)\b([^<>]*)>([^<]*)/g;
 
 const XML_ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&amp;': '&' };
 
@@ -70,7 +70,32 @@ function mayBeSecret(text: string): boolean {
 
 /** Whether `Basic <text>` is a login: `Basic authentication` is none */
 function isBasicLogin(text: string): boolean {
-    return /^[\x20-\x7e\u00a0-\u00ff]+:[\x20-\x7e\u00a0-\u00ff]+$/.test(Buffer.from(text, 'base64').toString('latin1'));
+    const bytes = Buffer.from(text, 'base64');
+    return [bytes.toString('utf8'), bytes.toString('latin1')].some(login =>
+        /^[\x20-\x7e\u00a0-\u024f]+:[\x20-\x7e\u00a0-\u024f]+$/.test(login),
+    );
+}
+
+/**
+ * Whether a name ends with a secret word, not only with the same letters: `pass` is one in `pass`, `db_pass` and
+ * `mqttPass`, but not in `bypass`
+ *
+ * @param text the text with the name
+ * @param start where the word starts in it
+ */
+function isOwnWord(text: string, start: number): boolean {
+    return (
+        !/^pass(?!w)/i.test(text.substring(start, start + 5)) ||
+        !/[a-z]/i.test(text.charAt(start - 1)) ||
+        /^[a-z]P/.test(text.substring(start - 1, start + 1))
+    );
+}
+
+/** Whether a name stands for a secret, e.g. `mqttPassword`; Blockly allows spaces in the names of variables */
+function isSecretName(name: string): boolean {
+    const text = name.trim().replace(/\s+/g, '_');
+    const match = SECRET_NAME.exec(text);
+    return !!match && isOwnWord(text, match.index);
 }
 
 /** Where secrets start in a text, in no order */
@@ -79,13 +104,17 @@ function secretPositions(text: string): number[] {
     for (const match of text.matchAll(PRIVATE_KEY)) {
         found.push(match.index);
     }
-    for (const match of text.matchAll(ASSIGNED)) {
-        if (mayBeSecret(match[2])) {
+    ASSIGNED.lastIndex = 0;
+    for (let match = ASSIGNED.exec(text); match; match = ASSIGNED.exec(text)) {
+        if (mayBeSecret(match[3]) && isOwnWord(text, match.index)) {
             found.push(match.index);
+        } else {
+            // `log('token: ' + x); password = '...'`: the quote was the end of a text, not the start of one
+            ASSIGNED.lastIndex = match.index + match[1].length;
         }
     }
     for (const match of text.matchAll(IN_URL)) {
-        if (!match[1].includes('${')) {
+        if (!match[1].includes('${') && !PLACEHOLDER.test(match[1])) {
             found.push(match.index);
         }
     }
@@ -126,6 +155,10 @@ function blocklyXml(source: string): string {
     if (!last.startsWith('//')) {
         return '';
     }
+    // as old versions of the editor saved it
+    if (last.startsWith('//<xml')) {
+        return last.substring(2);
+    }
     try {
         const xml = decodeURIComponent(Buffer.from(last.substring(2), 'base64').toString('latin1'));
         return xml.startsWith('<xml') ? xml : '';
@@ -145,8 +178,8 @@ function attribute(attributes: string, name: string): string {
  * @param xml the XML of the Blockly editor
  */
 function hasHiddenSecret(xml: string): boolean {
-    /** The open blocks, with what names their inputs: the variable that is set or the parameters of `sendTo` */
-    const blocks: { shadow: boolean; variable: string; items: string[] }[] = [];
+    /** The open blocks, with what names their inputs: the variable or attribute that is set, or names for each input */
+    const blocks: { shadow: boolean; variable: string; names: Record<string, string> }[] = [];
     /** The open inputs, with the texts of their shadow block and whether another block covers it */
     const inputs: { name: string; texts: string[]; covered: boolean; depth: number }[] = [];
     for (const [, closing, tag, attributes, text] of xml.matchAll(XML_TAG)) {
@@ -162,32 +195,37 @@ function hasHiddenSecret(xml: string): boolean {
                 input.covered = true;
             }
             if (!empty) {
-                blocks.push({ shadow: tag === 'shadow', variable: '', items: [] });
+                blocks.push({ shadow: tag === 'shadow', variable: '', names: {} });
             }
         } else if (tag === 'value') {
             if (!closing && !empty) {
                 const id = attribute(attributes, 'name');
-                const item = /^ARG(\d+)$/.exec(id);
-                const name = (item ? block?.items[Number(item[1])] : block?.variable) || id;
+                const name = block?.names[id] || block?.variable || id;
                 inputs.push({ name, texts: [], covered: false, depth: blocks.length });
             } else if (closing) {
                 const closed = inputs.pop();
                 if (
                     closed?.covered &&
                     closed.texts.some(
-                        value => (SECRET_NAME.test(closed.name) && mayBeSecret(value)) || secretPositions(value).length,
+                        value => (isSecretName(closed.name) && mayBeSecret(value)) || secretPositions(value).length,
                     )
                 ) {
                     return true;
                 }
             }
         } else if (tag === 'mutation' && !closing && block) {
-            block.items = attribute(attributes, 'items').split(',');
+            // the parameters of `sendTo`
+            for (const [i, name] of attribute(attributes, 'items').split(',').entries()) {
+                block.names[`ARG${i}`] = name;
+            }
+        } else if (tag === 'attribute' && !closing && block) {
+            // the attributes of a new object
+            block.names[attribute(attributes, 'id')] = attribute(attributes, 'name');
         } else if (tag === 'field' && !closing && block) {
             const value = text.replace(/&(?:lt|gt|quot|apos|amp);/g, entity => XML_ENTITIES[entity]);
             if (block.shadow && input?.depth === blocks.length - 1) {
                 input.texts.push(value);
-            } else if (attribute(attributes, 'name') === 'VAR') {
+            } else if (['VAR', 'ATTR'].includes(attribute(attributes, 'name'))) {
                 block.variable = value;
             }
         }

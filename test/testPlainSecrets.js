@@ -29,6 +29,13 @@ describe('Passwords in plain text in the source of a script', () => {
         `headers: { Authorization: 'Basic ${Buffer.from('admin:Geheim1').toString('base64')}' }`,
         "headers: { Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.abc' }",
         `const key = '${pem}';`,
+        "const mqttPass = 'Geheim1';",
+        "db_pass: 'Geheim1'",
+        "const password = 'Sommer.2024';",
+        "headers: { 'X-Api-Key': 'abc123def' }",
+        `const token = 'eyJ${'a1'.repeat(600)}';`,
+        "log('token: ' + t); const password = 'Geheim1';",
+        `'Basic ${Buffer.from('admin:Großes1').toString('base64')}'`,
     ]) {
         it(`finds ${source.substring(0, 60)}`, () => assert.deepEqual(lines(source), [1]));
     }
@@ -49,6 +56,12 @@ describe('Passwords in plain text in the source of a script', () => {
         "const password = '$/aes-192-cbc:0123456789abcdef:0123456789abcdef';",
         "log('Basic authentication required, Bearer authentication');",
         "const bypass = 'function1';",
+        "const BYPASS = 'function1';",
+        '// http://user:password@192.168.1.2/',
+        "httpGet('http://user:{pw}@camera.local/?token=%TOKEN%');",
+        "const password = 'DEIN-PASSWORT';",
+        "{ password: 'Passwort:' }",
+        "log('token: ' + t); log('and more');",
         'const url = "http://camera.local:8080/a@b";',
     ]) {
         it(`does not take ${source.substring(0, 60)} for one`, () => assert.deepEqual(lines(source), []));
@@ -76,6 +89,11 @@ describe('Passwords in plain text in the source of a script', () => {
             `<block type="on"><statement name="STATEMENT">${setVariable('password', covered('Geheim1'))}</statement></block>`,
             // the parameters of sendTo have their names in the mutation
             `<block type="sendto_custom"><mutation items="host,password"></mutation><value name="ARG0"><shadow type="text">${text('localhost')}</shadow></value><value name="ARG1">${covered('Geheim1')}</value></block>`,
+            // the attribute of an object, and the attributes of a new one
+            `<block type="object_set_attr"><field name="ATTR">password</field><value name="VALUE">${covered('Geheim1')}</value></block>`,
+            `<block type="object_new"><mutation><attribute id="ATTR_0" name="user"></attribute><attribute id="ATTR_1" name="password"></attribute></mutation><value name="ATTR_0"><shadow type="text">${text('admin')}</shadow></value><value name="ATTR_1">${covered('Geheim1')}</value></block>`,
+            // Blockly allows spaces in names
+            setVariable('api key', covered('Geheim1')),
             // a pattern in the text itself
             `<block type="http_get"><value name="URL">${covered('http://camera.local/?usr=a&amp;pwd=Geheim1')}</value></block>`,
         ]) {
@@ -100,6 +118,11 @@ describe('Passwords in plain text in the source of a script', () => {
         }
     });
 
+    it('reads the XML of old scripts, which is not encoded', () => {
+        const xml = setVariable('password', `<shadow type="text">${text('Geheim1')}</shadow>${secretBlock}`);
+        assert.equal(findPlainSecrets(`log('x');\n//<xml>${xml}</xml>`, 'Blockly').hidden, true);
+    });
+
     it('takes a Blockly script without or with damaged XML', () => {
         for (const source of ['', "log('x');", '//', '//%%%', `//${Buffer.from('%E0%A4%A').toString('base64')}`]) {
             assert.deepEqual(findPlainSecrets(source, 'Blockly'), { lines: [], hidden: false });
@@ -116,11 +139,28 @@ describe('Passwords in plain text in the source of a script', () => {
             `secret${' '.repeat(20)}`.repeat(40_000),
             `pwd='${'\\'.repeat(1_000_000)}`,
             blockly('<value name="'.repeat(50_000)),
+            `//${Buffer.from(encodeURIComponent(`<xml${'<value '.repeat(20_000)}`)).toString('base64')}`,
+            "token'='".repeat(100_000),
+            'token="x '.repeat(100_000),
             blockly('<value name="A"><shadow><block>'.repeat(30_000)),
         ]) {
             findPlainSecrets(source, 'Blockly');
         }
         assert.ok(Date.now() - started < 5_000, `${Date.now() - started} ms`);
+    });
+
+    it('does not cut off the other findings of the instance', () => {
+        const findings = healthFindings({
+            scripts: [{ id: 'script.js.Old', name: 'Old', running: true, deprecated: ['request'] }],
+            plainSecrets: Array.from({ length: 25 }, (_, i) => ({
+                id: `script.js.S${i}`,
+                name: `S${i}`,
+                lines: [1],
+                hidden: false,
+            })),
+        });
+        assert.equal(findings.length, 20);
+        assert.equal(findings[0].check, 'deprecatedApi');
     });
 
     it('is one finding per script in the area security, without the value', () => {
