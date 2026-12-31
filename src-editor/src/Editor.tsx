@@ -659,7 +659,8 @@ class Editor extends React.Component<EditorProps, EditorState> {
     }
 
     /**
-     * Reads which credentials the central store holds, so the Blockly "secret" block can offer them.
+     * Reads which credentials the central store holds, so the Blockly "secret" block and the hints on
+     * passwords in plain text can offer them.
      * Only the names and the field names are transferred - the decrypted values stay in the adapter.
      *
      * @param runningInstances The javascript instances that are alive; defaults to the known ones
@@ -677,6 +678,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
                 null,
             );
             window.main.secrets = result?.secrets || [];
+            this.scriptEditorRef.current?.updatePlainSecretHints?.();
         } catch (e) {
             console.error(`Cannot read the credentials: ${e as Error}`);
         }

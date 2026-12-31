@@ -20,6 +20,7 @@ import type { DebuggerLocation, SetBreakpointParameterType } from './Debugger/ty
 import type { EditorAiActionRequest } from '../AiChat/AiChatTypes';
 import { findSymbolAtLine } from '../AiChat/aiCodeLensProvider';
 import { areAiHelpersEnabled, onAiHelpersEnabledChanged } from '../AiChat/aiHelpersEnabled';
+import { type PlainSecretHints, registerPlainSecretHints } from '../plainSecretHints';
 import { getMonaco, loadMonaco } from './loadMonaco';
 
 function isIdOfGlobalScript(id: string): boolean {
@@ -131,6 +132,7 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
     private cronHoverDisposable: monacoEditor.IDisposable | null = null;
     private codeLensDisposable: monacoEditor.IDisposable | null = null;
     private aiHelpersUnsubscribe: (() => void) | null = null;
+    private plainSecretHints: PlainSecretHints | null = null;
     private inlineChatWidgetInstance: { dispose: () => void; show: () => void } | null = null;
     private inlineDiffInstance: { dispose: () => void } | null = null;
     private inlineDiffCssInjected: boolean = false;
@@ -206,6 +208,7 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
         void this.replaceSelection;
         void this.getDiagnostics;
         void this.getDocumentSymbols;
+        void this.updatePlainSecretHints;
 
         if (this.monaco) {
             this.initEditor();
@@ -277,6 +280,12 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                 });
 
                 this.contentChangeDisposable = this.editor.onDidChangeModelContent(() => this.onChange());
+
+                this.plainSecretHints = registerPlainSecretHints(
+                    this.editor,
+                    this.monaco,
+                    () => window.main?.secrets || [],
+                );
 
                 // Register datapoint autocomplete provider
                 if (this.monaco && !this.datapointProviderDisposable) {
@@ -534,6 +543,8 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
         this.cronHoverDisposable = null;
         this.codeLensDisposable?.dispose();
         this.codeLensDisposable = null;
+        this.plainSecretHints?.dispose();
+        this.plainSecretHints = null;
         this.aiHelpersUnsubscribe?.();
         this.aiHelpersUnsubscribe = null;
         this.inlineChatWidgetInstance?.dispose();
@@ -684,6 +695,11 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                 }
             });
         }
+    }
+
+    /** The credentials of the central store were read: the hints on plain text passwords may name one now */
+    updatePlainSecretHints(): void {
+        this.plainSecretHints?.update();
     }
 
     /** Trigger an undo on the underlying Monaco editor (toolbar button). */
