@@ -154,6 +154,9 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
 
     private plainSecretsTimer: ReturnType<typeof setTimeout> | null = null;
 
+    /** Counts the searches: only the answer to the last one counts */
+    private plainSecretsSearch = 0;
+
     constructor(props: ScriptEditorProps) {
         super(props);
         this.state = {
@@ -1551,6 +1554,7 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
             return;
         }
         const version = model.getVersionId();
+        const search = ++this.plainSecretsSearch;
         const result: { secrets?: PlainSecret[] } | null = await this.props.socket.sendTo(
             instance,
             'findPlainSecrets',
@@ -1560,6 +1564,7 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
         if (
             !this.unmounted &&
             this.props.markPlainSecrets &&
+            search === this.plainSecretsSearch &&
             model === this.editor?.getModel() &&
             model.getVersionId() === version
         ) {

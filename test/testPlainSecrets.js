@@ -1,5 +1,6 @@
 const assert = require('node:assert').strict;
 const { findPlainSecretBlocks, findPlainSecretRanges, findPlainSecrets } = require('../build/lib/plainSecrets');
+const { createBlocklyEnvironment } = require('./blockly/env');
 const { healthFindings } = require('../build/lib/health');
 
 /** Passwords in plain text in the scripts, for the system health of admin (#2547) */
@@ -268,6 +269,31 @@ describe('Which blocks have passwords in plain text', () => {
     ]) {
         it(`finds ${name}`, () => assert.deepEqual(findPlainSecretBlocks(`<xml>${xml}</xml>`), expected));
     }
+
+    it('says first that the text of a block is a password, then that it covers one', () => {
+        const xml = value => `<xml>${setVariable('pwd', text('t', 'Geheim1') + text('new', value, 'block'))}</xml>`;
+        assert.deepEqual(findPlainSecretBlocks(xml('Geheim2')), [{ id: 'new' }]);
+        assert.deepEqual(findPlainSecretBlocks(xml('')), [{ id: 'new', hidden: true }]);
+    });
+
+    it('finds in the code of the real blocks what the health report finds', () => {
+        const env = createBlocklyEnvironment();
+        const script = Buffer.from("const password = 'Geheim1';").toString('base64');
+        for (const block of [
+            `<block type="procedures_defcustomnoreturn" id="x"><field name="NAME">f</field><field name="SCRIPT">${script}</field></block>`,
+            `<block type="variables_set"><field name="VAR">password</field><value name="VALUE"><block type="text_join"><mutation items="2"></mutation><value name="ADD0">${text('x', 'Geheim1')}</value></block></value></block>`,
+            `<block type="variables_set" id="x"><comment>password = 'Geheim1'</comment><field name="VAR">a</field><value name="VALUE">${text('y', 'b')}</value></block>`,
+        ]) {
+            const { code, xml } = env.save(`<xml xmlns="https://developers.google.com/blockly/xml">${block}</xml>`);
+            assert.equal(findPlainSecrets(code).lines.length, 1, code);
+            assert.deepEqual(findPlainSecretBlocks(xml), [{ id: 'x' }], xml);
+        }
+    });
+
+    it('finds a password in the comment block', () => {
+        const xml = `<xml><block type="comment" id="x"><field name="COMMENT">password = 'Geheim1'</field></block></xml>`;
+        assert.deepEqual(findPlainSecretBlocks(xml), [{ id: 'x' }]);
+    });
 
     for (const [name, xml] of [
         ['another variable', setVariable('name', text('t', 'Geheim1'))],

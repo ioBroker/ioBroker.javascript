@@ -89,7 +89,7 @@ const PLACEHOLDER =
     /^(?:(.)\1+|undefined|changeme|(?:your|dein|ihr|mein|my)[_-].*|<.*>|\{.*\}|%.*%|(?:password|passwort|passwd|pass|pwd|pw|kennwort|secret|api[_-]?key|access[_-]?token|token|string):?)$/i;
 
 /** The tags of the Blockly XML that matter here, each with the text behind it */
-const XML_TAG = /<(\/?)(block|shadow|value|field|mutation|attribute)\b([^<>]*)>([^<]*)/g;
+const XML_TAG = /<(\/?)(block|shadow|value|field|mutation|attribute|comment)\b([^<>]*)>([^<]*)/g;
 
 const XML_ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&amp;': '&' };
 
@@ -248,6 +248,12 @@ function attribute(attributes: string, name: string): string {
  */
 function blockSecrets(xml: string): BlockMatch[] {
     const found: BlockMatch[] = [];
+    const addMatches = (id: string, text: string): void => {
+        const matches = secretMatches(text);
+        if (matches.length) {
+            found.push({ id, hidden: false, values: matches.flatMap(match => match.values) });
+        }
+    };
     /** The open blocks, with what names their inputs: the variable or attribute that is set, or names for each input */
     const blocks: { id: string; type: string; shadow: boolean; variable: string; names: Record<string, string> }[] = [];
     /** The open inputs, with the texts in them and the block that covers the shadow block, if there is one */
@@ -277,7 +283,9 @@ function blockSecrets(xml: string): BlockMatch[] {
         } else if (tag === 'value') {
             if (!closing && !empty) {
                 const id = attribute(attributes, 'name');
-                const name = block?.names[id] || block?.variable || id;
+                // the texts that are joined belong to the input that gets the result
+                const joined = block?.type === 'text_join' && input?.depth === blocks.length - 1 && input.name;
+                const name = block?.names[id] || block?.variable || joined || id;
                 inputs.push({ name, texts: [], depth: blocks.length });
             } else if (closing) {
                 const closed = inputs.pop();
@@ -312,7 +320,12 @@ function blockSecrets(xml: string): BlockMatch[] {
                 input.texts.push({ id: block.id, shadow: block.shadow, value });
             } else if (['VAR', 'ATTR'].includes(name)) {
                 block.variable = value;
+            } else {
+                // the code of a JavaScript function is in base64
+                addMatches(block.id, name === 'SCRIPT' ? Buffer.from(value, 'base64').toString('utf8') : value);
             }
+        } else if (tag === 'comment' && !closing && block) {
+            addMatches(block.id, unescapeXml(text));
         }
     }
     return found;
@@ -371,12 +384,14 @@ export function findPlainSecretBlocks(
     findCredentials?: (values: string[]) => string[],
 ): PlainSecretBlock[] {
     const blocks = new Map<string, PlainSecretBlock>();
-    for (const { id, hidden, values } of blockSecrets(xml)) {
-        const block = blocks.get(id) || { id };
-        const credentials = findCredentials?.(values) || [];
-        if (hidden) {
-            block.hidden = true;
+    // a block that has a secret itself and covers another one: the visible one goes first
+    const matches = blockSecrets(xml).sort((a, b) => Number(a.hidden) - Number(b.hidden));
+    for (const { id, hidden, values } of matches) {
+        const block = blocks.get(id) || (hidden ? { id, hidden } : { id });
+        if (hidden && !block.hidden) {
+            continue;
         }
+        const credentials = findCredentials?.(values) || [];
         if (credentials.length) {
             block.credentials = [...new Set([...(block.credentials || []), ...credentials])];
         }

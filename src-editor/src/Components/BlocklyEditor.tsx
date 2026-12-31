@@ -129,6 +129,9 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
 
     private plainSecretsTimer: ReturnType<typeof setTimeout> | null = null;
 
+    /** Counts the searches: only the answer to the last one counts */
+    private plainSecretsSearch = 0;
+
     /** The blocks that have a warning about a password in plain text */
     private plainSecretBlocks: string[] = [];
 
@@ -908,6 +911,7 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
             return;
         }
         const instance = plainSecretsInstance(this.props.engine, this.props.runningInstances);
+        const search = ++this.plainSecretsSearch;
         let found: PlainSecretBlock[] = [];
         if (this.props.markPlainSecrets && instance) {
             const dom = BlocklyEditor.Blockly.Xml.workspaceToDom(workspace);
@@ -916,20 +920,28 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
                 'findPlainSecrets',
                 { xml: BlocklyEditor.Blockly.Xml.domToText(dom) },
             );
-            if (this.plainSecretsTimer || workspace !== this.blocklyWorkspace) {
-                // the blocks were changed in the meantime: the next search is planned already
+            if (this.plainSecretsTimer || search !== this.plainSecretsSearch || workspace !== this.blocklyWorkspace) {
+                // the blocks were changed in the meantime: the next search is planned or runs already
                 return;
             }
             found = result?.blocks || [];
         }
         const ids = found.map(block => block.id);
-        for (const id of this.plainSecretBlocks.filter(old => !ids.includes(old))) {
-            workspace.getBlockById(id)?.setWarningText(null, PLAIN_SECRETS_OWNER);
-        }
-        for (const block of found) {
-            workspace
-                .getBlockById(block.id)
-                ?.setWarningText(wrapText(plainSecretText(block, I18n.t)), PLAIN_SECRETS_OWNER);
+        // The icon makes a block bigger, and Blockly then pushes a loose block that is too close away. That is no change of
+        // the user, so the script must not become a changed one.
+        BlocklyEditor.Blockly.Events.disable();
+        try {
+            for (const id of this.plainSecretBlocks.filter(old => !ids.includes(old))) {
+                workspace.getBlockById(id)?.setWarningText(null, PLAIN_SECRETS_OWNER);
+            }
+            for (const block of found) {
+                workspace
+                    .getBlockById(block.id)
+                    ?.setWarningText(wrapText(plainSecretText(block, I18n.t)), PLAIN_SECRETS_OWNER);
+            }
+            BlocklyEditor.Blockly.renderManagement.triggerQueuedRenders(workspace);
+        } finally {
+            BlocklyEditor.Blockly.Events.enable();
         }
         this.plainSecretBlocks = ids;
     }
@@ -963,8 +975,8 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
     async componentDidUpdate(prevProps: BlocklyEditorProps): Promise<void> {
         if (
             prevProps.markPlainSecrets !== this.props.markPlainSecrets ||
-                plainSecretsInstance(prevProps.engine, prevProps.runningInstances) !==
-                    plainSecretsInstance(this.props.engine, this.props.runningInstances)
+            plainSecretsInstance(prevProps.engine, prevProps.runningInstances) !==
+                plainSecretsInstance(this.props.engine, this.props.runningInstances)
         ) {
             this.schedulePlainSecrets();
         }
