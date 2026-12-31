@@ -92,6 +92,7 @@ const scheduler_1 = require("./lib/scheduler");
 const typescriptSettings_1 = require("./lib/typescriptSettings");
 const tools_1 = require("./lib/tools");
 const health_1 = require("./lib/health");
+const plainSecrets_1 = require("./lib/plainSecrets");
 const recipes_1 = require("./lib/recipes");
 const runStatistics_1 = require("./lib/runStatistics");
 const stateUsages_1 = require("./lib/stateUsages");
@@ -118,6 +119,8 @@ const packageJson = JSON.parse((0, node_fs_1.readFileSync)(`${__dirname}/../pack
 const SCRIPT_CODE_MARKER = 'script.js.';
 // Name prefix of the ephemeral scripts started via the "execute" message, which have no `scriptEnabled` state
 const EXECUTE_SCRIPT_MARKER = `${SCRIPT_CODE_MARKER}__execute_`;
+/** After so many characters of sources searched for passwords, the instance does its other work first */
+const SOURCE_PAUSE = 1_000_000;
 let webstormDebug;
 const isCI = !!process.env.CI;
 // ambient declarations for typescript
@@ -393,6 +396,8 @@ class JavaScript extends adapter_core_1.Adapter {
     waitingScripts = new Map();
     /** Who waits for an update of a state, by the ID of the state, see `readinessHost` */
     readinessListeners = new Map();
+    /** Who waits for a change of an instance, by the ID of its object, see `readinessHost` */
+    instanceListeners = new Map();
     waitingScriptsTimer = null;
     /** Counts the attempts to start a script: only the last one may start it, see `prepareScript` */
     startAttempts = new Map();
@@ -898,6 +903,10 @@ class JavaScript extends adapter_core_1.Adapter {
         this.mirror?.onObjectChange(id, obj);
         const formerObj = this.objects[id];
         this.updateObjectContext(id, obj); // Update all Meta object data
+        // a listener may end itself or others while it is called
+        for (const listener of [...(this.instanceListeners.get(id) || [])]) {
+            listener();
+        }
         // for the alias object changes on the state objects, we need to manually update the
         // state cache value, because the new value is only published on the next change
         if (obj?.type === 'state' && id.startsWith('alias.0.')) {
@@ -1581,7 +1590,8 @@ class JavaScript extends adapter_core_1.Adapter {
     }
     /**
      * What is wrong with the scripts of this instance now, for the system health of admin (`getHealth`): from what
-     * is known in memory, only the access to the mirror directory is looked at (with a time limit)
+     * is known in memory, only the access to the mirror directory is looked at (with a time limit) and the sources
+     * are searched for passwords
      *
      * @param request `{lang?}`: the language of the names of the scripts
      */
@@ -1591,6 +1601,11 @@ class JavaScript extends adapter_core_1.Adapter {
             return [];
         }
         const lang = request?.lang || this.language || 'en';
+        const nameOf = (id, obj) => {
+            const name = obj.common.name;
+            return ((name && typeof name === 'object' ? name[lang] || name.en : name) ||
+                id.substring(SCRIPT_CODE_MARKER.length));
+        };
         const engine = `system.adapter.${this.namespace}`;
         const scripts = [];
         const ids = new Set([...this.scriptProblems.keys(), ...this.nanDelayScripts, ...Object.keys(this.scripts)]);
@@ -1614,11 +1629,9 @@ class JavaScript extends adapter_core_1.Adapter {
             if (!problem && !nanDelay && !deprecated?.size) {
                 continue;
             }
-            const name = obj.common.name;
             scripts.push({
                 id,
-                name: (name && typeof name === 'object' ? name[lang] || name.en : name) ||
-                    id.substring(SCRIPT_CODE_MARKER.length),
+                name: nameOf(id, obj),
                 running,
                 problem,
                 nanDelay,
@@ -1632,8 +1645,30 @@ class JavaScript extends adapter_core_1.Adapter {
         else if (this.mirror) {
             mirror = await this.mirror.getProblem();
         }
+        // also the scripts that are switched off and the global ones: every backup has them too
+        const plainSecrets = [];
+        let read = 0;
+        for (const id of Object.keys(this.objects)) {
+            const obj = this.objects[id];
+            const source = obj?.type === 'script' && obj.common?.engine === engine && obj.common.source;
+            // the source of a protected script is encrypted
+            if (!obj || typeof source !== 'string' || obj.native?.protected) {
+                continue;
+            }
+            read += source.length;
+            if (read > SOURCE_PAUSE) {
+                // the scripts go first: on a slow host they would wait for a big search
+                read = 0;
+                await new Promise(resolve => setImmediate(resolve));
+            }
+            const found = (0, plainSecrets_1.findPlainSecrets)(source, obj.common.engineType);
+            if (found.lines.length || found.hidden) {
+                plainSecrets.push({ id, name: nameOf(id, obj), ...found });
+            }
+        }
         return (0, health_1.healthFindings)({
             scripts,
+            plainSecrets,
             globalScripts: this.globalScriptProblems,
             libraries: [...this.libraryProblems].map(([name, detail]) => ({ name, detail })),
             mirror,
@@ -2084,6 +2119,16 @@ class JavaScript extends adapter_core_1.Adapter {
                 }
                 break;
             }
+            case 'findPlainSecrets': {
+                // The script editor asks where passwords stand in plain text in the script that is being edited
+                if (obj.callback) {
+                    // `user` is not in the older `@iobroker/types` this adapter builds against
+                    void this.getPlainSecrets(obj.message, obj.user)
+                        .catch((err) => ({ error: String(err) }))
+                        .then(answer => this.sendTo(obj.from, obj.command, answer, obj.callback));
+                }
+                break;
+            }
             case 'prettier': {
                 // Format the code with Prettier
                 if (obj.message && typeof obj.message.code === 'string') {
@@ -2272,6 +2317,23 @@ class JavaScript extends adapter_core_1.Adapter {
         const days = Math.min(Math.max(Math.round(Number(request?.days) || 7), 1), runStatistics_1.MAX_STATISTICS_DAYS);
         const result = await (0, runStatistics_1.onlyReadable)(await statistics.query(days), user, async (id) => !!(await this.getForeignObjectAsync(id, { user: user })));
         return { enabled: true, keepDays, ...result };
+    }
+    /**
+     * Where passwords, tokens and keys stand in plain text in a script, and which credentials hold the same value. The
+     * comparison is done here, so that no stored value gets to the browser.
+     *
+     * @param request the source of the script, or the XML of a Blockly script
+     * @param user who asks; undefined if the controller does not tell it
+     */
+    async getPlainSecrets(request, user) {
+        // a match would tell a user without the rights that the guessed password is the stored one
+        const readable = await this.secretsManager.getReadable(user);
+        const findCredentials = (values) => this.secretsManager.findValue(values, readable);
+        if (typeof request?.xml === 'string') {
+            return { blocks: (0, plainSecrets_1.findPlainSecretBlocks)(request.xml, findCredentials) };
+        }
+        const source = typeof request?.source === 'string' ? request.source : '';
+        return { secrets: (0, plainSecrets_1.findPlainSecretRanges)(source, findCredentials) };
     }
     logError(scriptName, msg, e, offs) {
         const stack = e.stack ? e.stack.toString().split('\n') : e ? e.toString() : '';
@@ -2937,6 +2999,27 @@ class JavaScript extends adapter_core_1.Adapter {
                     delete this.subscribedPatterns[id];
                     this.unsubscribeForeignStates(id);
                     delete this.states[id];
+                }
+            };
+        },
+        getInstance: instance => {
+            const obj = this.objects[`system.adapter.${instance}`];
+            return obj?.type === 'instance'
+                ? { enabled: !!obj.common?.enabled, scheduled: obj.common?.mode === 'schedule' }
+                : undefined;
+        },
+        watchInstance: (instance, callback) => {
+            const id = `system.adapter.${instance}`;
+            let listeners = this.instanceListeners.get(id);
+            if (!listeners) {
+                listeners = new Set();
+                this.instanceListeners.set(id, listeners);
+            }
+            listeners.add(callback);
+            return () => {
+                listeners.delete(callback);
+                if (!listeners.size && this.instanceListeners.get(id) === listeners) {
+                    this.instanceListeners.delete(id);
                 }
             };
         },

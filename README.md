@@ -42,7 +42,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 -->
 
 ## Changelog
-### **WORK IN PROGRESS**
+### 10.12.0 (2026-12-31)
 * (@Claniel) Fixed: schedules of the wizard with "every N days", "every N weeks", "every N months" or "every N years" ran on every possible day or never. The interval is now counted from the start date (#1081)
 * (@GermanBluefox) Fixed: the editor reported an error for `on()` and other functions if the handler returned a value, e.g. `on(id, () => myFunction())` (#2567)
 * (@GermanBluefox) Updated `@iobroker/adapter-core` to 4.0.0
@@ -72,9 +72,6 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 * (@GermanBluefox) Fixed: the Blockly block "replace" for texts inserts a replacement text with `$&` or `$1` unchanged (Blockly 13.5.1)
 * (@GermanBluefox) Fixed: the icons in the menu of the script list have the same size and distance to the text
 * (@GermanBluefox) Fixed: "Apply" in the dialog of the start condition is active only after a change
-
-### 10.9.1 (2026-12-27)
-* (@GermanBluefox) Contains the changes of 10.9.0, which was not published
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)

@@ -1,4 +1,7 @@
 The newest change log is in README.md
+## 10.9.1 (2026-12-27)
+* (@GermanBluefox) Contains the changes of 10.9.0, which was not published
+
 ## 10.9.0 (2026-12-27)
 * (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
 * (@Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences

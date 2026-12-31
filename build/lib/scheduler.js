@@ -165,6 +165,12 @@ class Scheduler {
         const months = (d2.getFullYear() - d1.getFullYear()) * 12 + d2.getMonth() - d1.getMonth();
         return months <= 0 ? 0 : months;
     }
+    dayDiff(d1, d2) {
+        // Only the calendar days count, so neither the time of the day nor the daylight saving time matters
+        const from = Date.UTC(d1.getFullYear(), d1.getMonth(), d1.getDate());
+        const to = Date.UTC(d2.getFullYear(), d2.getMonth(), d2.getDate());
+        return Math.round((to - from) / (24 * 3600000));
+    }
     checkSchedule(context, schedule) {
         if (schedule.valid) {
             if (schedule.valid.from &&
@@ -179,6 +185,9 @@ class Scheduler {
             }
         }
         if (schedule.period) {
+            // The first period begins with the start date
+            const fromDate = schedule.valid?.fromDate !== undefined ? new this.Date(schedule.valid.fromDate) : undefined;
+            const now = new this.Date(context.now);
             if (schedule.period.once && !this.isToday(context, schedule.period.once)) {
                 if (this.isPast(context, schedule.period.once)) {
                     delete this.list[schedule.id];
@@ -189,9 +198,8 @@ class Scheduler {
                 if (schedule.period.dows && !schedule.period.dows.includes(context.dow)) {
                     return false;
                 }
-                else if (schedule.period.days > 1) {
-                    // @ts-expect-error period of days cannot be without valid fromDate
-                    const diff = Math.round((context.now - schedule.valid.fromDate) / (60000 * 24) + 0.5);
+                else if (fromDate && schedule.period.days > 1) {
+                    const diff = this.dayDiff(fromDate, now);
                     if (diff % schedule.period.days) {
                         return false;
                     }
@@ -201,9 +209,8 @@ class Scheduler {
                 if (schedule.period.dows && !schedule.period.dows.includes(context.dow)) {
                     return false;
                 }
-                if (schedule.period.weeks > 1) {
-                    // @ts-expect-error period of weeks cannot be without valid fromDate
-                    const diff = Math.round((context.now - schedule.valid.fromDate) / (60000 * 24 * 7) + 0.5);
+                if (fromDate && schedule.period.weeks > 1) {
+                    const diff = Math.floor(this.dayDiff(fromDate, now) / 7);
                     if (diff % schedule.period.weeks) {
                         return false;
                     }
@@ -213,10 +220,8 @@ class Scheduler {
                 if (Array.isArray(schedule.period.months) && !schedule.period.months.includes(context.M)) {
                     return false;
                 }
-                if (schedule.period.fromDate &&
-                    typeof schedule.period.months === 'number' &&
-                    schedule.period.months > 1) {
-                    const diff = this.monthDiff(schedule.period.fromDate, new this.Date(context.now));
+                if (fromDate && typeof schedule.period.months === 'number' && schedule.period.months > 1) {
+                    const diff = this.monthDiff(fromDate, now);
                     if (diff % schedule.period.months) {
                         return false;
                     }
@@ -232,10 +237,8 @@ class Scheduler {
                 if (schedule.period.yearDate && schedule.period.yearDate !== context.d) {
                     return false;
                 }
-                if (schedule.period.fromDate &&
-                    typeof schedule.period.years === 'number' &&
-                    schedule.period.years > 1) {
-                    const diff = Math.floor(this.monthDiff(schedule.period.fromDate, new this.Date(context.now)) / 12);
+                if (fromDate && schedule.period.years > 1) {
+                    const diff = Math.floor(this.monthDiff(fromDate, now) / 12);
                     if (diff % schedule.period.years) {
                         return false;
                     }
