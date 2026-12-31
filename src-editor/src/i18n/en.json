@@ -641,6 +641,8 @@
     "plainSecret_hint": "This seems to be a password, token or key in plain text, which is also in every backup. Store it in the credentials of the system settings and read it with SECRETS",
     "plainSecret_matching": "Matching credentials: %s",
     "plainSecret_replace": "Replace with %s",
+    "plainSecret_stored": "A password, token or key is in plain text here, and so in every backup. It is already stored in the credentials. A script reads it there with: %s",
+    "plainSecret_hidden": "A text below this block still seems to contain a password, token or key in plain text, also in every backup. Pull this block out, clear the text below it, plug the block in again and save.",
     "pauseScript_title": "Pause the script for a while",
     "pauseScript_help": "The current run of the script ends and its local variables are lost. When the pause is over, the script starts from the beginning. Triggers and schedules in the meantime are not made up for.",
     "pauseScript_duration": "For (minutes)",

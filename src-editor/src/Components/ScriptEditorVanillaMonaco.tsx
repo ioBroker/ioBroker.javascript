@@ -21,6 +21,7 @@ import type { EditorAiActionRequest } from '../AiChat/AiChatTypes';
 import { findSymbolAtLine } from '../AiChat/aiCodeLensProvider';
 import { areAiHelpersEnabled, onAiHelpersEnabledChanged } from '../AiChat/aiHelpersEnabled';
 import { type PlainSecretHints, registerPlainSecretHints } from '../plainSecretHints';
+import { askForPlainSecrets, PLAIN_SECRETS_OWNER } from '../plainSecrets';
 import { getMonaco, loadMonaco } from './loadMonaco';
 
 function isIdOfGlobalScript(id: string): boolean {
@@ -53,6 +54,8 @@ interface ScriptEditorProps {
     onToggleBreakpoint?: (lineNumber: number) => void;
     triggerPrettier: number;
     aiCompletionsEnabled?: boolean;
+    /** The instance of the script, e.g. `system.adapter.javascript.0` */
+    engine?: string;
     /**
      * Called when the user invokes a VS-Code-like AI action
      *  (context menu, keyboard shortcut, code lens).
@@ -285,6 +288,13 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                     this.editor,
                     this.monaco,
                     () => window.main?.secrets || [],
+                    source =>
+                        askForPlainSecrets(
+                            this.props.socket,
+                            { source },
+                            this.props.engine,
+                            this.props.runningInstances,
+                        ).then(answer => answer?.secrets || []),
                 );
 
                 // Register datapoint autocomplete provider
@@ -997,7 +1007,10 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
                         if (model && pos) {
                             const markers = monaco.editor.getModelMarkers({ resource: model.uri });
                             const hit = markers.find(
-                                m => pos.lineNumber >= m.startLineNumber && pos.lineNumber <= m.endLineNumber,
+                                m =>
+                                    m.owner !== PLAIN_SECRETS_OWNER &&
+                                    pos.lineNumber >= m.startLineNumber &&
+                                    pos.lineNumber <= m.endLineNumber,
                             );
                             if (hit) {
                                 diagnostic = hit.message;
@@ -1178,7 +1191,10 @@ class ScriptEditor extends React.Component<ScriptEditorProps, ScriptEditorState>
             return [];
         }
         // MarkerSeverity: Hint=1, Info=2, Warning=4, Error=8
-        const markers = this.monaco.editor.getModelMarkers({ resource: model.uri });
+        // the AI gets these, and the names of the credentials are none of its business
+        const markers = this.monaco.editor
+            .getModelMarkers({ resource: model.uri })
+            .filter(m => m.owner !== PLAIN_SECRETS_OWNER);
         const severityMap: Record<number, 'error' | 'warning' | 'info' | 'hint'> = {
             8: 'error',
             4: 'warning',

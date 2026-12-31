@@ -641,6 +641,8 @@
     "plainSecret_hint": "Das ist anscheinend ein Passwort, ein Token oder ein Schlüssel im Klartext, auch in jedem Backup. Besser in den Zugangsdaten der Systemeinstellungen speichern und mit SECRETS lesen",
     "plainSecret_matching": "Passende Zugangsdaten: %s",
     "plainSecret_replace": "Durch %s ersetzen",
+    "plainSecret_stored": "Hier steht ein Passwort, Token oder Schlüssel im Klartext und damit auch in jedem Backup. Es ist bereits in den Zugangsdaten gespeichert. Ein Skript liest es dort mit: %s",
+    "plainSecret_hidden": "Unter diesem Block steht anscheinend noch ein Passwort, Token oder Schlüssel im Klartext, auch in jedem Backup. Diesen Block herausziehen, den Text darunter leeren, den Block wieder einstecken und speichern.",
     "pauseScript_title": "Skript vorübergehend pausieren",
     "pauseScript_help": "Der aktuelle Lauf des Skripts wird beendet, lokale Variablen gehen verloren. Nach der Pause startet das Skript von vorn. Auslöser und Zeitpläne in der Zwischenzeit werden nicht nachgeholt.",
     "pauseScript_duration": "Für (Minuten)",
