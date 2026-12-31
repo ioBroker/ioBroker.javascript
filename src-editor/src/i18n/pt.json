@@ -641,6 +641,8 @@
     "plainSecret_hint": "Isto parece ser uma senha, um token ou uma chave em texto simples, que também está em cada backup. Guarde-o nas credenciais das configurações do sistema e leia-o com SECRETS",
     "plainSecret_matching": "Credenciais correspondentes: %s",
     "plainSecret_replace": "Substituir por %s",
+    "plainSecret_stored": "Há aqui uma senha, um token ou uma chave em texto simples e, portanto, em cada backup. Esse valor já está guardado nas credenciais. Um script lê-o ali com: %s",
+    "plainSecret_hidden": "Por baixo deste bloco parece ainda haver uma senha, um token ou uma chave em texto simples, também em cada backup. Retire este bloco, apague o texto por baixo, encaixe o bloco novamente e salve.",
     "pauseScript_title": "Pausar o script temporariamente",
     "pauseScript_help": "A execução atual do script termina e as suas variáveis locais perdem-se. Após a pausa, o script recomeça do início. Os acionadores e agendamentos entretanto ocorridos não são recuperados.",
     "pauseScript_duration": "Durante (minutos)",

@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findPlainSecretPlaces } from '../../../src/lib/plainSecrets';
 
-vi.mock('@iobroker/gui-components', () => ({ I18n: { t: (key: string) => key } }));
+vi.mock('@iobroker/gui-components', () => ({
+    I18n: { t: (key: string, ...args: string[]) => [key, ...args].join('|') },
+}));
 
-import { matchingCredentials, type Credential } from '../plainSecretHints';
+import { matchingCredentials, registerPlainSecretHints, type Credential } from '../plainSecretHints';
 
 const pair = (name: string): Credential => ({ name, fields: ['login', 'password'] });
 const key = (name: string): Credential => ({ name, fields: ['key'] });
@@ -86,5 +88,94 @@ describe('matching credentials', () => {
 
     it('leaves out a credential without a secret field', () => {
         expect(offered("const mailPwd = 'Geheim1';", { name: 'Mail', fields: ['login'] })).toEqual([]);
+    });
+});
+
+describe('credentials with the same value', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    /** An editor with one line, as much of it as the hints need */
+    function open(source: string, findStored: (source: string) => Promise<any[]>): any {
+        let text = source;
+        let changed = (): void => {};
+        let markers: { message: string }[] = [];
+        let provider: any;
+        const disposable = { dispose: () => {} };
+        const model = {
+            uri: 'x',
+            getValue: () => text,
+            getVersionId: () => 1,
+            getLanguageId: () => 'javascript',
+            getValueInRange: () => text,
+            getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }),
+        };
+        const editor = {
+            getModel: () => model,
+            getOption: () => false,
+            onDidChangeModel: () => disposable,
+            onDidChangeModelContent: (cb: () => void) => {
+                changed = cb;
+                return disposable;
+            },
+        };
+        const monaco = {
+            MarkerSeverity: { Info: 2 },
+            Range: { areIntersectingOrTouching: () => true, equalsRange: () => true },
+            editor: {
+                EditorOption: { readOnly: 1 },
+                setModelMarkers: (_model: unknown, _owner: string, all: any[]) => (markers = all),
+                getModelMarkers: () => markers,
+                tokenize: () => [[{ offset: text.indexOf("'"), type: 'string.js' }]],
+            },
+            languages: {
+                registerCodeActionProvider: (_languages: string[], own: unknown) => {
+                    provider = own;
+                    return disposable;
+                },
+            },
+        };
+        const hints = registerPlainSecretHints(editor as any, monaco as any, () => [pair('Mqtt')], findStored);
+        return {
+            hints,
+            messages: () => markers.map(marker => marker.message),
+            fixes: () => provider.provideCodeActions(model, {}).actions.map((action: any) => action.title),
+            type: (value: string) => {
+                text = value;
+                changed();
+            },
+        };
+    }
+    const source = "const mqttPassword = 'Geheim1';";
+    const byName = ['plainSecret_hint\nplainSecret_matching|SECRETS.Mqtt.password'];
+    const answer = [{ start: 22, end: 29, credentials: ['SECRETS.Other.key'] }];
+
+    it('are named and offered instead of the ones with a similar name', async () => {
+        const editor = open(source, () => Promise.resolve(answer));
+        expect(editor.messages()).toEqual(byName);
+        expect(editor.fixes()).toEqual(['plainSecret_replace|SECRETS.Mqtt.password']);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(editor.messages()).toEqual(['plainSecret_stored|SECRETS.Other.key']);
+        expect(editor.fixes()).toEqual(['plainSecret_replace|SECRETS.Other.key']);
+        editor.type("const mqttPassword = 'Geheim2';");
+        expect(editor.fixes()).toEqual(['plainSecret_replace|SECRETS.Mqtt.password']);
+    });
+
+    it('do not count if the text was changed before the answer', async () => {
+        let resolve: (value: any[]) => void = () => {};
+        const editor = open(source, () => new Promise(r => (resolve = r)));
+        await vi.advanceTimersByTimeAsync(1000);
+        editor.type("const mqttPassword = 'Geheim2';");
+        resolve(answer);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(editor.messages()).toEqual(byName);
+    });
+
+    it('are asked for only if there is a secret, and not after the editor was closed', async () => {
+        const ask = vi.fn(() => Promise.resolve([]));
+        open("log('x');", ask);
+        open(source, ask).hints.dispose();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(ask).not.toHaveBeenCalled();
     });
 });

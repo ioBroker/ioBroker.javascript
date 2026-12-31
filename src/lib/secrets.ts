@@ -57,6 +57,11 @@ export function getSecretName(id: string): string {
     return id.substring(SECRETS_PREFIX.length);
 }
 
+/** Access to a member of an object in JavaScript: `.mail`, or `["my mail"]` if the name is no identifier */
+function member(name: string): string {
+    return /^[A-Za-z_$][\w$]*$/.test(name) ? `.${name}` : `[${JSON.stringify(name)}]`;
+}
+
 export class SecretsManager {
     private readonly adapter: ioBroker.Adapter;
 
@@ -65,6 +70,11 @@ export class SecretsManager {
 
     /** If the scripts may read the credentials at all (adapter option `enableSecrets`) */
     private enabled = false;
+
+    private setLoaded: () => void = () => {};
+
+    /** Resolved as soon as the credentials are read for the first time */
+    private readonly loaded = new Promise<void>(resolve => (this.setLoaded = resolve));
 
     /** Warn only once per script run that the feature is disabled */
     private disabledWarningShown = false;
@@ -118,6 +128,11 @@ export class SecretsManager {
      * @param enabled Value of the adapter option `enableSecrets`
      */
     async load(enabled: boolean): Promise<void> {
+        await this.read(enabled);
+        this.setLoaded();
+    }
+
+    private async read(enabled: boolean): Promise<void> {
         this.cache.clear();
         this.disabledWarningShown = false;
         this.enabled = enabled;
@@ -186,6 +201,52 @@ export class SecretsManager {
         return Array.from(this.cache.entries())
             .map(([name, values]) => ({ name, fields: Object.keys(values).sort() }))
             .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    /**
+     * The names of the credentials that a user may read, sorted; none if nobody knows who asks. Messages arrive already
+     * while the adapter starts, so it waits until the credentials are read.
+     *
+     * @param user User ID; undefined if the controller does not tell who asks (before js-controller 7.2.5)
+     */
+    async getReadable(user?: string): Promise<string[]> {
+        if (!user) {
+            return [];
+        }
+        await this.loaded;
+        const names = Array.from(this.cache.keys()).sort((a, b) => a.localeCompare(b));
+        if (user === 'system.user.admin') {
+            return names;
+        }
+        const options = { user: user as ioBroker.ObjectIDs.User };
+        const readable = await Promise.all(
+            names.map(name =>
+                this.adapter
+                    .getForeignObjectAsync(`${SECRETS_PREFIX}${name}`, options)
+                    .then(obj => !!obj)
+                    .catch(() => false),
+            ),
+        );
+        return names.filter((_name, i) => readable[i]);
+    }
+
+    /**
+     * Finds the credentials that hold one of the values, as a script reads them, e.g. `SECRETS.mail.password`. Only
+     * the names leave the manager. A `login` is no secret and would only match by chance.
+     *
+     * @param values What the secret in a script may be: as it is written and decoded
+     * @param names The credentials to look at, see {@link getReadable}
+     */
+    findValue(values: string[], names: string[]): string[] {
+        const found: string[] = [];
+        for (const name of names) {
+            for (const [field, value] of Object.entries(this.cache.get(name) || {})) {
+                if (field !== 'login' && typeof value === 'string' && value && values.includes(value)) {
+                    found.push(`SECRETS${member(name)}${member(field)}`);
+                }
+            }
+        }
+        return found;
     }
 
     /**

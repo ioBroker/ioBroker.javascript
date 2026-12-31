@@ -2444,6 +2444,7 @@ class Editor extends React.Component<EditorProps, EditorState> {
                         onChange={newValue => this.onChange({ script: newValue })}
                         language={currentLanguage}
                         aiCompletionsEnabled={this.state.aiCompletionsEnabled}
+                        engine={this.scripts[this.state.selected].engine}
                         onAiAction={req => this.handleAiAction(req)}
                         onInlineAsk={
                             this.state.inlineAskHandler
@@ -2617,6 +2618,10 @@ class Editor extends React.Component<EditorProps, EditorState> {
                         code={this.scripts[this.state.selected].source || ''}
                         scriptId={this.state.selected}
                         onChange={newValue => this.onChange({ script: newValue })}
+                        runningInstances={this.state.runningInstances}
+                        engine={this.scripts[this.state.selected].engine}
+                        // a protected script is stored encrypted
+                        markPlainSecrets={!this.props.objects[this.state.selected].native?.protected}
                     />
                 </Suspense>
             );

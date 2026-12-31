@@ -1,21 +1,21 @@
 /**
  * Marks passwords, tokens and keys in plain text in the code editor (#2547). What counts as one is decided by the same
  * code as for the system health of admin (`src/lib/plainSecrets.ts`). If the central credential store has a credential
- * with a similar name, the hint names it, and a quick fix puts it in place of the text.
+ * with the same value or a similar name, the hint names it, and a quick fix puts it in place of the text.
  *
- * The browser knows only the names of the credentials and of their fields, so they are compared by name, never by value.
+ * The browser knows only the names of the credentials and of their fields. So it compares the names itself, and asks the
+ * adapter for the ones with the same value.
  */
 import type * as monacoEditor from 'monaco-editor';
 import { I18n } from '@iobroker/gui-components';
-import { findPlainSecretPlaces, type PlainSecretPlace } from '../../src/lib/plainSecrets';
+import { findPlainSecretPlaces, type PlainSecretPlace, type PlainSecretRange } from '../../src/lib/plainSecrets';
+import { PLAIN_SECRETS_DELAY, PLAIN_SECRETS_OWNER, plainSecretText } from './plainSecrets';
 
 /** A credential of the central store, without its values */
 export interface Credential {
     name: string;
     fields: string[];
 }
-
-const MARKER_OWNER = 'iobroker-plain-secrets';
 
 /** The markers are renewed so long after the last key, in ms */
 const DELAY = 300;
@@ -144,13 +144,57 @@ export interface PlainSecretHints extends monacoEditor.IDisposable {
  * @param editor the editor
  * @param monaco Monaco
  * @param getCredentials returns the credentials that are known at the moment
+ * @param findStored asks the adapter which secrets in a source are stored in the credentials already
  */
 export function registerPlainSecretHints(
     editor: monacoEditor.editor.IStandaloneCodeEditor,
     monaco: typeof monacoEditor,
     getCredentials: () => Credential[],
+    findStored?: (source: string) => Promise<PlainSecretRange[]>,
 ): PlainSecretHints {
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let askTimer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+
+    /** The last answer of the adapter: it counts only for the very source that was asked for */
+    let stored: { source: string; credentials: Map<number, string[]> } | null = null;
+
+    /** The credentials with the same value as a secret */
+    const storedCredentials = (source: string, place: PlainSecretPlace): string[] =>
+        (stored?.source === source && stored.credentials.get(place.start)) || [];
+
+    const setMarkers = (model: monacoEditor.editor.ITextModel, source: string, places: PlainSecretPlace[]): void =>
+        monaco.editor.setModelMarkers(
+            model,
+            PLAIN_SECRETS_OWNER,
+            places.map(place => {
+                const credentials = storedCredentials(source, place);
+                const matching = credentials.length ? [] : matchingCredentials(source, place, getCredentials());
+                return {
+                    ...rangeOf(model, place),
+                    severity: monaco.MarkerSeverity.Info,
+                    source: 'ioBroker',
+                    message:
+                        plainSecretText({ credentials }, I18n.t) +
+                        (matching.length ? `\n${I18n.t('plainSecret_matching', matching.join(', '))}` : ''),
+                };
+            }),
+        );
+
+    const ask = async (): Promise<void> => {
+        const model = editor.getModel();
+        const source = model?.getValue() || '';
+        const places = findPlainSecretPlaces(source);
+        if (!model || !places.length) {
+            return;
+        }
+        const answer = await findStored!(source);
+        // if the text was changed in the meantime, the next question is planned already
+        if (!disposed && model === editor.getModel() && model.getValue() === source) {
+            stored = { source, credentials: new Map(answer.map(secret => [secret.start, secret.credentials || []])) };
+            setMarkers(model, source, places);
+        }
+    };
 
     const update = (): void => {
         if (timer) {
@@ -162,18 +206,17 @@ export function registerPlainSecretHints(
             return;
         }
         const source = model.getValue();
-        const markers = findPlainSecretPlaces(source).map(place => {
-            const matching = matchingCredentials(source, place, getCredentials());
-            return {
-                ...rangeOf(model, place),
-                severity: monaco.MarkerSeverity.Info,
-                source: 'ioBroker',
-                message:
-                    I18n.t('plainSecret_hint') +
-                    (matching.length ? `\n${I18n.t('plainSecret_matching', matching.join(', '))}` : ''),
-            };
-        });
-        monaco.editor.setModelMarkers(model, MARKER_OWNER, markers);
+        setMarkers(model, source, findPlainSecretPlaces(source));
+
+        if (askTimer) {
+            clearTimeout(askTimer);
+        }
+        if (findStored) {
+            askTimer = setTimeout(() => {
+                askTimer = null;
+                ask().catch((e: unknown) => console.error(`Cannot compare the credentials: ${e as Error}`));
+            }, PLAIN_SECRETS_DELAY);
+        }
     };
 
     const disposables = [
@@ -199,16 +242,20 @@ export function registerPlainSecretHints(
                             monaco.Range.areIntersectingOrTouching(secret.range, range) &&
                             isTextOfCode(monaco, model, secret.range),
                     )
-                    .flatMap(secret =>
-                        matchingCredentials(source, secret.place, getCredentials()).map(expression => ({
+                    .flatMap(secret => {
+                        const credentials = storedCredentials(source, secret.place);
+                        const expressions = credentials.length
+                            ? credentials
+                            : matchingCredentials(source, secret.place, getCredentials());
+                        return expressions.map(expression => ({
                             title: I18n.t('plainSecret_replace', expression),
                             kind: 'quickfix',
                             diagnostics: monaco.editor
-                                .getModelMarkers({ owner: MARKER_OWNER, resource: model.uri })
+                                .getModelMarkers({ owner: PLAIN_SECRETS_OWNER, resource: model.uri })
                                 .filter(marker => monaco.Range.equalsRange(marker, secret.range)),
                             edit: { edits: [textEditOf(model, { range: secret.range, text: expression })] },
-                        })),
-                    );
+                        }));
+                    });
                 return { actions, dispose: () => {} };
             },
         }),
@@ -218,8 +265,12 @@ export function registerPlainSecretHints(
     return {
         update,
         dispose: () => {
+            disposed = true;
             if (timer) {
                 clearTimeout(timer);
+            }
+            if (askTimer) {
+                clearTimeout(askTimer);
             }
             disposables.forEach(disposable => disposable.dispose());
         },

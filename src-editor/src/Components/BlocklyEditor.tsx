@@ -26,6 +26,15 @@ import { loadOwnBlocks } from './blockly-plugins/bridge';
 import { rememberLoadedBlocks } from './blocklyAdapters';
 import { addBlocksToWorkspace } from './blocklyImport';
 import { getBlocklyTheme } from './blocklyTheme';
+import {
+    askForPlainSecrets,
+    PLAIN_SECRETS_DELAY,
+    PLAIN_SECRETS_OWNER,
+    plainSecretsInstance,
+    plainSecretText,
+    wrapText,
+} from '../plainSecrets';
+import type { PlainSecretBlock } from '../../../src/lib/plainSecrets';
 
 let languageBlocklyLoaded = false;
 let languageOwnLoaded = false;
@@ -65,6 +74,11 @@ interface BlocklyEditorProps {
     scriptId: string;
     themeType: ThemeType;
     theme: IobTheme;
+    runningInstances?: Record<string, boolean>;
+    /** The instance of the script, e.g. `system.adapter.javascript.0` */
+    engine?: string;
+    /** Warn on blocks with passwords, tokens and keys in plain text */
+    markPlainSecrets?: boolean;
 }
 
 interface BlocklyEditorState {
@@ -113,6 +127,14 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
     };
     private someSelected: string[] | null = null;
     private changeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    private plainSecretsTimer: ReturnType<typeof setTimeout> | null = null;
+
+    /** Counts the searches: only the answer to the last one counts */
+    private plainSecretsSearch = 0;
+
+    /** The blocks that have a warning about a password in plain text */
+    private plainSecretBlocks: string[] = [];
 
     /** Message of the last change-handler error, so a broken script warns once and not on every further change */
     private lastChangeError = '';
@@ -860,12 +882,87 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
             setTimeout(() => this.setState({ error: I18n.t('Cannot extract Blockly code!') }));
         }
         setTimeout(() => (this.ignoreChanges = false), 100);
+        this.schedulePlainSecrets();
+    }
+
+    /** Searches for passwords in plain text when the user pauses */
+    schedulePlainSecrets(): void {
+        if (this.plainSecretsTimer) {
+            clearTimeout(this.plainSecretsTimer);
+        }
+        this.plainSecretsTimer = setTimeout(() => {
+            this.plainSecretsTimer = null;
+            this.showPlainSecrets().catch((e: unknown) =>
+                console.error(`Cannot search for passwords in plain text: ${e as Error}`),
+            );
+        }, PLAIN_SECRETS_DELAY);
+    }
+
+    /**
+     * Warns on the blocks with passwords, tokens and keys in plain text. The adapter searches for them, because it knows
+     * whether one of them is stored in the credentials already.
+     */
+    async showPlainSecrets(): Promise<void> {
+        const workspace = this.blocklyWorkspace;
+        if (!workspace) {
+            return;
+        }
+        if (workspace.isDragging()) {
+            this.schedulePlainSecrets();
+            return;
+        }
+        const search = ++this.plainSecretsSearch;
+        let found: PlainSecretBlock[] = [];
+        if (this.props.markPlainSecrets) {
+            const dom = BlocklyEditor.Blockly.Xml.workspaceToDom(workspace);
+            const result = await askForPlainSecrets(
+                this.props.socket,
+                { xml: BlocklyEditor.Blockly.Xml.domToText(dom) },
+                this.props.engine,
+                this.props.runningInstances,
+            );
+            if (this.plainSecretsTimer || search !== this.plainSecretsSearch || workspace !== this.blocklyWorkspace) {
+                // the blocks were changed in the meantime: the next search is planned or runs already
+                return;
+            }
+            if (workspace.isDragging()) {
+                this.schedulePlainSecrets();
+                return;
+            }
+            found = result?.blocks || [];
+        }
+        const ids = found.map(block => block.id);
+        // The icon makes a block bigger, and Blockly then pushes a loose block that is too close away. That is no change of
+        // the user, so the script must not become a changed one: all blocks go back to where they were.
+        const positions = workspace.getTopBlocks().map(block => ({ block, position: block.getRelativeToSurfaceXY() }));
+        BlocklyEditor.Blockly.Events.disable();
+        try {
+            for (const id of this.plainSecretBlocks.filter(old => !ids.includes(old))) {
+                workspace.getBlockById(id)?.setWarningText(null, PLAIN_SECRETS_OWNER);
+            }
+            for (const block of found) {
+                workspace
+                    .getBlockById(block.id)
+                    ?.setWarningText(wrapText(plainSecretText(block, I18n.t)), PLAIN_SECRETS_OWNER);
+            }
+            BlocklyEditor.Blockly.renderManagement.triggerQueuedRenders(workspace);
+            for (const { block, position } of positions) {
+                const { x, y } = block.getRelativeToSurfaceXY();
+                if (x !== position.x || y !== position.y) {
+                    block.moveBy(position.x - x, position.y - y);
+                }
+            }
+        } finally {
+            BlocklyEditor.Blockly.Events.enable();
+        }
+        this.plainSecretBlocks = ids;
     }
 
     onBlocklyChanged(): void {
         try {
             this.blocklyRemoveOrphanedShadows();
             this.setState({ changed: true });
+            this.schedulePlainSecrets();
             this.onChange();
             this.lastChangeError = '';
         } catch (e) {
@@ -887,7 +984,15 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
         }
     }
 
-    async componentDidUpdate(): Promise<void> {
+    async componentDidUpdate(prevProps: BlocklyEditorProps): Promise<void> {
+        if (
+            prevProps.markPlainSecrets !== this.props.markPlainSecrets ||
+            plainSecretsInstance(prevProps.engine, prevProps.runningInstances) !==
+                plainSecretsInstance(this.props.engine, this.props.runningInstances)
+        ) {
+            this.schedulePlainSecrets();
+        }
+
         if (!this.blockly) {
             return;
         }
@@ -1034,6 +1139,10 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
         void this.getWorkspaceXml;
 
         document.removeEventListener('pointerdown', this.onPointerDownOutside, true);
+        if (this.plainSecretsTimer) {
+            clearTimeout(this.plainSecretsTimer);
+            this.plainSecretsTimer = null;
+        }
 
         if (!this.blocklyWorkspace) {
             return;
@@ -1240,7 +1349,7 @@ class BlocklyEditor extends React.Component<BlocklyEditorProps, BlocklyEditorSta
         if (this.state.blocksLoaded && this.state.languageBlocklyLoaded && this.state.languageOwnLoaded) {
             this.didUpdate = setTimeout(() => {
                 this.didUpdate = null;
-                void this.componentDidUpdate();
+                void this.componentDidUpdate(this.props);
             }, 100);
 
             return [

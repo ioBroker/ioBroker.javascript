@@ -641,6 +641,8 @@
     "plainSecret_hint": "这似乎是明文的密码、令牌或密钥，每个备份中也会有。请将其保存到系统设置的凭据中，并通过 SECRETS 读取",
     "plainSecret_matching": "匹配的凭据：%s",
     "plainSecret_replace": "替换为 %s",
+    "plainSecret_stored": "这里有明文的密码、令牌或密钥，因此每个备份中也会有。该值已保存在凭据中。脚本可通过以下方式读取：%s",
+    "plainSecret_hidden": "此积木下面似乎仍有明文的密码、令牌或密钥，每个备份中也会有。请拔出此积木，清空下面的文本，重新插入积木并保存。",
     "pauseScript_title": "暂时暂停脚本",
     "pauseScript_help": "脚本的当前运行将结束，其局部变量会丢失。暂停结束后，脚本从头开始运行。期间的触发器和计划任务不会补执行。",
     "pauseScript_duration": "时长（分钟）",

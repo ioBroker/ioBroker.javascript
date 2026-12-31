@@ -1,5 +1,6 @@
 const assert = require('node:assert').strict;
-const { findPlainSecrets } = require('../build/lib/plainSecrets');
+const { findPlainSecretBlocks, findPlainSecretRanges, findPlainSecrets } = require('../build/lib/plainSecrets');
+const { createBlocklyEnvironment } = require('./blockly/env');
 const { healthFindings } = require('../build/lib/health');
 
 /** Passwords in plain text in the scripts, for the system health of admin (#2547) */
@@ -189,5 +190,133 @@ describe('Passwords in plain text in the source of a script', () => {
                 assert.ok(message.length <= 500 && !message.includes('%s'), message);
             }
         }
+    });
+});
+
+/** The markers of the script editor (#2547) */
+describe('Where passwords stand in the source of a script', () => {
+    const basic = Buffer.from('admin:Geheim1').toString('base64');
+    /** The marked texts, and the values that are compared with the credentials */
+    const marked = source => {
+        const values = [];
+        const texts = findPlainSecretRanges(source, found => {
+            values.push(...found);
+            return [];
+        }).map(({ start, end }) => source.substring(start, end));
+        return { texts, values };
+    };
+
+    for (const [source, text, value] of [
+        ["const password = 'Geheim1';", 'Geheim1', 'Geheim1'],
+        ["cfg['apiKey'] = `abc123def`;", 'abc123def', 'abc123def'],
+        ["const secret = 'It\\'s1234';", "It\\'s1234", "It's1234"],
+        ["httpGet('http://admin:Geheim%401@camera.local/');", 'Geheim%401', 'Geheim@1'],
+        ["httpGet('http://camera.local/?usr=admin&pwd=Geheim%401&x=1');", 'Geheim%401', 'Geheim@1'],
+        ["httpGet('http://admin:100%x@camera.local/');", '100%x', '100%x'],
+        [`headers: { Authorization: 'Basic ${basic}' }`, basic, 'Geheim1'],
+        ["'Bearer eyJhbGciOiJIUzI1NiJ9.abc'", 'eyJhbGciOiJIUzI1NiJ9.abc', 'eyJhbGciOiJIUzI1NiJ9.abc'],
+    ]) {
+        it(`marks only the password in ${source}`, () => {
+            const { texts, values } = marked(`// first line\n${source}`);
+            assert.deepEqual(texts, [text]);
+            assert.ok(values.includes(value), values.join());
+        });
+    }
+
+    it('marks the first line of a private key', () => {
+        const pem = '-----BEGIN PRIVATE KEY-----';
+        assert.deepEqual(marked(`const x = \`${pem}\nMIIE\n\`;`).texts, [pem]);
+    });
+
+    it('marks a text that is found twice only once and in the order of the source', () => {
+        const source = "const a = 'http://u:Geheim2@host';\nconst password = 'http://u:Geheim1@host/?token=abc123def';";
+        assert.deepEqual(marked(source).texts, ['Geheim2', 'http://u:Geheim1@host/?token=abc123def']);
+    });
+
+    it('compares only the whole marked text, so that it can be replaced', () => {
+        const url = 'http://u:Geheim1@host';
+        assert.deepEqual([...new Set(marked(`const password = '${url}';`).values)], [url]);
+    });
+
+    it('names the credentials, but never the value', () => {
+        const source = "const password = 'Geheim1'; const token = 'abc123def';";
+        const found = findPlainSecretRanges(source, values =>
+            values.includes('Geheim1') ? ['SECRETS.mail.password'] : [],
+        );
+        assert.deepEqual(found, [
+            { start: 18, end: 25, credentials: ['SECRETS.mail.password'] },
+            { start: 43, end: 52 },
+        ]);
+    });
+});
+
+/** The warnings on the blocks of the Blockly editor (#2547) */
+describe('Which blocks have passwords in plain text', () => {
+    const text = (id, value, tag = 'shadow') =>
+        `<${tag} type="text" id="${id}"><field name="TEXT">${value}</field></${tag}>`;
+    const secret = '<block type="secret" id="cover"><field name="NAME">Mail</field></block>';
+    const setVariable = (name, input) =>
+        `<block type="variables_set" id="set"><field name="VAR" id="v">${name}</field><value name="VALUE">${input}</value></block>`;
+    const sendTo = input =>
+        `<block type="sendto_custom" id="send"><mutation items="host,password"></mutation><value name="ARG0">${text('host', 'Geheim1')}</value><value name="ARG1">${input}</value></block>`;
+
+    for (const [name, xml, expected] of [
+        ['a text that is set to a variable', setVariable('mqttPassword', text('t', 'Geheim1')), [{ id: 't' }]],
+        ['a text block instead of the shadow', setVariable('pwd', text('t', 'Geheim1', 'block')), [{ id: 't' }]],
+        ['a parameter of sendTo', sendTo(text('t', 'Geheim1')), [{ id: 't' }]],
+        ['a password in an address', setVariable('url', text('t', 'http://u:Geheim1@host/')), [{ id: 't' }]],
+        ['the block that covers the text', setVariable('pwd', text('t', 'Geheim1') + secret), [{ id: 'cover', hidden: true }]],
+        [
+            'the text that covers another one, only as hidden',
+            setVariable('pwd', text('t', 'Geheim1') + text('new', '', 'block')),
+            [{ id: 'new', hidden: true }],
+        ],
+    ]) {
+        it(`finds ${name}`, () => assert.deepEqual(findPlainSecretBlocks(`<xml>${xml}</xml>`), expected));
+    }
+
+    it('says first that the text of a block is a password, then that it covers one', () => {
+        const xml = value => `<xml>${setVariable('pwd', text('t', 'Geheim1') + text('new', value, 'block'))}</xml>`;
+        assert.deepEqual(findPlainSecretBlocks(xml('Geheim2')), [{ id: 'new' }]);
+        assert.deepEqual(findPlainSecretBlocks(xml('')), [{ id: 'new', hidden: true }]);
+    });
+
+    it('finds in the code of the real blocks what the health report finds', function () {
+        // the blocks are bundled first, which takes some seconds on a slow computer
+        this.timeout(60000);
+        const env = createBlocklyEnvironment();
+        const script = Buffer.from("const password = 'Geheim1';").toString('base64');
+        for (const block of [
+            `<block type="procedures_defcustomnoreturn" id="x"><field name="NAME">f</field><field name="SCRIPT">${script}</field></block>`,
+            `<block type="variables_set"><field name="VAR">password</field><value name="VALUE"><block type="text_join"><mutation items="2"></mutation><value name="ADD0">${text('x', 'Geheim1')}</value></block></value></block>`,
+            `<block type="variables_set" id="x"><comment>password = 'Geheim1'</comment><field name="VAR">a</field><value name="VALUE">${text('y', 'b')}</value></block>`,
+        ]) {
+            const { code, xml } = env.save(`<xml xmlns="https://developers.google.com/blockly/xml">${block}</xml>`);
+            assert.equal(findPlainSecrets(code).lines.length, 1, code);
+            assert.deepEqual(findPlainSecretBlocks(xml), [{ id: 'x' }], xml);
+        }
+    });
+
+    it('finds a password in the comment block', () => {
+        const xml = `<xml><block type="comment" id="x"><field name="COMMENT">password = 'Geheim1'</field></block></xml>`;
+        assert.deepEqual(findPlainSecretBlocks(xml), [{ id: 'x' }]);
+    });
+
+    for (const [name, xml] of [
+        ['another variable', setVariable('name', text('t', 'Geheim1'))],
+        [
+            'the name of a variable that is read',
+            setVariable('pwd', '<block type="variables_get" id="g"><field name="VAR">meinMqttWert1</field></block>'),
+        ],
+        ['the credentials', setVariable('pwd', text('t', '') + secret)],
+        ['a script without blocks', ''],
+    ]) {
+        it(`does not find ${name}`, () => assert.deepEqual(findPlainSecretBlocks(`<xml>${xml}</xml>`), []));
+    }
+
+    it('names the credentials and compares the unescaped text', () => {
+        const xml = `<xml>${setVariable('pwd', text('a', 'Geheim&amp;1'))}${sendTo(text('b', 'Geheim2'))}</xml>`;
+        const found = findPlainSecretBlocks(xml, values => (values.includes('Geheim&1') ? ['SECRETS.mail.password'] : []));
+        assert.deepEqual(found, [{ id: 'a', credentials: ['SECRETS.mail.password'] }, { id: 'b' }]);
     });
 });
