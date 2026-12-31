@@ -42,6 +42,9 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Updated `@iobroker/adapter-core` to 4.0.0
+
 ### 10.11.1 (2026-12-30)
 * (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
 * (@GermanBluefox) Fixed: one unreadable entry in the mirror directory, e.g. a broken link, let the script mirror overwrite changed files of the same folder with the old scripts at the start
