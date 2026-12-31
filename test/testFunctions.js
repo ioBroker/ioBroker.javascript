@@ -2093,6 +2093,63 @@ describe('Test JS', function () {
         setTimeout(() => objects.setObject(asker._id, asker), 1000);
     });
 
+    it('Test JS: the message getHealth reports scripts with a password in plain text, also switched off', function (done) {
+        this.timeout(10000);
+        const script = (name, source, common, native) => ({
+            _id: `script.js.${name}`,
+            type: 'script',
+            common: {
+                name,
+                enabled: false,
+                verbose: true,
+                engine: 'system.adapter.javascript.0',
+                engineType: 'Javascript/js',
+                source,
+                ...common,
+            },
+            native: native || {},
+        });
+        const source = `log('x');\nconst password = 'Geheim1';`;
+        const found = script('healthPassword', source);
+        const others = [
+            script('healthPasswordOther', source, { engine: 'system.adapter.javascript.1' }),
+            // its source is encrypted
+            script('healthPasswordProtected', source, {}, { protected: true }),
+            script('healthPasswordSecrets', `const password = SECRETS.Mail.password;`),
+        ];
+        const asker = script(
+            'healthPasswordAsker',
+            `createState('test_healthPassword', '', () => sendTo('javascript.0', 'getHealth', { lang: 'en' }, ` +
+                `result => setState('test_healthPassword', JSON.stringify(result), true)));`,
+            { enabled: true },
+        );
+        const onStateChanged = function (id, state) {
+            if (id === 'javascript.0.test_healthPassword' && state?.val) {
+                removeStateChangedHandler(onStateChanged);
+                const findings = JSON.parse(state.val).filter(f => f.check === 'plainSecret');
+                const finding = findings.find(f => f.subject === found._id);
+                assert.ok(finding, state.val);
+                assert.equal(finding.severity, 'info');
+                assert.equal(finding.lens, 'security');
+                assert.match(finding.message.en, /^The script "healthPassword" seems .* Lines: 2$/);
+                assert.ok(!state.val.includes('Geheim1'), state.val);
+                for (const other of [...others, asker]) {
+                    assert.equal(
+                        findings.find(f => f.subject === other._id),
+                        undefined,
+                        other._id,
+                    );
+                }
+                done();
+            }
+        };
+        addStateChangedHandler(onStateChanged);
+        for (const obj of [found, ...others]) {
+            objects.setObject(obj._id, obj);
+        }
+        setTimeout(() => objects.setObject(asker._id, asker), 1000);
+    });
+
     it('Test JS: stopScript(undefined) stops the own script and resets scriptEnabled', function (done) {
         this.timeout(10000);
         const script = {

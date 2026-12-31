@@ -102,11 +102,13 @@ import {
     healthFindings,
     type GlobalScriptProblem,
     type HealthFinding,
+    type HealthPlainSecrets,
     type HealthScript,
     type HealthScriptProblem,
     type MirrorProblem,
     type ScriptProblemKind,
 } from './lib/health';
+import { findPlainSecrets } from './lib/plainSecrets';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     MAX_STATISTICS_DAYS,
@@ -193,6 +195,9 @@ const packageJson: Record<string, any> = JSON.parse(readFileSync(`${__dirname}/.
 const SCRIPT_CODE_MARKER = 'script.js.';
 // Name prefix of the ephemeral scripts started via the "execute" message, which have no `scriptEnabled` state
 const EXECUTE_SCRIPT_MARKER = `${SCRIPT_CODE_MARKER}__execute_`;
+
+/** After so many characters of sources searched for passwords, the instance does its other work first */
+const SOURCE_PAUSE = 1_000_000;
 
 let webstormDebug: string | undefined;
 
@@ -1851,7 +1856,8 @@ class JavaScript extends Adapter {
 
     /**
      * What is wrong with the scripts of this instance now, for the system health of admin (`getHealth`): from what
-     * is known in memory, only the access to the mirror directory is looked at (with a time limit)
+     * is known in memory, only the access to the mirror directory is looked at (with a time limit) and the sources
+     * are searched for passwords
      *
      * @param request `{lang?}`: the language of the names of the scripts
      */
@@ -1861,6 +1867,13 @@ class JavaScript extends Adapter {
             return [];
         }
         const lang = request?.lang || this.language || 'en';
+        const nameOf = (id: string, obj: ioBroker.ScriptObject): string => {
+            const name = obj.common.name as ioBroker.StringOrTranslated | undefined;
+            return (
+                (name && typeof name === 'object' ? name[lang] || name.en : name) ||
+                id.substring(SCRIPT_CODE_MARKER.length)
+            );
+        };
         const engine = `system.adapter.${this.namespace}`;
         const scripts: HealthScript[] = [];
         const ids = new Set([...this.scriptProblems.keys(), ...this.nanDelayScripts, ...Object.keys(this.scripts)]);
@@ -1884,12 +1897,9 @@ class JavaScript extends Adapter {
             if (!problem && !nanDelay && !deprecated?.size) {
                 continue;
             }
-            const name = obj.common.name as ioBroker.StringOrTranslated | undefined;
             scripts.push({
                 id,
-                name:
-                    (name && typeof name === 'object' ? name[lang] || name.en : name) ||
-                    id.substring(SCRIPT_CODE_MARKER.length),
+                name: nameOf(id, obj),
                 running,
                 problem,
                 nanDelay,
@@ -1904,8 +1914,31 @@ class JavaScript extends Adapter {
             mirror = await this.mirror.getProblem();
         }
 
+        // also the scripts that are switched off and the global ones: every backup has them too
+        const plainSecrets: HealthPlainSecrets[] = [];
+        let read = 0;
+        for (const id of Object.keys(this.objects)) {
+            const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+            const source: unknown = obj?.type === 'script' && obj.common?.engine === engine && obj.common.source;
+            // the source of a protected script is encrypted
+            if (!obj || typeof source !== 'string' || (obj.native as { protected?: boolean } | undefined)?.protected) {
+                continue;
+            }
+            read += source.length;
+            if (read > SOURCE_PAUSE) {
+                // the scripts go first: on a slow host they would wait for a big search
+                read = 0;
+                await new Promise<void>(resolve => setImmediate(resolve));
+            }
+            const found = findPlainSecrets(source, obj.common.engineType);
+            if (found.lines.length || found.hidden) {
+                plainSecrets.push({ id, name: nameOf(id, obj), ...found });
+            }
+        }
+
         return healthFindings({
             scripts,
+            plainSecrets,
             globalScripts: this.globalScriptProblems,
             libraries: [...this.libraryProblems].map(([name, detail]) => ({ name, detail })),
             mirror,
