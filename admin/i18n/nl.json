@@ -125,7 +125,7 @@
     "Delete histories of deleted scripts": "Geschiedenis van verwijderde scripts verwijderen",
     "The saved versions of scripts that no longer exist are removed. This cannot be undone.": "De opgeslagen versies van scripts die niet meer bestaan worden verwijderd. Dit kan niet ongedaan worden gemaakt.",
     "Delete": "Verwijderen",
-    "Cancel": "Annuleren",
+    "Cancel": "Annuleer",
     "Credentials": "Inloggegevens",
     "Delete all stored versions": "Alle opgeslagen versies verwijderen",
     "The history of every script is removed, including the scripts that still exist. The scripts themselves are not touched. This cannot be undone.": "De geschiedenis van elk script wordt verwijderd, ook van scripts die nog bestaan. De scripts zelf blijven ongewijzigd. Dit kan niet ongedaan worden gemaakt.",
