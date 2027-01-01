@@ -125,7 +125,7 @@
     "Delete histories of deleted scripts": "Usuń historię usuniętych skryptów",
     "The saved versions of scripts that no longer exist are removed. This cannot be undone.": "Zapisane wersje skryptów, które już nie istnieją, zostaną usunięte. Tej operacji nie można cofnąć.",
     "Delete": "Usuń",
-    "Cancel": "Anuluj",
+    "Cancel": "Anulować",
     "Credentials": "Dane uwierzytelniające",
     "Delete all stored versions": "Usuń wszystkie zapisane wersje",
     "The history of every script is removed, including the scripts that still exist. The scripts themselves are not touched. This cannot be undone.": "Historia każdego skryptu zostanie usunięta, również tych, które nadal istnieją. Same skrypty pozostają nienaruszone. Tej operacji nie można cofnąć.",
