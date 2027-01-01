@@ -75,5 +75,8 @@
     "devDependencies": {
         "jsdom": "^31.3.0",
         "vitest": "^5.1.2"
+    },
+    "overrides": {
+        "ws": "^8.23.4"
     }
 }

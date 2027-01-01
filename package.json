@@ -120,5 +120,11 @@
     "blocklyWords2json": "node tasks.js --blocklyWords2json",
     "monaco-update": "node tasks.js --monaco-update",
     "monaco-typescript": "node tasks.js --monaco-typescript"
+  },
+  "overrides": {
+    "mocha": {
+      "glob": "^15.0.17",
+      "minimatch": "^11.0.28"
+    }
   }
 }
