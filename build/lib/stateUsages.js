@@ -23,6 +23,7 @@ const FUNCTIONS = {
     getState: ['read'],
     getStateAsync: ['read'],
     getStateDelayed: ['read'],
+    getForecast: ['read'],
     existsState: ['read'],
     existsStateAsync: ['read'],
     getObject: ['read'],
@@ -53,6 +54,22 @@ const FUNCTIONS = {
     onObject: ['trigger'],
     subscribeObject: ['trigger'],
 };
+/**
+ * APIs that require a state as the literal target, not merely an object.
+ * Existence checks, create/delete operations and generic object APIs may intentionally inspect/replace other types.
+ */
+const STATE_FUNCTIONS = new Set([
+    'getState',
+    'getStateAsync',
+    'setState',
+    'setStateAsync',
+    'setStateChanged',
+    'setStateChangedAsync',
+    'setStateDelayed',
+    'on',
+    'once',
+    'subscribe',
+]);
 /** A string that may be an ID: no blanks, at least one dot, not too long */
 const ID_LIKE = /^[^\s'"`]+\.[^\s'"`]+$/;
 /** The fixed start of a template string that is turned into a pattern: `adapter.instance.` at least */
@@ -83,14 +100,19 @@ function analyzeSource(source, engineType) {
     /** The string nodes that are the ID argument of a known function, so they are not counted again as mentions */
     const consumed = new Set();
     const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
-    const addId = (expr, access, trigger, keys) => {
+    const addId = (expr, access, trigger, keys, expectsState = false) => {
         if ((0, typescript_1.isStringLiteral)(expr) || (0, typescript_1.isNoSubstitutionTemplateLiteral)(expr)) {
             consumed.add(expr);
             const id = expr.text.trim();
             if (!id || (trigger && CRON_LIKE.test(id))) {
                 return;
             }
-            result.push({ id, ...(id.includes('*') ? { pattern: true } : {}), access, line: lineOf(expr) });
+            result.push({
+                id,
+                ...(id.includes('*') ? { pattern: true } : expectsState ? { expectedTypes: ['state'] } : {}),
+                access,
+                line: lineOf(expr),
+            });
         }
         else if ((0, typescript_1.isRegularExpressionLiteral)(expr)) {
             result.push({ id: expr.text, pattern: true, access, line: lineOf(expr) });
@@ -107,7 +129,7 @@ function analyzeSource(source, engineType) {
         }
         else if ((0, typescript_1.isArrayLiteralExpression)(expr)) {
             for (const element of expr.elements) {
-                addId(element, access, trigger, keys);
+                addId(element, access, trigger, keys, expectsState);
             }
         }
         else if (trigger && (0, typescript_1.isCallExpression)(expr)) {
@@ -124,10 +146,10 @@ function analyzeSource(source, engineType) {
                 root = root.expression.expression;
             }
             if ((0, typescript_1.isArrayLiteralExpression)(root)) {
-                addId(root, access, trigger, keys);
+                addId(root, access, trigger, keys, expectsState);
                 for (const args of groups.reverse()) {
                     for (const arg of args) {
-                        addId(arg, access, trigger, keys);
+                        addId(arg, access, trigger, keys, expectsState);
                     }
                 }
             }
@@ -139,22 +161,42 @@ function analyzeSource(source, engineType) {
                     if (keys.includes(key)) {
                         // createAlias(id, {read, write}): the access follows the key
                         const keyAccess = key === 'read' || key === 'write' ? key : access;
-                        addId(prop.initializer, keyAccess, trigger);
+                        addId(prop.initializer, keyAccess, trigger, undefined, expectsState);
                     }
                 }
             }
         }
     };
+    // If a script declares a same-named binding, the static call may not be the sandbox API.
+    // There is no type checker here: suppress the new type expectation conservatively across the file.
+    const shadowed = new Set();
+    const findBindings = (node) => {
+        if ((0, typescript_1.isBindingElement)(node) ||
+            (0, typescript_1.isFunctionDeclaration)(node) ||
+            (0, typescript_1.isFunctionExpression)(node) ||
+            (0, typescript_1.isVariableDeclaration)(node) ||
+            (0, typescript_1.isParameter)(node) ||
+            (0, typescript_1.isImportClause)(node) ||
+            (0, typescript_1.isImportSpecifier)(node) ||
+            (0, typescript_1.isNamespaceImport)(node)) {
+            if (node.name && (0, typescript_1.isIdentifier)(node.name)) {
+                shadowed.add(node.name.text);
+            }
+        }
+        (0, typescript_1.forEachChild)(node, findBindings);
+    };
+    findBindings(file);
     const visit = (node) => {
         if ((0, typescript_1.isCallExpression)(node) && (0, typescript_1.isIdentifier)(node.expression)) {
-            const accesses = FUNCTIONS[node.expression.text];
+            const functionName = node.expression.text;
+            const accesses = FUNCTIONS[functionName];
             if (accesses) {
-                const isAlias = node.expression.text.startsWith('createAlias');
+                const isAlias = functionName.startsWith('createAlias');
                 accesses.forEach((access, i) => {
                     const arg = node.arguments[i];
                     if (arg) {
                         const keys = access === 'trigger' ? ['id'] : isAlias && i === 1 ? ['read', 'write'] : undefined;
-                        addId(arg, access, access === 'trigger', keys);
+                        addId(arg, access, access === 'trigger', keys, !shadowed.has(functionName) && (STATE_FUNCTIONS.has(functionName) || (isAlias && i === 1)));
                     }
                 });
             }
@@ -421,7 +463,7 @@ function collectStateUsages(options) {
         const withLines = !generated && !script.protected;
         // one usage per ID in a script, with all accesses and lines
         const byId = new Map();
-        const add = (id, pattern, access, line, runtime) => {
+        const add = (id, pattern, access, line, runtime, expectedTypes) => {
             const key = `${pattern ? '*' : ''}${id}`;
             let entry = byId.get(key);
             if (!entry) {
@@ -439,6 +481,12 @@ function collectStateUsages(options) {
             }
             if (line) {
                 entry.lines.add(line);
+                if (expectedTypes) {
+                    entry.firstTypedLine = Math.min(entry.firstTypedLine ?? line, line);
+                }
+            }
+            if (expectedTypes) {
+                entry.expectedTypes = expectedTypes;
             }
         };
         for (const usage of cache.get(script.id, script.source, script.engineType)) {
@@ -453,13 +501,13 @@ function collectStateUsages(options) {
             }
             else if (usage.access === 'trigger') {
                 // like the sandbox: an ID without a dot is one of this instance
-                add(usage.id.includes('.') ? usage.id : `${namespace}.${usage.id}`, false, usage.access, usage.line);
+                add(usage.id.includes('.') ? usage.id : `${namespace}.${usage.id}`, false, usage.access, usage.line, undefined, usage.expectedTypes);
             }
             else {
                 // like the sandbox: a relative ID is one of this instance, if that exists (or is created there)
                 const full = `${namespace}.${usage.id}`;
                 const id = !exists(usage.id) && (exists(full) || !usage.id.includes('.')) ? full : usage.id;
-                add(id, false, usage.access, usage.line);
+                add(id, false, usage.access, usage.line, undefined, usage.expectedTypes);
             }
         }
         // What the script did when it ran, after the source: an ID that the source names (e.g. in a variable) only
@@ -486,6 +534,7 @@ function collectStateUsages(options) {
                 result.push({
                     id,
                     access: ['trigger'],
+                    expectedTypes: ['state'],
                     where: [...where, translate('Start condition', lang, '')],
                     objectId: script.id,
                     link,
@@ -498,13 +547,15 @@ function collectStateUsages(options) {
                 continue;
             }
             const lines = [...entry.lines].sort((a, b) => a - b);
+            const firstLine = entry.firstTypedLine ?? lines[0];
             const usage = {
                 id: entry.id,
                 ...(entry.pattern ? { pattern: true } : {}),
                 ...(entry.access.size ? { access: [...entry.access] } : {}),
+                ...(entry.expectedTypes ? { expectedTypes: entry.expectedTypes } : {}),
                 where: withLines && lines.length ? [...where, linesText(lines, lang)] : where,
                 objectId: script.id,
-                link: withLines && lines.length ? `${link}/${lines[0]}` : link,
+                link: withLines && lines.length ? `${link}/${firstLine}` : link,
             };
             if (!script.enabled) {
                 usage.active = false;

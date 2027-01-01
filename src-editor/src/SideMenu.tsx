@@ -371,7 +371,7 @@ function prepareList(data: Record<string, ioBroker.ScriptObject | ioBroker.Chann
                 title: getObjectName(ids[i], obj),
                 enabled: !!obj?.common?.enabled,
                 depth: parts.length - 1,
-                type: obj.common.engineType,
+                type: obj.common.engineType as ScriptType,
                 parent: parts.length > 1 ? parts.join('.') : null,
                 instance: obj.common.engine ? parseInt(obj.common.engine.split('.').pop() as string, 10) || 0 : null,
                 index: 0, // Temporary. It will be filled below
@@ -2513,7 +2513,7 @@ export default class SideDrawer extends React.Component<SideDrawerProps, SideDra
                     folder={false}
                     instance={parseInt(copingItem?.common?.engine?.split('.').pop() as string, 10) || 0}
                     instances={this.props.instances}
-                    type={copingItem?.common?.engineType || 'Javascript/js'}
+                    type={(copingItem?.common?.engineType as ScriptType) || 'Javascript/js'}
                     parent={this.parent as string}
                     onAdd={(id, name, instance, type) => {
                         const copingItem: ioBroker.ScriptObject | undefined =

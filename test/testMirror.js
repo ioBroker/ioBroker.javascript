@@ -394,6 +394,125 @@ describe('Mirror', () => {
      * Editors save a file in several steps, so one save fires several watcher events. Each of them used
      * to update the script in the DB and so restart it (#2467).
      */
+    describe('Only the generated code of a visual script was changed in its file (#1959)', () => {
+        const ID = 'script.js.common.Visual';
+        const blockly = (codeId, blocksId) =>
+            `on({ id: '${codeId}' }, () => {});\n//${Buffer.from(
+                encodeURIComponent(`<xml><field name="OID">${blocksId}</field></xml>`),
+            ).toString('base64')}`;
+        const rules = (codeId, blocksId) => `on({ id: '${codeId}' }, () => {});\n//{"triggers":[{"oid":"${blocksId}"}]}`;
+        const fbd = (codeId, blocksId) => `on({ id: '${codeId}' }, () => {});\n//#fbd:{"nodes":[{"oid":"${blocksId}"}]}`;
+
+        for (const [type, source] of [
+            ['Blockly', blockly],
+            ['Rules', rules],
+            ['FBD', fbd],
+        ]) {
+            it(`is noticed in a ${type} script`, () => {
+                const old = source('a.0.old', 'a.0.old');
+                const check = text => Mirror.isOnlyGeneratedCodeChanged(type, old, text);
+                assert.equal(check(source('a.0.new', 'a.0.old')), true, 'only the code');
+                assert.equal(check(`${source('a.0.new', 'a.0.old')}\n`), true, 'with a line break at the end');
+                assert.equal(check(source('a.0.new', 'a.0.new')), false, 'code and blocks');
+                assert.equal(check(old), false, 'nothing');
+                assert.equal(check(`${old.replace(/\n/g, '\r\n')}\r\n`), false, 'only the line breaks');
+                assert.equal(check('log("text")'), false, 'no blocks any more');
+            });
+        }
+
+        it('does not matter in a JavaScript', () => {
+            assert.equal(Mirror.isOnlyGeneratedCodeChanged('Javascript/js', 'a();\n// end', 'b();\n// end'), false);
+            assert.equal(Mirror.isOnlyGeneratedCodeChanged(undefined, 'a();\n// end', 'b();\n// end'), false);
+        });
+
+        describe('the log', () => {
+            let root;
+            let mirror;
+            let warnings;
+            let written;
+
+            beforeEach(() => {
+                root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-1959-'));
+                fs.mkdirSync(path.join(root, 'common'));
+                warnings = [];
+                written = {};
+            });
+
+            afterEach(() => {
+                mirror?.destroy();
+                fs.rmSync(root, { recursive: true, force: true });
+            });
+
+            const file = () => path.join(root, 'common', 'Visual.js').replace(/\\/g, '/');
+
+            /** Starts a mirror whose database has the script with the given source, changed long ago */
+            function start(source) {
+                const ts = Date.now() - 100000;
+                const rows = [
+                    { _id: 'script.js.common', type: 'channel', common: { name: 'common' }, native: {}, ts },
+                    {
+                        _id: ID,
+                        type: 'script',
+                        common: { name: 'Visual', source, engineType: 'Blockly', enabled: true },
+                        native: {},
+                        ts,
+                    },
+                ];
+                const noop = () => {};
+                mirror = new Mirror.Mirror({
+                    diskRoot: root,
+                    log: { log: noop, silly: noop, debug: noop, info: noop, error: noop, warn: t => warnings.push(t) },
+                    adapter: {
+                        namespace: 'javascript.0',
+                        getObjectView: (_design, search, _params, cb) =>
+                            cb(null, {
+                                rows: rows.filter(r => (r.type === 'channel') === (search === 'channel')).map(value => ({ id: value._id, value })),
+                            }),
+                        getForeignObject: (_id, cb) => cb(null, {}),
+                        getForeignState: (_id, cb) => cb(null, { val: 1 }),
+                        setForeignObject: (id, obj, cb) => {
+                            written[id] = obj.common.source;
+                            cb?.(null);
+                        },
+                        extendForeignObject: (id, obj) => (written[id] = obj.common.source),
+                        setForeignState: (_id, _val, _ack, cb) => cb?.(null),
+                    },
+                });
+            }
+
+            it('has one warning for a change at the start, and the code is taken over', () => {
+                const changed = blockly('a.0.new', 'a.0.old');
+                fs.writeFileSync(file(), changed);
+                start(blockly('a.0.old', 'a.0.old'));
+                assert.equal(written[ID], changed);
+                assert.equal(warnings.length, 1, warnings.join());
+                assert.ok(warnings[0].includes(ID));
+            });
+
+            it('has one warning for a change while the mirror runs, and none if the blocks changed too', async () => {
+                const old = blockly('a.0.old', 'a.0.old');
+                fs.writeFileSync(file(), old);
+                start(old);
+                mirror.destroy(); // only the events of the test
+                mirror.ready = true;
+
+                const changed = blockly('a.0.new', 'a.0.old');
+                fs.writeFileSync(file(), changed);
+                mirror.onFileChange('change', file());
+                await afterDebounce();
+                assert.equal(written[ID], changed);
+                assert.equal(warnings.length, 1, warnings.join());
+
+                const all = blockly('a.0.new', 'a.0.new');
+                fs.writeFileSync(file(), all);
+                mirror.onFileChange('change', file());
+                await afterDebounce();
+                assert.equal(written[ID], all);
+                assert.equal(warnings.length, 1, warnings.join());
+            });
+        });
+    });
+
     describe('One save leads to one update (#2467)', () => {
         let root = null;
         let mirror = null;
@@ -518,6 +637,404 @@ describe('Mirror', () => {
 
             assert.deepEqual(deleted, []);
             assert.ok(mirror.dbList['script.js.Test']);
+        });
+    });
+
+    /**
+     * A file that is still being copied via SMB can already have its final size while its content is null
+     * characters. The mirror used to take them over as the source of the script.
+     */
+    describe('Files with null characters are not taken over (#2620)', () => {
+        const ID = 'script.js.Test';
+        const NULLS = '\0'.repeat(50);
+        let root = null;
+        let mirror = null;
+        let written = {};
+        let extended = [];
+        let deleted = [];
+        let warnings = [];
+
+        const script = (id, source, ts) => ({
+            _id: id,
+            type: 'script',
+            common: { name: id.split('.').pop(), source, engineType: 'Javascript/js' },
+            native: {},
+            ts,
+        });
+        const fileOf = name => path.join(root, name).replace(/\\/g, '/');
+        const closeWatchers = () => Object.values(mirror.watchedFolder).forEach(watcher => watcher.close());
+
+        /** Waits until the condition is met; the assertions after it tell what is missing if it never is */
+        const waitFor = async condition => {
+            const end = Date.now() + WAIT_FOR_CHANGE;
+            while (!condition() && Date.now() < end) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+        };
+
+        /** @param scripts the scripts that are in the DB at the start */
+        function createMirror(scripts = []) {
+            mirror = new Mirror.Mirror({
+                diskRoot: root,
+                adapter: {
+                    namespace: 'javascript.0',
+                    getObjectView: (design, _search, _params, cb) =>
+                        cb(null, { rows: design === 'script' ? scripts.map(value => ({ id: value._id, value })) : [] }),
+                    getForeignObject: (_id, cb) => cb(null, null),
+                    getForeignState: (_id, cb) => cb(null, { val: 0 }),
+                    setForeignObject: (id, obj, cb) => {
+                        written[id] = obj;
+                        cb && cb(null);
+                    },
+                    extendForeignObject: (id, obj, cb) => {
+                        extended.push({ id, obj });
+                        cb && cb(null);
+                    },
+                    delForeignObject: (id, cb) => {
+                        deleted.push(id);
+                        cb && cb(null);
+                    },
+                    setForeignState: (_id, _val, _ack, cb) => cb && cb(null),
+                },
+                log: {
+                    log: () => {},
+                    silly: () => {},
+                    debug: () => {},
+                    info: () => {},
+                    warn: text => warnings.push(text),
+                    error: () => {},
+                },
+            });
+            // the events are fed in by the test only - the real watchers would add their own ones
+            closeWatchers();
+        }
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-2620-'));
+            written = {};
+            extended = [];
+            deleted = [];
+            warnings = [];
+        });
+
+        afterEach(() => {
+            mirror.destroy();
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('creates the script of a new file only when its content is there', async () => {
+            createMirror();
+            const file = fileOf('Test.js');
+            fs.writeFileSync(file, NULLS);
+            mirror.onFileChange('rename', file);
+            await afterDebounce();
+
+            assert.ok(!written[ID], 'null characters must not get into the DB');
+            assert.ok(!mirror.dbList[ID]);
+            assert.ok(!mirror.diskList[ID]);
+
+            // the content arrives without a further event
+            fs.writeFileSync(file, 'log(1);');
+            await waitFor(() => written[ID]);
+
+            assert.ok(written[ID], 'the script must be created');
+            assert.equal(written[ID].type, 'script');
+            assert.equal(written[ID].common.name, 'Test');
+            assert.equal(written[ID].common.engineType, 'Javascript/js');
+            assert.equal(written[ID].common.source, 'log(1);');
+            assert.deepEqual(mirror.nullRetries, {});
+            assert.deepEqual(warnings, []);
+        }).timeout(WAIT_FOR_CHANGE + 4000);
+
+        it('keeps the source of an existing script until the new content is there', async () => {
+            createMirror();
+            mirror.dbList = { [ID]: script(ID, 'log(1);') };
+            const file = fileOf('Test.js');
+            fs.writeFileSync(file, NULLS);
+            mirror.onFileChange('change', file);
+            await afterDebounce();
+
+            assert.deepEqual(extended, []);
+            assert.equal(mirror.dbList[ID].common.source, 'log(1);');
+
+            fs.writeFileSync(file, 'log(2);');
+            await waitFor(() => extended.length);
+
+            assert.deepEqual(extended, [{ id: ID, obj: { common: { source: 'log(2);' } } }]);
+            assert.deepEqual(deleted, []);
+        }).timeout(WAIT_FOR_CHANGE + 4000);
+
+        it('gives up with one warning when the null characters stay', async () => {
+            createMirror();
+            const file = fileOf('Test.js');
+            fs.writeFileSync(file, NULLS);
+            mirror.onFileChange('change', file);
+            await afterDebounce();
+
+            // run the retries without waiting for them
+            let retries = 0;
+            while (mirror.changeTimers[file] && retries <= Mirror.NULL_RETRY_COUNT) {
+                assert.deepEqual(warnings, [], 'no warning during the retries');
+                clearTimeout(mirror.changeTimers[file]);
+                delete mirror.changeTimers[file];
+                mirror._processFileChange(file, ID);
+                retries++;
+            }
+
+            assert.equal(retries, Mirror.NULL_RETRY_COUNT);
+            assert.deepEqual(mirror.changeTimers, {});
+            assert.equal(warnings.length, 1);
+            assert.ok(warnings[0].includes(file), warnings[0]);
+            assert.ok(!written[ID]);
+
+            // a later event starts the check again
+            mirror.onFileChange('change', file);
+            await afterDebounce();
+            assert.ok(mirror.changeTimers[file], 'the file must be read again');
+            assert.equal(warnings.length, 1);
+        }).timeout(WAIT_FOR_CHANGE);
+
+        it('overwrites neither the DB nor the file at the start', async () => {
+            const files = ['InDbNewer', 'InDbOlder', 'NotInDb'];
+            files.forEach(name => fs.writeFileSync(fileOf(`${name}.js`), NULLS));
+            createMirror([
+                script('script.js.InDbNewer', 'log("db");', Date.now() + 60000),
+                script('script.js.InDbOlder', 'log("db");', Date.now() - 60000),
+            ]);
+
+            for (const name of files) {
+                assert.ok(!written[`script.js.${name}`], `${name} must not be written into the DB`);
+                assert.equal(fs.readFileSync(fileOf(`${name}.js`)).toString(), NULLS, `${name}.js was overwritten`);
+            }
+            assert.equal(mirror.dbList['script.js.InDbOlder'].common.source, 'log("db");');
+
+            // read again without an event
+            files.forEach(name => fs.writeFileSync(fileOf(`${name}.js`), 'log("disk");'));
+            await waitFor(() => extended.length === 2 && written['script.js.NotInDb']);
+
+            assert.deepEqual(extended.map(({ id }) => id).sort(), ['script.js.InDbNewer', 'script.js.InDbOlder']);
+            extended.forEach(({ obj }) => assert.deepEqual(obj, { common: { source: 'log("disk");' } }));
+            assert.equal(written['script.js.NotInDb']?.common.source, 'log("disk");');
+            assert.deepEqual(deleted, []);
+        }).timeout(WAIT_FOR_CHANGE + 4000);
+
+        it('restores a script with null characters from its intact file at the start', () => {
+            const file = fileOf('Test.js');
+            fs.writeFileSync(file, 'log("disk");');
+            // copied files keep their time, so the file is older than the script that was made from it
+            const old = new Date(Date.now() - 3600000);
+            fs.utimesSync(file, old, old);
+            const corrupted = script(ID, NULLS, Date.now());
+            corrupted.common.enabled = true;
+            createMirror([corrupted]);
+
+            assert.equal(fs.readFileSync(file).toString(), 'log("disk");', 'the intact file was overwritten');
+            assert.equal(written[ID]?.common.source, 'log("disk");');
+            assert.equal(written[ID].common.enabled, true);
+            assert.deepEqual(deleted, []);
+            assert.deepEqual(warnings, []);
+        });
+
+        it('creates all scripts of a folder with many new files', async () => {
+            createMirror();
+            const names = Array.from({ length: 30 }, (_, i) => `Script${i}`);
+            const sourceOf = name => `log("${name}");`;
+            const folder = fileOf('folder');
+            fs.mkdirSync(folder);
+            // the content of every third file is not there yet
+            names.forEach((name, i) =>
+                fs.writeFileSync(path.join(folder, `${name}.js`), i % 3 ? sourceOf(name) : NULLS),
+            );
+            mirror.onFileChange('rename', folder);
+            await afterDebounce();
+
+            names
+                .filter((_, i) => !(i % 3))
+                .forEach(name => {
+                    assert.ok(!written[`script.js.folder.${name}`], `${name} was taken over with null characters`);
+                    fs.writeFileSync(path.join(folder, `${name}.js`), sourceOf(name));
+                });
+            await waitFor(() => names.every(name => written[`script.js.folder.${name}`]));
+
+            assert.equal(written['script.js.folder']?.type, 'channel');
+            for (const name of names) {
+                const obj = written[`script.js.folder.${name}`];
+                assert.ok(obj, `${name} was not created`);
+                assert.equal(obj.type, 'script');
+                assert.equal(obj.common.name, name);
+                assert.equal(obj.common.engineType, 'Javascript/js');
+                assert.equal(obj.common.source, sourceOf(name));
+            }
+            assert.deepEqual(deleted, []);
+            assert.deepEqual(warnings, []);
+        }).timeout(WAIT_FOR_CHANGE + 4000);
+    });
+
+    /**
+     * One entry that could not be read ended the scan of its folder. The files after it were taken for missing and
+     * overwritten with the scripts of the DB, so changes made while the adapter was stopped were lost.
+     */
+    describe('An entry that cannot be read does not affect the other files', () => {
+        const HOUR = 3600000;
+        const ID = 'script.js.folder.Script';
+        let root = null;
+        let mirror = null;
+        let written = {};
+        let errors = [];
+        const fileOf = name => path.join(root, 'folder', name).replace(/\\/g, '/');
+        // a junction needs no special rights on Windows; the type is ignored on the other systems
+        const brokenLink = name => fs.symlinkSync(path.join(root, 'missing'), fileOf(name), 'junction');
+        const script = (id, source) => ({
+            _id: id,
+            type: 'script',
+            common: { name: id.split('.').pop(), source, engineType: 'Javascript/js', enabled: false },
+            native: {},
+            ts: Date.now() - HOUR,
+        });
+
+        function createMirror(scripts) {
+            const channel = { _id: 'script.js.folder', type: 'channel', common: { name: 'folder' }, native: {} };
+            const rows = list => ({ rows: list.map(value => ({ id: value._id, value })) });
+            mirror = new Mirror.Mirror({
+                diskRoot: root,
+                adapter: {
+                    namespace: 'javascript.0',
+                    getObjectView: (design, _search, _params, cb) =>
+                        cb(null, rows(design === 'script' ? scripts : [channel])),
+                    getForeignObject: (_id, cb) => cb(null, {}),
+                    getForeignState: (_id, cb) => cb(null, { val: Date.now() - HOUR }),
+                    setForeignObject: (id, obj, cb) => {
+                        written[id] = obj;
+                        cb && cb(null);
+                    },
+                    setForeignState: () => {},
+                },
+                log: {
+                    log: () => {},
+                    silly: () => {},
+                    debug: () => {},
+                    info: () => {},
+                    warn: () => {},
+                    error: text => errors.push(text),
+                },
+            });
+        }
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-unreadable-'));
+            fs.mkdirSync(path.join(root, 'folder'));
+            written = {};
+            errors = [];
+        });
+
+        afterEach(() => {
+            mirror.destroy();
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('takes over the changed file next to a broken link and watches the folder', () => {
+            brokenLink('A_link');
+            fs.writeFileSync(fileOf('Script.js'), 'log("disk");');
+            createMirror([script(ID, 'log("db");')]);
+
+            assert.equal(fs.readFileSync(fileOf('Script.js')).toString(), 'log("disk");', 'the file was overwritten');
+            assert.equal(written[ID]?.common.source, 'log("disk");');
+            assert.ok(mirror.watchedFolder[`${fileOf('')}/`], 'the folder is not watched');
+            assert.equal(errors.length, 1);
+            assert.ok(errors[0].includes('A_link'), errors[0]);
+        });
+
+        it('writes nothing through the link of a script that leads nowhere, until its source changes', () => {
+            brokenLink('Script.js');
+            const obj = script(ID, 'log("db");');
+            createMirror([obj]);
+            assert.ok(!fs.existsSync(path.join(root, 'missing')), 'written at the start');
+
+            const calls = [];
+            mirror._writeFile = id => calls.push(id);
+            mirror.onObjectChange(ID, { ...obj, common: { ...obj.common, enabled: true } });
+            assert.deepEqual(calls, [], 'written because the script was enabled');
+            mirror.onObjectChange(ID, { ...obj, common: { ...obj.common, source: 'log("new");' } });
+            assert.deepEqual(calls, [ID]);
+        });
+
+        it('leaves the files of a folder alone that cannot be listed', () => {
+            fs.writeFileSync(fileOf('Script.js'), 'log("disk");');
+            const readdirSync = fs.readdirSync;
+            fs.readdirSync = (dir, ...args) => {
+                if (path.basename(dir.toString()) === 'folder') {
+                    throw new Error('EACCES: permission denied');
+                }
+                return readdirSync(dir, ...args);
+            };
+            try {
+                createMirror([script(ID, 'log("db");'), script('script.js.folderOther', 'log("other");')]);
+            } finally {
+                fs.readdirSync = readdirSync;
+            }
+            assert.equal(fs.readFileSync(fileOf('Script.js')).toString(), 'log("disk");', 'the file was overwritten');
+            assert.equal(fs.readFileSync(path.join(root, 'folderOther.js')).toString(), 'log("other");');
+        });
+
+        it('still creates the files that are missing', () => {
+            brokenLink('A_link');
+            createMirror([script(ID, 'log("db");')]);
+            assert.equal(fs.readFileSync(fileOf('Script.js')).toString(), 'log("db");');
+        });
+    });
+
+    describe('A newer file with the same source is not written to the database (#2638)', () => {
+        const HOUR = 3600000;
+        const ID = 'script.js.Script';
+        let root = null;
+        let mirror = null;
+
+        function start(source) {
+            const script = {
+                _id: ID,
+                type: 'script',
+                common: { name: 'Script', source, engineType: 'Javascript/js', enabled: true },
+                native: {},
+                ts: Date.now() - HOUR,
+            };
+            const written = [];
+            mirror = new Mirror.Mirror({
+                diskRoot: root,
+                adapter: {
+                    namespace: 'javascript.0',
+                    getObjectView: (design, _search, _params, cb) =>
+                        cb(null, { rows: design === 'script' ? [{ id: ID, value: script }] : [] }),
+                    getForeignObject: (_id, cb) => cb(null, {}),
+                    getForeignState: (_id, cb) => cb(null, { val: Date.now() - HOUR }),
+                    setForeignObject: (id, obj, cb) => {
+                        if (id === ID) {
+                            written.push(obj.common.source);
+                        }
+                        cb && cb(null);
+                    },
+                    setForeignState: () => {},
+                },
+                log: { log() {}, silly() {}, debug() {}, info() {}, warn() {}, error() {} },
+            });
+            return written;
+        }
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-same-'));
+            fs.writeFileSync(path.join(root, 'Script.js'), 'log("disk");');
+        });
+
+        afterEach(() => {
+            mirror.destroy();
+            fs.rmSync(root, { recursive: true, force: true });
+        });
+
+        it('leaves the script alone if only the time differs', () => {
+            assert.deepEqual(start('log("disk");'), []);
+        });
+
+        it('still takes over a changed source', () => {
+            assert.deepEqual(start('log("db");'), ['log("disk");']);
         });
     });
 

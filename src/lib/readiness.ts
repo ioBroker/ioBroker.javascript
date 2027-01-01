@@ -8,6 +8,9 @@
  * device or service (`<instance>.info.connection`), and a state can be used (it has a value that is confirmed,
  * good, new and plausible - as far as it is asked for).
  *
+ * An instance that is started by a schedule (`common.mode: 'schedule'`, e.g. `dwd.0`) runs only for some seconds and
+ * is neither alive nor connected in between. Of such an instance only is asked whether it is enabled.
+ *
  * The module knows nothing about the adapter: it gets the states and the clock from a {@link ReadinessHost}.
  */
 
@@ -51,7 +54,7 @@ export type MissingReason =
     | 'reading'
     /** The state could not be read, e.g. no permission; `detail` is the error */
     | 'error'
-    /** The instance does not run */
+    /** The instance does not run, or it is started by a schedule and is disabled */
     | 'notRunning'
     /** The instance runs, but it has no state `info.connection` that could tell whether it is connected */
     | 'noIndicator'
@@ -93,11 +96,22 @@ export interface StartCondition {
 /** After this time a waiting script is reported if its start condition names no other time */
 export const DEFAULT_START_TIMEOUT = 60_000;
 
+/** What the object of an instance tells */
+export interface InstanceInfo {
+    enabled: boolean;
+    /** The instance is started by a schedule and ends itself every time */
+    scheduled: boolean;
+}
+
 export interface ReadinessHost {
     getState(id: string): Promise<ioBroker.State | null | undefined>;
     objectExists(id: string): Promise<boolean>;
     /** Calls back on every update of the state; returns the function that ends it */
     watch(id: string, callback: (state: ioBroker.State | null) => void): () => void;
+    /** `undefined` if there is no such instance */
+    getInstance(instance: string): InstanceInfo | undefined;
+    /** Calls back on every change of the object of the instance; returns the function that ends it */
+    watchInstance(instance: string, callback: () => void): () => void;
     /** Wall clock, comparable with the `ts` of a state */
     now(): number;
     /** Clock for durations. It must not jump when the time is set, as it is after the boot of a Raspberry Pi */
@@ -249,9 +263,15 @@ function isConnected(value: ioBroker.StateValue | undefined): boolean {
 function checkCondition(
     condition: ReadyCondition,
     states: ReadonlyMap<string, KnownState>,
+    getInstance: ReadinessHost['getInstance'],
     now: number,
 ): { missing: Omit<MissingCondition, 'condition'> | null; until?: number } {
     if (isInstanceCondition(condition)) {
+        const info = getInstance(condition.instance);
+        if (info?.scheduled) {
+            // "alive" and "info.connection" tell only whether it runs just now
+            return { missing: info.enabled ? null : { reason: 'notRunning' } };
+        }
         const alive = states.get(`system.adapter.${condition.instance}.alive`)!;
         if (!alive.known) {
             return { missing: alive.error ? { reason: 'error', detail: alive.error } : { reason: 'reading' } };
@@ -354,6 +374,15 @@ export class ReadinessWatcher {
         for (const id of this.states.keys()) {
             this.unwatch.push(host.watch(id, state => this.update(id, { known: true, state })));
         }
+        for (const instance of new Set(options.all.filter(isInstanceCondition).map(({ instance }) => instance))) {
+            this.unwatch.push(
+                host.watchInstance(instance, () => {
+                    if (!this.done) {
+                        this.evaluate();
+                    }
+                }),
+            );
+        }
         for (const id of this.states.keys()) {
             void this.read(id);
         }
@@ -428,7 +457,12 @@ export class ReadinessWatcher {
         /** How long the values are still new enough */
         let freshFor = Infinity;
         for (const condition of this.options.all) {
-            const { missing, until } = checkCondition(condition, this.states, wall);
+            const { missing, until } = checkCondition(
+                condition,
+                this.states,
+                instance => this.host.getInstance(instance),
+                wall,
+            );
             if (missing) {
                 this.missing.push({ condition, ...missing });
             } else if (until !== undefined) {

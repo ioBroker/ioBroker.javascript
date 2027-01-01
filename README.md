@@ -29,6 +29,10 @@ Executes JavaScript, TypeScript Scripts.
   - 🇩🇪 Hier kann man die Beschreibung von [Blockly](docs/de/blockly.md) finden. 
   - 🇷🇺 Описание по [blockly](docs/ru/blockly.md) можно найти [здесь](docs/ru/blockly.md).
 
+## System Health references
+
+Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.id", value)` report the expected object type to compatible Admin versions. If the ID now identifies a channel, rather than a state, Admin can report a type conflict. Generic object APIs and computed IDs do not assert an object type. Older Admin versions continue to receive the same usages.
+
 ## Messages for scripts and AI agents
 
 `sendTo('javascript.0', 'help', {})` answers with a description of the messages (`toScript`, `execute`, `calcAstro`, script versions, ...) for AI agents (e.g. pi-agent) and script authors; the answer lists all commands with `write` (whether a command changes something).
@@ -39,45 +43,39 @@ Executes JavaScript, TypeScript Scripts.
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@GermanBluefox) The script mirror warns if only the generated code of a Blockly, Rules or function block script was changed in its file, but not its blocks: the editor still shows the old blocks (#1959)
 * (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds. The npm packages for the scripts are already installed there, no script runs before that
+
+### 10.12.0 (2026-12-31)
+* (@Claniel) Fixed: schedules of the wizard with "every N days", "every N weeks", "every N months" or "every N years" ran on every possible day or never. The interval is now counted from the start date (#1081)
+* (@GermanBluefox) Fixed: the editor reported an error for `on()` and other functions if the handler returned a value, e.g. `on(id, () => myFunction())` (#2567)
+* (@GermanBluefox) Updated `@iobroker/adapter-core` to 4.0.0
+* (@GermanBluefox) Fixed: a start condition with an instance that is started by a schedule, e.g. `dwd.0`, was met only while the instance was running, or never. Now it is enough that such an instance is enabled
+* (@Brainbug01) The system health of admin reports scripts that contain a password, token or key in plain text, with the lines but never the value (#2547)
+* (@GermanBluefox) The code editor marks passwords, tokens and keys in plain text and offers to replace them with the matching credential from `SECRETS` (#2547)
+* (@Brainbug01, @GermanBluefox) The Blockly editor marks blocks with passwords, tokens and keys in plain text, and both editors name the credential if the same value is already stored there (#2547)
+* (@1RB) Fixed: the script mirror restarted unchanged scripts at the start if only the time of their file was newer (#2638)
+
+### 10.11.1 (2026-12-30)
+* (@Voodoo2man) Reported the expected object type of explicit state references to Admin Health.
+* (@GermanBluefox) Fixed: one unreadable entry in the mirror directory, e.g. a broken link, let the script mirror overwrite changed files of the same folder with the old scripts at the start
+
+### 10.11.0 (2026-12-29)
+* (@GermanBluefox) Added: `getForecast`, `getForecastEnergy` and `findForecastWindow` read forecasts (state role `json.forecast`), e.g. of the PV power, and calculate with them
+* (@GermanBluefox) Fixed: the lower end of the schedule wizard (validity) was cut off in low windows
+* (@GermanBluefox) Fixed: TypeScript scripts can use `await` everywhere at the top level, e.g. `const state = await getStateAsync(id)`
+* (@GermanBluefox) Fixed: global TypeScript scripts with an `async function`, `abstract class`, `const enum` or `declare` could not be compiled
+* (@GermanBluefox) Fixed: the mirror does not take over files that contain null characters, e.g. while they are still being copied via SMB, but reads them again later. A script that already consists of null characters is restored from its intact file at the start (#2620)
+
+### 10.10.1 (2026-12-29)
+* (@GermanBluefox) Fixed: schedules of an older execution could continue to run after a script was restarted or disabled (#2618)
+
+### 10.10.0 (2026-12-29)
+* (@GermanBluefox) Node.js 22.22.2 or newer is required
+* (@Voodoo2man) Added: a Blockly context-menu action to convert existing comments to statement comments
+* (@GermanBluefox) Fixed: the Blockly block "replace" for texts inserts a replacement text with `$&` or `$1` unchanged (Blockly 13.5.1)
 * (@GermanBluefox) Fixed: the icons in the menu of the script list have the same size and distance to the text
 * (@GermanBluefox) Fixed: "Apply" in the dialog of the start condition is active only after a change
-
-### 10.9.1 (2026-12-27)
-* (@GermanBluefox) Contains the changes of 10.9.0, which was not published
-
-### 10.9.0 (2026-12-27)
-* (GermanBluefox) Fixed: a script that was started while the instance was still loading its scripts was loaded twice (#2561)
-* (Voodoo2man) Added: Blockly comment wrappers for value blocks and statement sequences
-* (@GermanBluefox) Added: recipes and the AI chat know the new device types and states of the type-detector 6.4, e.g. presence sensors
-* (Voodoo2man) Added: a Blockly comment wrapper for statements can be resized with a handle at its bottom or with the arrow keys
-* (Voodoo2man) Fixed: the system health of admin reports missing states that Blockly triggers use
-* (@GermanBluefox) Added: a script can have a start condition: it starts only when the given instances are connected and the given states have a fresh value. The script list shows what a waiting script waits for (#2568)
-* (@GermanBluefox) Added: the function `waitForReady()` and the Blockly block "Wait until ready" wait for the same conditions within a script (#2568)
-* (@GermanBluefox) Added: a script can be paused for a time or until states have the wanted values: in the editor, with `pauseScript()`/`resumeScript()` or with Blockly. The pause survives a restart of the instance, and the script stays enabled (#2569)
-* (@GermanBluefox) Added: the function `waitUntil()` lets a single flow of a script wait for a condition (#2569)
-* (@GermanBluefox) Added: a heatmap in the menu of the script editor shows by weekday and hour how often the scripts run and fail (#2570)
-* (@GermanBluefox) Fixed: after a script with `onObject('*')` was stopped, the instance did not notice changes of objects any more until its restart: `getObject()` returned old objects
-
-### 10.8.0 (2026-12-21)
-* (@GermanBluefox) Fixed: the states `scriptEnabled.*` and `scriptProblem.*` get folder objects above them, empty ones are deleted
-* (@GermanBluefox) FBD: PID can start with a given value Y0 (START_Y0) after the script restarts (#2548)
-* (@GermanBluefox) Added: the usages of states and objects that admin shows also contain the states that a script reads or writes with an ID it computes at runtime, marked as seen at runtime. They are known since the start of the instance
-* (@GermanBluefox) Docs: mentioned that the `global` folder is only visible in the expert mode of the script editor (#2539)
-* (@GermanBluefox) Fixed: imported Blockly blocks come to the place that their `x` and `y` name and are shown, instead of somewhere below all other blocks (#1933)
-* (@GermanBluefox) Fixed: "Create call" in the context menu of a Blockly "JS function" created a call block without a name (#1635)
-* (@GermanBluefox) Fixed: the Blockly block "convert to date/time" can be used in math blocks, as it gives a number (#1957)
-* (@GermanBluefox) Fixed: the script mirror watched the folder `.git` as soon as something changed in it (#1685)
-* (@GermanBluefox) Fixed: `messageTo` takes the instance also as a number without a type error, and as `"0"` (#1760)
-* (@GermanBluefox) Fixed: the line numbers of errors and warnings in the log were one too high for JavaScript, Blockly, Rules and FBD scripts
-* (@GermanBluefox) Reports to the system health of admin 8.4: scripts that do not run (and why), global scripts with errors, npm modules that failed, mirror problems
-* (@GermanBluefox) Docs: warned that `setObject` on an adapter instance can delete its passwords and tokens
-
-### 10.7.5 (2026-12-18)
-* (@GermanBluefox) Added: message `checkScript` checks a JavaScript or TypeScript without running it (syntax, errors of the TypeScript compiler with the declarations of the global scripts) and names the line and column of each problem in the source as written
-
-### 10.7.4 (2026-12-11)
-* (@GermanBluefox) Contains the changes of 10.7.3, which was not published
 
 ## Older changes
 - [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
@@ -85,7 +83,7 @@ Executes JavaScript, TypeScript Scripts.
 ## License
 The MIT License (MIT)
 
-Copyright (c) 2014-2026 bluefox <dogafox@gmail.com>  
+Copyright (c) 2014-2027 bluefox <dogafox@gmail.com>  
 Copyright (c) 2014 hobbyquaker
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

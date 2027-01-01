@@ -1,7 +1,7 @@
 {
     "name": "iobroker-admin-component-javascript",
     "private": true,
-    "version": "10.9.1",
+    "version": "10.12.0",
     "type": "module",
     "scripts": {
         "start": "vite --port 4173",
@@ -13,24 +13,24 @@
     "devDependencies": {
         "@emotion/react": "^11.14.0",
         "@emotion/styled": "^11.14.1",
-        "@iobroker/gui-components": "^10.4.10",
-        "@iobroker/json-config": "^10.1.27",
-        "@module-federation/runtime": "^2.9.5",
-        "@module-federation/vite": "^1.25.3",
+        "@iobroker/gui-components": "^10.8.6",
+        "@iobroker/json-config": "^10.1.28",
+        "@module-federation/runtime": "^2.9.7",
+        "@module-federation/vite": "^1.26.3",
         "@mui/icons-material": "^9.6.0",
         "@mui/material": "^9.6.0",
-        "@mui/x-date-pickers": "^9.19.0",
+        "@mui/x-date-pickers": "^9.20.0",
         "@types/leaflet": "^1.9.23",
-        "@types/react": "^19.3.3",
+        "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
-        "@vitejs/plugin-react": "^6.3.1",
+        "@vitejs/plugin-react": "^6.4.0",
         "date-fns": "^4.4.0",
         "leaflet": "^1.9.4",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-leaflet": "^5.0.0",
         "react-refresh": "^0.19.0",
-        "vite": "^8.4.1",
+        "vite": "^8.4.6",
         "vite-plugin-commonjs": "^0.10.4"
     },
     "browserslist": {
@@ -44,5 +44,8 @@
             "last 1 firefox version",
             "last 1 safari version"
         ]
+    },
+    "overrides": {
+        "ws": "^8.23.4"
     }
 }

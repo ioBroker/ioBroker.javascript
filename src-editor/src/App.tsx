@@ -1051,8 +1051,7 @@ export default class App extends GenericApp<AppProps, AppState> {
                     common: {
                         name,
                         expert: true,
-                        // FBD is not known to @iobroker/types yet
-                        engineType: ((type as ScriptType) || 'Javascript/js') as ioBroker.ScriptCommon['engineType'],
+                        engineType: (type as ScriptType) || 'Javascript/js',
                         enabled: false,
                         engine: `system.adapter.javascript.${instance || 0}`,
                         source: source || '',
@@ -1406,8 +1405,7 @@ export default class App extends GenericApp<AppProps, AppState> {
                                     common: {
                                         name,
                                         expert: true,
-                                        // FBD is not known to @iobroker/types yet
-                                        engineType: engineType as ioBroker.ScriptCommon['engineType'],
+                                        engineType,
                                         engine,
                                         enabled,
                                         source,

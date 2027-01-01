@@ -1,6 +1,6 @@
 {
   "name": "iobroker.javascript",
-  "version": "10.9.1",
+  "version": "10.12.0",
   "description": "Rules Engine for ioBroker",
   "author": "bluefox <dogafox@gmail.com>",
   "contributors": [
@@ -35,20 +35,20 @@
     "url": "https://github.com/ioBroker/ioBroker.javascript"
   },
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=22.22.2"
   },
   "dependencies": {
-    "@iobroker/adapter-core": "^3.4.3",
+    "@iobroker/adapter-core": "^4.0.0",
     "@iobroker/ai-core": "^0.0.6",
-    "@iobroker/types": "^7.2.5",
-    "@types/node": "^22.20.7",
-    "axios": "^1.22.0",
-    "jsonata": "^2.3.1",
+    "@iobroker/types": "^8.0.4",
+    "@types/node": "^22.20.8",
+    "axios": "^1.23.0",
+    "jsonata": "^2.3.3",
     "jszip": "^3.10.2",
     "node-inspect": "^2.0.0",
     "node-schedule": "2.1.2",
-    "nodemailer": "^10.6.3",
-    "prettier": "^3.10.2",
+    "nodemailer": "^11.4.1",
+    "prettier": "^3.10.3",
     "semver": "^7.8.6",
     "suncalc2": "^1.8.1",
     "typescript": "~6.0.3",
@@ -59,18 +59,18 @@
     "@alcalzone/release-script": "^5.2.1",
     "@alcalzone/release-script-plugin-iobroker": "^5.2.0",
     "@alcalzone/release-script-plugin-license": "^5.2.2",
-    "@iobroker/adapter-dev": "^1.5.0",
-    "@iobroker/build-tools": "^3.0.3",
+    "@iobroker/adapter-dev": "^2.0.0",
+    "@iobroker/build-tools": "^4.0.0",
     "@iobroker/eslint-config": "^2.3.4",
-    "@iobroker/plugin-sentry": "^3.2.1",
-    "@iobroker/testing": "^6.3.4",
-    "@tsconfig/node22": "^22.0.7",
+    "@iobroker/plugin-sentry": "^3.2.2",
+    "@iobroker/testing": "^6.3.6",
+    "@tsconfig/node22": "^22.0.8",
     "@types/node-schedule": "^2.1.8",
     "@types/nodemailer": "^8.0.2",
     "@types/request": "^2.48.13",
     "@types/suncalc": "^1.9.2",
     "alcalzone-shared": "^5.0.0",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "rxjs": "7.8.2",
     "timekeeper": "^2.3.1"
   },
@@ -120,5 +120,11 @@
     "blocklyWords2json": "node tasks.js --blocklyWords2json",
     "monaco-update": "node tasks.js --monaco-update",
     "monaco-typescript": "node tasks.js --monaco-typescript"
+  },
+  "overrides": {
+    "mocha": {
+      "glob": "^15.0.17",
+      "minimatch": "^11.0.28"
+    }
   }
 }

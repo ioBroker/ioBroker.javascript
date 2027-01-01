@@ -1,11 +1,14 @@
 /**
  * What javascript reports to the system health of admin 8.4 (message `getHealth`, `common.supportedMessages.health`):
  * what only the instance knows - scripts that are enabled but do not run, global scripts with errors, npm modules of
- * the settings that could not be installed, a mirror directory that does not work, Blockly scripts that do not wait.
+ * the settings that could not be installed, a mirror directory that does not work, Blockly scripts that do not wait,
+ * passwords in plain text in the scripts.
  * A finding is a condition, not an event: it is reported as long as it is true, and admin drops it when it is no
  * longer reported. Admin checks itself what it can see from outside (instance not running, states that the scripts
  * use but that do not exist), so that is not reported here.
  */
+
+import type { PlainSecrets } from './plainSecrets';
 
 type Languages = 'en' | 'de' | 'ru' | 'pt' | 'nl' | 'fr' | 'it' | 'es' | 'pl' | 'uk' | 'zh-cn';
 type Texts = Record<Languages, string>;
@@ -57,6 +60,12 @@ export interface HealthScript {
     deprecated?: string[];
 }
 
+/** A script with passwords, tokens or keys in plain text: also a global one or one that is switched off */
+export interface HealthPlainSecrets extends PlainSecrets {
+    id: string;
+    name: string;
+}
+
 /** A global script that is left out (`compile`) or that breaks every script (`syntax`) */
 export interface GlobalScriptProblem {
     id: string;
@@ -89,6 +98,8 @@ export interface HealthInput {
     libraries?: { name: string; detail?: string }[];
     /** Why the scripts are not mirrored, if a mirror directory is set */
     mirror?: MirrorProblem | null;
+    /** The scripts with passwords, tokens or keys in plain text */
+    plainSecrets?: HealthPlainSecrets[];
     /** The admin tab of the script editor, default `tab-javascript` */
     tab?: string;
 }
@@ -98,6 +109,9 @@ export const MAX_HEALTH_FINDINGS = 20;
 
 /** Errors are cut here: the log has them in full */
 const MAX_DETAIL = 200;
+
+/** So many lines of a script are named in one finding */
+const MAX_LINES = 5;
 
 const LANGUAGES: Languages[] = ['en', 'de', 'ru', 'pt', 'nl', 'fr', 'it', 'es', 'pl', 'uk', 'zh-cn'];
 
@@ -395,6 +409,47 @@ const TEXTS = {
         uk: 'Скрипт "%s" використовує застарілі функції',
         'zh-cn': '脚本"%s"使用了过时的函数',
     },
+    plainSecretTitle: {
+        en: 'Scripts with passwords or keys in plain text',
+        de: 'Skripte mit Passwörtern oder Schlüsseln im Klartext',
+        ru: 'Скрипты с паролями или ключами в открытом виде',
+        pt: 'Scripts com senhas ou chaves em texto simples',
+        nl: 'Scripts met wachtwoorden of sleutels in leesbare tekst',
+        fr: 'Scripts avec des mots de passe ou des clés en clair',
+        it: 'Script con password o chiavi in chiaro',
+        es: 'Scripts con contraseñas o claves en texto plano',
+        pl: 'Skrypty z hasłami lub kluczami zapisanymi jawnym tekstem',
+        uk: 'Скрипти з паролями або ключами у відкритому вигляді',
+        'zh-cn': '包含明文密码或密钥的脚本',
+    },
+    plainSecret: {
+        en: 'The script "%s" seems to contain a password, token or key in plain text, which is also in every backup. Store it in the credentials of the system settings and read it with SECRETS. Lines',
+        de: 'Das Skript "%s" enthält anscheinend ein Passwort, einen Token oder einen Schlüssel im Klartext, auch in jedem Backup. Besser in den Zugangsdaten der Systemeinstellungen speichern und mit SECRETS lesen. Zeilen',
+        ru: 'Скрипт "%s", похоже, содержит пароль, токен или ключ в открытом виде, он попадает и в каждую резервную копию. Сохраните его в учётных данных системных настроек и читайте через SECRETS. Строки',
+        pt: 'O script "%s" parece conter uma senha, um token ou uma chave em texto simples, que também está em cada backup. Guarde-o nas credenciais das configurações do sistema e leia-o com SECRETS. Linhas',
+        nl: 'Het script "%s" lijkt een wachtwoord, token of sleutel in leesbare tekst te bevatten, die ook in elke back-up staat. Sla die op bij de inloggegevens in de systeeminstellingen en lees die met SECRETS. Regels',
+        fr: 'Le script "%s" semble contenir un mot de passe, un jeton ou une clé en clair, également présent dans chaque sauvegarde. Enregistrez-le dans les identifiants des paramètres système et lisez-le avec SECRETS. Lignes',
+        it: 'Lo script "%s" sembra contenere una password, un token o una chiave in chiaro, presente anche in ogni backup. Salvala nelle credenziali delle impostazioni di sistema e leggila con SECRETS. Righe',
+        es: 'El script "%s" parece contener una contraseña, un token o una clave en texto plano, que también está en cada copia de seguridad. Guárdala en las credenciales de la configuración del sistema y léela con SECRETS. Líneas',
+        pl: 'Skrypt "%s" prawdopodobnie zawiera hasło, token lub klucz zapisany jawnym tekstem, który trafia też do każdej kopii zapasowej. Zapisz go w danych uwierzytelniających w ustawieniach systemu i odczytuj przez SECRETS. Wiersze',
+        uk: 'Скрипт "%s", схоже, містить пароль, токен або ключ у відкритому вигляді, він потрапляє і в кожну резервну копію. Збережіть його в облікових даних системних налаштувань і читайте через SECRETS. Рядки',
+        'zh-cn':
+            '脚本"%s"似乎包含明文的密码、令牌或密钥，每个备份中也会有。请将其保存到系统设置的凭据中，并通过 SECRETS 读取。行',
+    },
+    plainSecretHidden: {
+        en: 'The Blockly script "%s" seems to still contain a password, token or key in plain text below a block that was plugged in over it, also in every backup. Pull that block out, clear the text below it, plug the block in again and save',
+        de: 'Das Blockly-Skript "%s" enthält anscheinend noch ein Passwort, einen Token oder einen Schlüssel im Klartext unter einem darüber eingesteckten Block, auch in jedem Backup. Diesen Block herausziehen, den Text darunter leeren, den Block wieder einstecken und speichern',
+        ru: 'Скрипт Blockly "%s", похоже, всё ещё содержит пароль, токен или ключ в открытом виде под вставленным поверх блоком, он попадает и в каждую резервную копию. Вытащите этот блок, очистите текст под ним, вставьте блок обратно и сохраните',
+        pt: 'O script Blockly "%s" parece ainda conter uma senha, um token ou uma chave em texto simples por baixo de um bloco encaixado por cima, também em cada backup. Retire esse bloco, apague o texto por baixo, encaixe o bloco novamente e salve',
+        nl: 'Het Blockly-script "%s" lijkt nog een wachtwoord, token of sleutel in leesbare tekst te bevatten onder een blok dat eroverheen is geplaatst, ook in elke back-up. Haal dat blok eruit, wis de tekst eronder, plaats het blok terug en sla op',
+        fr: 'Le script Blockly "%s" semble encore contenir un mot de passe, un jeton ou une clé en clair sous un bloc inséré par-dessus, également dans chaque sauvegarde. Retirez ce bloc, effacez le texte en dessous, remettez le bloc et enregistrez',
+        it: 'Lo script Blockly "%s" sembra contenere ancora una password, un token o una chiave in chiaro sotto un blocco inserito sopra, anche in ogni backup. Estrai quel blocco, cancella il testo sottostante, reinserisci il blocco e salva',
+        es: 'El script Blockly "%s" parece contener todavía una contraseña, un token o una clave en texto plano debajo de un bloque encajado encima, también en cada copia de seguridad. Saca ese bloque, borra el texto de debajo, vuelve a encajar el bloque y guarda',
+        pl: 'Skrypt Blockly "%s" prawdopodobnie nadal zawiera hasło, token lub klucz zapisany jawnym tekstem pod wstawionym na niego blokiem, także w każdej kopii zapasowej. Wyjmij ten blok, wyczyść tekst pod nim, wstaw blok ponownie i zapisz',
+        uk: 'Скрипт Blockly "%s", схоже, досі містить пароль, токен або ключ у відкритому вигляді під вставленим поверх блоком, він потрапляє і в кожну резервну копію. Витягніть цей блок, очистіть текст під ним, вставте блок назад і збережіть',
+        'zh-cn':
+            'Blockly 脚本"%s"似乎仍在被其他积木覆盖的积木中包含明文的密码、令牌或密钥，每个备份中也会有。请拔出上面的积木，清空下面的文本，重新插入积木并保存',
+    },
 } satisfies Record<string, Texts>;
 
 const SCRIPT_TEXTS: Record<ScriptProblemKind, Texts> = {
@@ -551,6 +606,20 @@ export function healthFindings(input: HealthInput): HealthFinding[] {
                 link: scriptLink(script.id, tab),
             });
         }
+    }
+
+    for (const script of input.plainSecrets || []) {
+        // last, so that many of them do not cut off the others. The lines first: a covered block is reported when they are gone
+        const lines = script.lines.slice(0, MAX_LINES).join(', ') + (script.lines.length > MAX_LINES ? ', …' : '');
+        findings.push({
+            check: 'plainSecret',
+            severity: 'info',
+            lens: 'security',
+            subject: script.id,
+            title: TEXTS.plainSecretTitle,
+            message: fill(lines ? TEXTS.plainSecret : TEXTS.plainSecretHidden, script.name, lines),
+            link: scriptLink(script.id, tab),
+        });
     }
 
     return findings.slice(0, MAX_HEALTH_FINDINGS);

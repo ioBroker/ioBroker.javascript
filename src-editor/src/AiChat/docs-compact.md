@@ -275,6 +275,19 @@ Read history data. Options: `{id, start, end, aggregate, count, timeout}`.
 `aggregate`: 'none', 'minmax', 'max', 'min', 'average', 'total', 'count', 'm4'.
 If instance omitted, uses system default. `callback(err, result, options, instance)`.
 
+## getForecast(id, [window])
+Read a forecast (PV power, energy price, ...) from a state with the role `json.forecast`. Returns a promise.
+Window: `{start, end}`, Date or ms, default from now to the end of the forecast.
+Result: `{status: 'ok'|'incomplete'|'empty', expired, issuedAt, expiresAt, unit, points: [{start, end, value}]}`.
+Rejects with an error with `code` ('notFound', 'noForecast', 'noPermission', ...).
+
+## getForecastEnergy(forecast, {start, end}, [options])
+Energy in a window from a forecast in W/kW/MW/Wh/kWh/MWh: `{value, unit}`, `null` if expired or not covered.
+
+## findForecastWindow(forecast, options)
+Best continuous window. Options: `{duration (ms), find: 'max'|'min', start, end, allowExpired}`.
+Returns `{start, end, value}` or `null`.
+
 ## runScript(scriptName, [callback])
 Start or restart a script by name.
 

@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Autocomplete, Button, Checkbox, FormControlLabel, IconButton, Paper, TextField } from '@mui/material';
+import {
+    Autocomplete,
+    Button,
+    Checkbox,
+    FormControlLabel,
+    IconButton,
+    Paper,
+    TextField,
+    Typography,
+} from '@mui/material';
 import { Add as IconAdd, Delete as IconDelete, MoreHoriz as IconSelect } from '@mui/icons-material';
 import {
     DialogSelectID,
@@ -10,7 +19,14 @@ import {
     type ThemeType,
 } from '@iobroker/gui-components';
 
-import { formatValue, isInstanceCondition, parseNumber, parseValue, type ReadyCondition } from '../startCondition';
+import {
+    formatValue,
+    getScheduledInstances,
+    isInstanceCondition,
+    parseNumber,
+    parseValue,
+    type ReadyCondition,
+} from '../startCondition';
 
 /** A condition while it is edited: the fields keep what the user types */
 export interface ConditionRow {
@@ -148,6 +164,8 @@ interface ReadyConditionsProps extends ConditionContext {
 /** The list of conditions for instances and states: of the start condition of a script and of a pause */
 const ReadyConditions: React.FC<ReadyConditionsProps> = ({ rows, onRows, socket, theme, themeName, themeType }) => {
     const [instances, setInstances] = useState<string[]>([]);
+    /** The instances that are started by a schedule */
+    const [scheduled, setScheduled] = useState<string[]>([]);
     /** The key of the row an ID is selected for */
     const [selectFor, setSelectFor] = useState<number | null>(null);
 
@@ -158,6 +176,7 @@ const ReadyConditions: React.FC<ReadyConditionsProps> = ({ rows, onRows, socket,
             .then(list => {
                 if (mounted) {
                     setInstances(list.map(obj => obj._id.replace(/^system\.adapter\./, '')).sort());
+                    setScheduled(getScheduledInstances(list));
                 }
             })
             .catch((e: unknown) => console.warn(`Cannot read instances: ${e as Error}`));
@@ -210,8 +229,17 @@ const ReadyConditions: React.FC<ReadyConditionsProps> = ({ rows, onRows, socket,
                                 />
                             )}
                         />
-                        {renderCheckbox(I18n.t('startCondition_mustBeConnected'), row.connected, connected =>
-                            update(row.key, { connected }),
+                        {scheduled.includes(row.instance.trim()) ? (
+                            <Typography
+                                variant="caption"
+                                style={{ width: '100%' }}
+                            >
+                                {I18n.t('startCondition_scheduled')}
+                            </Typography>
+                        ) : (
+                            renderCheckbox(I18n.t('startCondition_mustBeConnected'), row.connected, connected =>
+                                update(row.key, { connected }),
+                            )
                         )}
                     </div>
                 ) : (

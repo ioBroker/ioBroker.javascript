@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     describeWaiting,
     formatValue,
+    getScheduledInstances,
     getStartCondition,
     parseNumber,
     parseValue,
@@ -22,6 +23,16 @@ describe('start condition of a script', () => {
         expect(getStartCondition({ startCondition: { all: [] } })).toBeNull();
         const startCondition = { all: [{ instance: 'modbus.0' }] };
         expect(getStartCondition({ startCondition })).toBe(startCondition);
+    });
+
+    it('knows the instances that are started by a schedule', () => {
+        expect(
+            getScheduledInstances([
+                { _id: 'system.adapter.dwd.0', common: { mode: 'schedule' } },
+                { _id: 'system.adapter.modbus.0', common: { mode: 'daemon' } },
+                { _id: 'system.adapter.broken.0' },
+            ]),
+        ).toEqual(['dwd.0']);
     });
 
     it('reads what the adapter tells about the waiting scripts, and nothing from a broken state', () => {

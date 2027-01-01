@@ -51,6 +51,18 @@ export function isInstanceCondition(condition: ReadyCondition): condition is Ins
     return typeof (condition as InstanceCondition).instance === 'string';
 }
 
+/**
+ * The instances that are started by a schedule: they do not run in between, so the adapter only asks whether they
+ * are enabled
+ *
+ * @param instances the objects of the instances
+ */
+export function getScheduledInstances(instances: { _id: string; common?: { mode?: string } }[]): string[] {
+    return instances
+        .filter(obj => obj.common?.mode === 'schedule')
+        .map(obj => obj._id.replace(/^system\.adapter\./, ''));
+}
+
 /** The start condition of a script, or null if it starts at once */
 export function getStartCondition(common: unknown): StartCondition | null {
     const condition = (common as { startCondition?: Partial<StartCondition> | null } | null | undefined)

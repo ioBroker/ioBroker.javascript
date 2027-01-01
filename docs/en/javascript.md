@@ -71,6 +71,9 @@
     - [offFile](#offFile)
     - [onStop](#onstop)
     - [getHistory](#gethistory)
+    - [getForecast](#getforecast)
+    - [getForecastEnergy](#getforecastenergy)
+    - [findForecastWindow](#findforecastwindow)
     - [runScript](#runscript)
     - [runScriptAsync](#runScriptAsync)
     - [startScript](#startscript)
@@ -1762,6 +1765,82 @@ getHistory({
 
 **Note: ** of course, history must be first enabled for selected ID in admin.
 
+### getForecast
+```js
+const forecast = await getForecast(id, { start, end });
+```
+
+Reads a forecast: values of the future, e.g. the expected PV power or the energy prices of tomorrow. The adapter that makes
+the forecast stores it in a state with the role `json.forecast`. The format is the same for all adapters and is described
+[here](https://github.com/ioBroker/adapter-core#forecasts).
+
+`start` and `end` are a `Date` or a time in ms. Without them, you get everything from now to the end of the forecast.
+
+```js
+const HOUR = 3600000;
+
+schedule('0 * * * *', async () => {
+    try {
+        const forecast = await getForecast('pv.0.forecast.power');
+
+        // The two hours with the most power
+        const best = findForecastWindow(forecast, { duration: 2 * HOUR, find: 'max' });
+        if (best) {
+            log(`Best time from ${formatDate(best.start, 'hh:mm')}, ${Math.round(best.value)} ${forecast.unit}`);
+        }
+
+        // The energy of the next three hours
+        const energy = getForecastEnergy(forecast, { start: Date.now(), end: Date.now() + 3 * HOUR });
+        if (energy) {
+            log(`Expected in the next three hours: ${Math.round(energy.value)} ${energy.unit}`);
+        }
+    } catch (e) {
+        log(`No forecast: ${e.message}`, 'warn');
+    }
+});
+```
+
+The result:
+
+| Attribute   | Meaning                                                                                                                                          |
+|-------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| `points`    | All intervals that overlap with the window: `{ start, end, value }`. `value` applies from `start` to before `end`                                 |
+| `unit`      | Unit of the values, e.g. `W`. The value of an energy (Wh, kWh) is the amount in the interval, every other value is the mean                       |
+| `status`    | `ok`: the window is completely covered, `incomplete`: there is a gap or the forecast is too short, `empty`: no values in the window               |
+| `expired`   | `true`: the forecast is too old. Do not switch anything by it                                                                                     |
+| `issuedAt`  | When the forecast was made                                                                                                                       |
+| `expiresAt` | From this time on it must not be used anymore                                                                                                    |
+
+All times are UTC in ms. If the forecast cannot be read, the promise is rejected. The attribute `code` of the error is
+`notFound` (no such state, or no value yet), `noForecast` (the state contains something else), `unsupportedVersion`,
+`noPermission` or `invalid` (e.g. the end is before the start).
+
+To react to a new forecast, subscribe to the state as usual: `on({ id: 'pv.0.forecast.power', change: 'any' }, ...)`.
+
+### getForecastEnergy
+```js
+const energy = getForecastEnergy(forecast, { start, end }); // e.g. { value: 2500, unit: 'Wh' }
+```
+
+Calculates the energy in a window from a forecast in W, kW, MW, Wh, kWh or MWh. Intervals that are only partly in the window
+count with this part. Returns `null` if the forecast is expired or does not cover the whole window - a gap never counts as 0.
+With another unit an error is thrown.
+
+With `getForecastEnergy(forecast, { start, end }, { allowExpired: true })` an expired forecast is used, too.
+
+The window must be within the one you requested with `getForecast`.
+
+### findForecastWindow
+```js
+const best = findForecastWindow(forecast, { duration: 2 * 3600000, find: 'max' });
+```
+
+Finds the best continuous window: `find: 'max'` for the highest values (e.g. PV power), `find: 'min'` for the lowest (e.g.
+price). `duration` is the length in ms. With `start` and `end` (`Date` or ms) you limit the search; by default, it starts now.
+
+Returns `{ start, end, value }`, `value` is the mean in the window (for an energy the amount). Of equal windows the earliest
+one wins. Returns `null` if the forecast is expired or no window is completely covered. `allowExpired: true` works here, too.
+
 ### runScript
 ```js
 runScript('scriptName', () => {
@@ -1896,7 +1975,7 @@ await resumeScript('script.js.common.Garage');
 isScriptActive('scriptName');
 ```
 
-Returns if a script enabled or disabled. Please note that that does not give back if the script is now running or not.
+Returns if a script enabled or disabled. Please note that this does not give back if the script is now running or not.
 The script can be finished, but still activated.
 
 It is not a function. It is a variable with javascript instance, that is visible in script's scope.
@@ -1941,7 +2020,7 @@ try {
 
 All conditions in `all` must be met at the same time:
 
-- `{ instance: 'modbus.0' }` - the instance runs and is connected (`modbus.0.info.connection`). Some instances have no such state; then nothing can tell whether they are connected, and the condition is never met. Use `connected: false` if it is enough that the instance runs, or one of its states as condition.
+- `{ instance: 'modbus.0' }` - the instance runs and is connected (`modbus.0.info.connection`). Some instances have no such state; then nothing can tell whether they are connected, and the condition is never met. Use `connected: false` if it is enough that the instance runs, or one of its states as condition. An instance that is started by a schedule, e.g. `dwd.0`, does not run in between; for it the condition is met if the instance is enabled. If the script needs new values of it, use one of its states with `maxAgeMs` as condition.
 - `{ id: 'alias.0.battery.soc' }` - the state has a value. `0`, `false` and an empty text are values, `null` is not. More can be asked for:
     - `ack` - `true`: the value is confirmed by the device, `false`: it is a command
     - `q` - the quality, `0` is good
@@ -2364,6 +2443,14 @@ Blockly has a **credential** block for the same purpose - see the
 
 The access can be switched off with the instance option **Allow scripts to read the credentials**.
 `SECRETS` is then empty and a warning is written to the log.
+
+The code editor marks what seems to be a password, token or key in plain text. If there is a credential with the
+same value or a similar name, e.g. `Mqtt` for the variable `mqttPassword`, the hint names it, and the quick fix
+(`Ctrl+.`) puts `SECRETS.Mqtt.password` in place of the text. The Blockly editor shows a warning on the block, also if
+the text is covered by another block.
+
+The instance compares the values, so it must be running. It never sends a value, and names only credentials that the
+user may read (js-controller 7.2.5 or newer).
 
 **Note:** this requires js-controller 7.2 or newer.
 

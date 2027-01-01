@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Mirror = exports.ACCESS_TIMEOUT_MS = exports.FILE_CHANGE_DEBOUNCE_MS = void 0;
+exports.Mirror = exports.ACCESS_TIMEOUT_MS = exports.NULL_RETRY_COUNT = exports.NULL_RETRY_DELAY_MS = exports.FILE_CHANGE_DEBOUNCE_MS = void 0;
 exports.mirrorInstanceNumber = mirrorInstanceNumber;
+exports.isOnlyGeneratedCodeChanged = isOnlyGeneratedCodeChanged;
 const node_fs_1 = require("node:fs");
 const promises_1 = require("node:fs/promises");
 const node_path_1 = require("node:path");
@@ -14,6 +15,15 @@ const MODE_0777 = 511;
  * update of the script and one restart (#2467).
  */
 exports.FILE_CHANGE_DEBOUNCE_MS = 300;
+/**
+ * A file that is still being copied (e.g. via SMB) can already have its final size while its content is null
+ * characters. Such a file is not taken over but read again after this time (#2620).
+ */
+exports.NULL_RETRY_DELAY_MS = 1000;
+/** How often a file with null characters is read again before the mirror gives up until its next event */
+exports.NULL_RETRY_COUNT = 30;
+/** The scripts whose code is generated from blocks; the blocks are in the last line of the source */
+const VISUAL_TYPES = ['Blockly', 'Rules', 'FBD'];
 /** How long `getProblem()` waits for the mirror directory: the stat of an unmounted network share may hang */
 exports.ACCESS_TIMEOUT_MS = 2000;
 /**
@@ -49,6 +59,34 @@ function mirrorInstanceNumber(value) {
     const match = typeof value === 'string' ? value.trim().match(/(?:^|\.)(\d+)$/) : null;
     return match ? parseInt(match[1], 10) : 0;
 }
+/**
+ * Splits the source of a script that is made in a visual editor (Blockly, Rules, function blocks) into its
+ * generated code and the last line, a comment with the blocks.
+ *
+ * @param source the source of the script
+ * @returns both parts, or `null` if there is no such comment
+ */
+function splitVisualSource(source) {
+    const lines = (source || '').replace(/\r\n?/g, '\n').trimEnd().split('\n');
+    const blocks = lines.pop() || '';
+    return blocks.startsWith('//') ? { code: lines.join('\n').trim(), blocks } : null;
+}
+/**
+ * Whether only the generated code of a visual script differs, but not its blocks. The script runs with the new code
+ * then, but the editor still shows the old blocks and generates the old code from them (#1959).
+ *
+ * @param engineType the type of the script
+ * @param oldSource the source before the change
+ * @param newSource the source after it
+ */
+function isOnlyGeneratedCodeChanged(engineType, oldSource, newSource) {
+    if (!VISUAL_TYPES.includes(engineType)) {
+        return false;
+    }
+    const before = splitVisualSource(oldSource);
+    const after = splitVisualSource(newSource);
+    return !!before && !!after && before.blocks === after.blocks && before.code !== after.code;
+}
 class Mirror {
     adapter;
     diskRoot;
@@ -58,6 +96,10 @@ class Mirror {
     watchedFolder = {};
     watchedLinks = [];
     changeTimers = {};
+    /** The files with null characters that are read again, with the number of retries so far */
+    nullRetries = {};
+    /** The IDs of the files and folders that scanDisk() found but could not read: their files are not overwritten */
+    unreadable = new Set();
     diskList;
     dbList = {};
     ready = false;
@@ -111,24 +153,31 @@ class Mirror {
             this.ready = true;
             // monitor all folders
             this.watchFolders(this.diskRoot);
+            // the files that sync() skipped
+            for (const file of Object.keys(this.nullRetries)) {
+                this._retryNullFile(file, this._fileName2scriptId(file));
+            }
         }));
     }
     watchFolders(root_) {
         root_ = root_.endsWith('/') ? root_ : `${root_}/`;
         // ignore all .xxx folders, like ".git", ".idea", so users may not have scripts starting with "."
+        let files;
         try {
-            const files = (0, node_fs_1.readdirSync)(root_).filter(name => !name.startsWith('.'));
-            files.forEach(file => {
-                const name = (0, node_path_1.join)(root_, file).replace(/\\/g, '/');
-                const stat = (0, node_fs_1.statSync)(name);
-                if (stat.isDirectory()) {
+            files = (0, node_fs_1.readdirSync)(root_).filter(name => !name.startsWith('.'));
+        }
+        catch (err) {
+            this.watchErrors[root_] = String(err);
+            return this.log.warn(`Error while trying to watch folder ${root_}: ${err}`);
+        }
+        for (const file of files) {
+            const name = (0, node_path_1.join)(root_, file).replace(/\\/g, '/');
+            // the folder is watched also if one of its entries cannot be, e.g. a broken link
+            try {
+                if ((0, node_fs_1.statSync)(name).isDirectory()) {
                     this.watchFolders(name);
                 }
-                else {
-                    const lstat = (0, node_fs_1.lstatSync)(name);
-                    if (!lstat.isSymbolicLink()) {
-                        return;
-                    }
+                else if ((0, node_fs_1.lstatSync)(name).isSymbolicLink()) {
                     const linkTarget = (0, node_fs_1.realpathSync)(name);
                     this.log.info(`Watch symlinked file ${name} -> ${linkTarget}`);
                     this.watchedLinks.push((0, node_fs_1.watch)(linkTarget, (eventType /*, _filename*/) => {
@@ -137,11 +186,10 @@ class Mirror {
                         this.onFileChange(eventType, name);
                     }));
                 }
-            });
-        }
-        catch (err) {
-            this.watchErrors[root_] = String(err);
-            return this.log.warn(`Error while trying to watch folder ${root_}: ${err}`);
+            }
+            catch (err) {
+                this.log.warn(`Error while trying to watch ${name}: ${err}`);
+            }
         }
         delete this.watchErrors[root_];
         if (!this.watchedFolder[root_]) {
@@ -310,6 +358,8 @@ class Mirror {
         const dirDB = Mirror._getDbPath(pathDB);
         const files = this._getFilesInPath(dirDisk);
         const objects = this._getObjectsInPath(dirDB);
+        // the files that scanDisk() left out because of null characters
+        const nullIds = Object.keys(this.nullRetries).map(file => this._fileName2scriptId(file));
         for (let o = objects.length - 1; o >= 0; o--) {
             // if folder
             if (this.dbList[`${dirDB}.${objects[o]}`] && this.dbList[`${dirDB}.${objects[o]}`].type === 'channel') {
@@ -329,17 +379,27 @@ class Mirror {
                         if (!this.diskList[id]) {
                             continue;
                         }
-                        if (!this.dbList[id].ts ||
-                            (this.dbList[id].ts > this.diskList[id].ts &&
-                                this.dbList[id].ts - this.diskList[id].ts > 2000)) {
+                        // A script that an older version filled with null characters (#2620): scanDisk() lists only
+                        // files without them, so the file is the good copy, even if it is older than the script
+                        const isDbCorrupted = !!this.dbList[id].common.source?.includes('\0');
+                        if (!isDbCorrupted &&
+                            (!this.dbList[id].ts ||
+                                (this.dbList[id].ts > this.diskList[id].ts &&
+                                    this.dbList[id].ts - this.diskList[id].ts > 2000))) {
                             // copy text to file
                             this.dbList[id].ts = Date.now();
                             this.diskList[id].source = this.dbList[id].common.source;
                             this.log.debug(`Update disk with ${this.diskList[id].name}`);
                             this._writeFile(id);
                         }
-                        else if (this.dbList[id].ts && this.diskList[id].ts - this.dbList[id].ts > 2000) {
+                        else if (isDbCorrupted ||
+                            // The file is also newer after the mirror itself wrote it. Writing the same source back
+                            // would restart the script (#2638)
+                            (this.dbList[id].ts &&
+                                this.diskList[id].ts - this.dbList[id].ts > 2000 &&
+                                this.dbList[id].common.source !== this.diskList[id].source)) {
                             // copy file to DB
+                            this._warnAboutGeneratedCode(id, this.diskList[id].name, this.diskList[id].source);
                             this.dbList[id].common.source = this.diskList[id].source;
                             this.dbList[id].ts = this.diskList[id].ts;
                             this.dbList[id].from = this.from;
@@ -355,6 +415,10 @@ class Mirror {
         }
         // go through objects, that does not exist on disk
         for (let o = objects.length - 1; o >= 0; o--) {
+            if (nullIds.includes(`${dirDB}.${objects[o]}`) || this._isUnreadable(`${dirDB}.${objects[o]}`)) {
+                // the file is there, but still has null characters or could not be read
+                continue;
+            }
             const fileName = this._scriptId2FileName(`${dirDB}.${objects[o]}`, this.dbList[`${dirDB}.${objects[o]}`].common.engineType);
             this.log.info(`Created script file on disk ${fileName}`);
             const f = `script.js.${fileName
@@ -408,6 +472,28 @@ class Mirror {
             parts.shift();
         }
         return `script.js.${parts.join('.')}`;
+    }
+    /**
+     * Whether the file of a script may be on disk with a content that the mirror does not know
+     *
+     * @param id the ID of the script
+     */
+    _isUnreadable(id) {
+        for (const one of this.unreadable) {
+            if (id === one || id.startsWith(`${one}.`)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    /**
+     * Remembers a file or folder that could not be read
+     *
+     * @param path the file or folder
+     */
+    _setUnreadable(path) {
+        // the mirror directory itself results in "script.js."
+        this.unreadable.add(this._fileName2scriptId(path).replace(/\.$/, ''));
     }
     removeScriptsInFolder(folder) {
         // Deleting a folder on disk is meant to delete its scripts in the database - that is what
@@ -519,6 +605,7 @@ class Mirror {
         if (this.changeTimers[file]) {
             clearTimeout(this.changeTimers[file]);
         }
+        delete this.nullRetries[file];
         this.changeTimers[file] = setTimeout(() => {
             delete this.changeTimers[file];
             this._processFileChange(file, id);
@@ -568,6 +655,11 @@ class Mirror {
             this.log.error(`Cannot read file ${file}: ${err}`);
             return;
         }
+        if (content?.source.includes('\0')) {
+            this._retryNullFile(file, id);
+            return;
+        }
+        delete this.nullRetries[file];
         if (!content) {
             // gone for good, not only for a moment
             this._processFileDelete(id, file);
@@ -579,6 +671,7 @@ class Mirror {
             this.diskList[id] = { ts, source, name: file };
             if (this.dbList[id]) {
                 if (this.dbList[id].common.source !== source) {
+                    this._warnAboutGeneratedCode(id, file, source);
                     this.dbList[id].common.source = source;
                     this.dbList[id].ts = ts;
                     this.log.debug(`Update script ${id} in DB`);
@@ -625,6 +718,41 @@ class Mirror {
             this.log.error(`Cannot take over file ${file}: ${err}`);
         }
         this.adapter.setForeignState(this.lastSyncID, Date.now(), true);
+    }
+    /**
+     * Tells the user that a change of a file is not in the blocks of its script. Call it before the source is taken
+     * over.
+     *
+     * @param id the ID of the script
+     * @param file its changed file
+     * @param source the new source
+     */
+    _warnAboutGeneratedCode(id, file, source) {
+        const { engineType, source: oldSource } = this.dbList[id].common;
+        if (isOnlyGeneratedCodeChanged(engineType, oldSource, source)) {
+            this.log.warn(`In file ${file} only the generated code of the ${engineType} script ${id} was changed, but not its blocks. The script runs with the new code, but the editor still shows the old blocks, and saving the script there undoes the change. Please change the blocks in the editor`);
+        }
+    }
+    /**
+     * Reads a file with null characters again later, at most NULL_RETRY_COUNT times. The next event of the file
+     * replaces the timer and starts the count anew.
+     *
+     * @param file the file with null characters
+     * @param id the ID of its script
+     */
+    _retryNullFile(file, id) {
+        const retries = this.nullRetries[file] || 0;
+        if (retries >= exports.NULL_RETRY_COUNT) {
+            delete this.nullRetries[file];
+            this.log.warn(`File ${file} contains null characters and was not taken over`);
+            return;
+        }
+        this.nullRetries[file] = retries + 1;
+        this.log.debug(`File ${file} contains null characters, read it again (${retries + 1}/${exports.NULL_RETRY_COUNT})`);
+        this.changeTimers[file] = setTimeout(() => {
+            delete this.changeTimers[file];
+            this._processFileChange(file, id);
+        }, exports.NULL_RETRY_DELAY_MS);
     }
     /**
      * Deletes the script of a file that is gone.
@@ -741,7 +869,11 @@ class Mirror {
             // A script that became TypeScript or JavaScript (e.g. by a ZIP import) gets a file with the other extension
             const previousFile = this.diskList[id]?.name;
             const typeChanged = !!previousFile && (0, node_path_1.extname)(previousFile) !== (0, node_path_1.extname)(file);
-            if (sourceChanged || typeChanged || !this.diskList[id] || this.diskList[id].source !== obj.common.source) {
+            const differs = this.diskList[id]
+                ? this.diskList[id].source !== obj.common.source
+                : // e.g. only enabled: that is no reason to overwrite a file whose content is not known
+                    !this._isUnreadable(id);
+            if (sourceChanged || typeChanged || differs) {
                 this.log.debug(`${known ? 'Update' : 'Create'} ${file} on disk`);
                 this.diskList[id] = { ts: 0, source: obj.common.source, name: file };
                 if (this._writeFile(id) && typeChanged && (0, node_fs_1.existsSync)(previousFile)) {
@@ -761,28 +893,44 @@ class Mirror {
     scanDisk(dirPath, list) {
         dirPath = dirPath || this.diskRoot;
         list = list || {};
+        if (!dirPath || dirPath.startsWith('.') || !(0, node_fs_1.existsSync)(dirPath)) {
+            return list;
+        }
+        let files;
         try {
-            if (dirPath && !dirPath.startsWith('.') && (0, node_fs_1.existsSync)(dirPath)) {
-                const files = (0, node_fs_1.readdirSync)(dirPath).filter(name => !name.startsWith('.'));
-                for (const file of files) {
-                    const fullName = (0, node_path_1.join)(dirPath, file);
-                    const stats = (0, node_fs_1.statSync)(fullName);
-                    if (stats.isDirectory()) {
-                        this.scanDisk(fullName.replace(/\\/g, '/'), list);
-                    }
-                    else if (file.match(/\.js$|\.ts$/)) {
-                        const f = this._fileName2scriptId(fullName);
-                        list[f] = {
-                            ts: stats.mtime.getTime(),
-                            source: (0, node_fs_1.readFileSync)(fullName).toString(),
-                            name: fullName,
-                        };
-                    }
-                }
-            }
+            files = (0, node_fs_1.readdirSync)(dirPath).filter(name => !name.startsWith('.'));
         }
         catch (err) {
             this.log.error(`Error while checking files in directory ${dirPath}: ${err}`);
+            this._setUnreadable(dirPath);
+            return list;
+        }
+        for (const file of files) {
+            const fullName = (0, node_path_1.join)(dirPath, file);
+            // One entry that cannot be read, e.g. a broken link, must not hide the other files of the folder: sync()
+            // would take them for missing and overwrite them with the scripts of the DB
+            try {
+                if ((0, node_fs_1.statSync)(fullName).isDirectory()) {
+                    this.scanDisk(fullName.replace(/\\/g, '/'), list);
+                }
+                else if (file.match(/\.js$|\.ts$/)) {
+                    const content = Mirror._readScriptFile(fullName);
+                    if (!content) {
+                        // deleted meanwhile
+                        continue;
+                    }
+                    if (content.source.includes('\0')) {
+                        // still being copied: sync() leaves it alone, it is read again after the start (#2620)
+                        this.nullRetries[fullName.replace(/\\/g, '/')] = 0;
+                        continue;
+                    }
+                    list[this._fileName2scriptId(fullName)] = { ...content, name: fullName };
+                }
+            }
+            catch (err) {
+                this.log.error(`Cannot read ${fullName}: ${err}`);
+                this._setUnreadable(fullName);
+            }
         }
         return list;
     }

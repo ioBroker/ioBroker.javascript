@@ -102,11 +102,19 @@ import {
     healthFindings,
     type GlobalScriptProblem,
     type HealthFinding,
+    type HealthPlainSecrets,
     type HealthScript,
     type HealthScriptProblem,
     type MirrorProblem,
     type ScriptProblemKind,
 } from './lib/health';
+import {
+    findPlainSecretBlocks,
+    findPlainSecretRanges,
+    findPlainSecrets,
+    type PlainSecretBlock,
+    type PlainSecretRange,
+} from './lib/plainSecrets';
 import { RecipeCatalog, RECIPES_CACHE_FILE } from './lib/recipes';
 import {
     MAX_STATISTICS_DAYS,
@@ -194,9 +202,10 @@ const SCRIPT_CODE_MARKER = 'script.js.';
 // Name prefix of the ephemeral scripts started via the "execute" message, which have no `scriptEnabled` state
 const EXECUTE_SCRIPT_MARKER = `${SCRIPT_CODE_MARKER}__execute_`;
 
-let webstormDebug: string | undefined;
+/** After so many characters of sources searched for passwords, the instance does its other work first */
+const SOURCE_PAUSE = 1_000_000;
 
-const isCI = !!process.env.CI;
+let webstormDebug: string | undefined;
 
 // ambient declarations for typescript
 let tsAmbient: Record<string, string>;
@@ -410,11 +419,7 @@ const FBD_WATCH_TIMEOUT_MS = 30_000;
 const EDITOR_CHECK_INTERVAL_MS = 10_000;
 
 // compiler instance for global JS declarations. Built on the first compilation only - see LazyTsServer
-const jsDeclarationServer = new LazyTsServer(
-    jsDeclarationCompilerOptions,
-    isCI ? false : undefined,
-    TS_MEMORY_RELEASE_DELAY_MS,
-);
+const jsDeclarationServer = new LazyTsServer(jsDeclarationCompilerOptions, undefined, TS_MEMORY_RELEASE_DELAY_MS);
 /**
  * Stores the IDs of script objects whose change should be ignored because
  * the compiled source was just updated
@@ -544,6 +549,8 @@ class JavaScript extends Adapter {
     private readonly waitingScripts = new Map<string, WaitingScript>();
     /** Who waits for an update of a state, by the ID of the state, see `readinessHost` */
     private readonly readinessListeners = new Map<string, Set<(state: ioBroker.State | null) => void>>();
+    /** Who waits for a change of an instance, by the ID of its object, see `readinessHost` */
+    private readonly instanceListeners = new Map<string, Set<() => void>>();
     private waitingScriptsTimer: NodeJS.Timeout | null = null;
     /** Counts the attempts to start a script: only the last one may start it, see `prepareScript` */
     private readonly startAttempts = new Map<string, number>();
@@ -1104,6 +1111,11 @@ class JavaScript extends Adapter {
         const formerObj = this.objects[id];
 
         this.updateObjectContext(id, obj); // Update all Meta object data
+
+        // a listener may end itself or others while it is called
+        for (const listener of [...(this.instanceListeners.get(id) || [])]) {
+            listener();
+        }
 
         // for the alias object changes on the state objects, we need to manually update the
         // state cache value, because the new value is only published on the next change
@@ -1855,7 +1867,8 @@ class JavaScript extends Adapter {
 
     /**
      * What is wrong with the scripts of this instance now, for the system health of admin (`getHealth`): from what
-     * is known in memory, only the access to the mirror directory is looked at (with a time limit)
+     * is known in memory, only the access to the mirror directory is looked at (with a time limit) and the sources
+     * are searched for passwords
      *
      * @param request `{lang?}`: the language of the names of the scripts
      */
@@ -1865,6 +1878,13 @@ class JavaScript extends Adapter {
             return [];
         }
         const lang = request?.lang || this.language || 'en';
+        const nameOf = (id: string, obj: ioBroker.ScriptObject): string => {
+            const name = obj.common.name as ioBroker.StringOrTranslated | undefined;
+            return (
+                (name && typeof name === 'object' ? name[lang] || name.en : name) ||
+                id.substring(SCRIPT_CODE_MARKER.length)
+            );
+        };
         const engine = `system.adapter.${this.namespace}`;
         const scripts: HealthScript[] = [];
         const ids = new Set([...this.scriptProblems.keys(), ...this.nanDelayScripts, ...Object.keys(this.scripts)]);
@@ -1888,12 +1908,9 @@ class JavaScript extends Adapter {
             if (!problem && !nanDelay && !deprecated?.size) {
                 continue;
             }
-            const name = obj.common.name as ioBroker.StringOrTranslated | undefined;
             scripts.push({
                 id,
-                name:
-                    (name && typeof name === 'object' ? name[lang] || name.en : name) ||
-                    id.substring(SCRIPT_CODE_MARKER.length),
+                name: nameOf(id, obj),
                 running,
                 problem,
                 nanDelay,
@@ -1908,8 +1925,31 @@ class JavaScript extends Adapter {
             mirror = await this.mirror.getProblem();
         }
 
+        // also the scripts that are switched off and the global ones: every backup has them too
+        const plainSecrets: HealthPlainSecrets[] = [];
+        let read = 0;
+        for (const id of Object.keys(this.objects)) {
+            const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+            const source: unknown = obj?.type === 'script' && obj.common?.engine === engine && obj.common.source;
+            // the source of a protected script is encrypted
+            if (!obj || typeof source !== 'string' || (obj.native as { protected?: boolean } | undefined)?.protected) {
+                continue;
+            }
+            read += source.length;
+            if (read > SOURCE_PAUSE) {
+                // the scripts go first: on a slow host they would wait for a big search
+                read = 0;
+                await new Promise<void>(resolve => setImmediate(resolve));
+            }
+            const found = findPlainSecrets(source, obj.common.engineType);
+            if (found.lines.length || found.hidden) {
+                plainSecrets.push({ id, name: nameOf(id, obj), ...found });
+            }
+        }
+
         return healthFindings({
             scripts,
+            plainSecrets,
             globalScripts: this.globalScriptProblems,
             libraries: [...this.libraryProblems].map(([name, detail]) => ({ name, detail })),
             mirror,
@@ -2514,6 +2554,17 @@ class JavaScript extends Adapter {
                 break;
             }
 
+            case 'findPlainSecrets': {
+                // The script editor asks where passwords stand in plain text in the script that is being edited
+                if (obj.callback) {
+                    // `user` is not in the older `@iobroker/types` this adapter builds against
+                    void this.getPlainSecrets(obj.message, (obj as { user?: string }).user)
+                        .catch((err: unknown): { error: string } => ({ error: String(err) }))
+                        .then(answer => this.sendTo(obj.from, obj.command, answer, obj.callback));
+                }
+                break;
+            }
+
             case 'prettier': {
                 // Format the code with Prettier
                 if (obj.message && typeof obj.message.code === 'string') {
@@ -2719,9 +2770,30 @@ class JavaScript extends Adapter {
         const result = await onlyReadable(
             await statistics.query(days),
             user,
-            async id => !!(await this.getForeignObjectAsync(id, { user })),
+            async id => !!(await this.getForeignObjectAsync(id, { user: user as ioBroker.ObjectIDs.User | undefined })),
         );
         return { enabled: true, keepDays, ...result };
+    }
+
+    /**
+     * Where passwords, tokens and keys stand in plain text in a script, and which credentials hold the same value. The
+     * comparison is done here, so that no stored value gets to the browser.
+     *
+     * @param request the source of the script, or the XML of a Blockly script
+     * @param user who asks; undefined if the controller does not tell it
+     */
+    async getPlainSecrets(
+        request: { source?: unknown; xml?: unknown } | null | undefined,
+        user?: string,
+    ): Promise<{ secrets: PlainSecretRange[] } | { blocks: PlainSecretBlock[] }> {
+        // a match would tell a user without the rights that the guessed password is the stored one
+        const readable = await this.secretsManager.getReadable(user);
+        const findCredentials = (values: string[]): string[] => this.secretsManager.findValue(values, readable);
+        if (typeof request?.xml === 'string') {
+            return { blocks: findPlainSecretBlocks(request.xml, findCredentials) };
+        }
+        const source = typeof request?.source === 'string' ? request.source : '';
+        return { secrets: findPlainSecretRanges(source, findCredentials) };
     }
 
     logError(scriptName: string, msg: string, e: Error, offs?: number): void {
@@ -2871,7 +2943,7 @@ class JavaScript extends Adapter {
         await this.timeSchedule();
 
         // Store allowSelfSignedCerts on the context, so sandbox HTTP functions can use it
-        // without setting the global process.env.NODE_TLS_REJECT_UNAUTHORIZED (which affects all adapters in compact mode)
+        // without setting NODE_TLS_REJECT_UNAUTHORIZED in the environment of the process (which affects all adapters in compact mode)
         this.context.allowSelfSignedCerts = this.config.allowSelfSignedCerts;
 
         // In `manager` credential mode the configured AI credentials are subscribed, so a change in the
@@ -3479,6 +3551,27 @@ class JavaScript extends Adapter {
                     delete this.subscribedPatterns[id];
                     this.unsubscribeForeignStates(id);
                     delete this.states[id];
+                }
+            };
+        },
+        getInstance: instance => {
+            const obj = this.objects[`system.adapter.${instance}`] as ioBroker.InstanceObject | undefined;
+            return obj?.type === 'instance'
+                ? { enabled: !!obj.common?.enabled, scheduled: obj.common?.mode === 'schedule' }
+                : undefined;
+        },
+        watchInstance: (instance, callback) => {
+            const id = `system.adapter.${instance}`;
+            let listeners = this.instanceListeners.get(id);
+            if (!listeners) {
+                listeners = new Set();
+                this.instanceListeners.set(id, listeners);
+            }
+            listeners.add(callback);
+            return () => {
+                listeners.delete(callback);
+                if (!listeners.size && this.instanceListeners.get(id) === listeners) {
+                    this.instanceListeners.delete(id);
                 }
             };
         },
@@ -4597,7 +4690,8 @@ class JavaScript extends Adapter {
                 return true;
             }
         }
-        if (!this.scripts[name]) {
+        const script = this.scripts[name];
+        if (!script) {
             return false;
         }
 
@@ -4617,14 +4711,13 @@ class JavaScript extends Adapter {
             }
         }
 
-        this.releaseScriptResources(name);
+        // Otherwise another stopScript() was faster, and a new execution may already be registered under this name
+        if (this.scripts[name] === script) {
+            this.releaseScriptResources(name, script);
 
-        const script = this.scripts[name];
-        if (script) {
             // if callback for on stop
-            if (typeof this.scripts[name].onStopCb === 'function') {
-                this.scripts[name].onStopTimeout =
-                    parseInt(this.scripts[name].onStopTimeout as unknown as string, 10) || 1000;
+            if (typeof script.onStopCb === 'function') {
+                script.onStopTimeout = parseInt(script.onStopTimeout as unknown as string, 10) || 1000;
 
                 await new Promise(resolve => {
                     let timeout: NodeJS.Timeout | null = setTimeout(() => {
@@ -4632,10 +4725,10 @@ class JavaScript extends Adapter {
                             timeout = null;
                             resolve(true);
                         }
-                    }, this.scripts[name].onStopTimeout);
+                    }, script.onStopTimeout);
 
                     try {
-                        this.scripts[name].onStopCb(() => {
+                        script.onStopCb(() => {
                             if (timeout) {
                                 clearTimeout(timeout);
                                 timeout = null;
@@ -4653,7 +4746,7 @@ class JavaScript extends Adapter {
             // them too. From now on the sandbox refuses to start new ones for this script (#1756).
             script.stopped = true;
             if (this.scripts[name] === script) {
-                this.releaseScriptResources(name);
+                this.releaseScriptResources(name, script);
                 delete this.scripts[name];
             }
             return true;
@@ -4662,13 +4755,30 @@ class JavaScript extends Adapter {
     }
 
     /**
+     * Registers a new execution of a script. One that is still registered under this name is ended before:
+     * nobody could stop it anymore afterwards (#2618).
+     *
+     * @param name The ID of the script
+     * @param script The new execution
+     */
+    private registerScript(name: string, script: JsScript): void {
+        const former = this.scripts[name];
+        if (former) {
+            former.stopped = true;
+            this.releaseScriptResources(name, former);
+        }
+        this.scripts[name] = script;
+    }
+
+    /**
      * Releases what a script holds: its subscriptions, timers, intervals, delayed states, schedules, log
      * and message handlers and its temp directory. stopScript() calls it twice, before and after onStop(),
      * so it may be called again for what was added in between.
      *
      * @param name The ID of the script
+     * @param script The execution of the script to release
      */
-    private releaseScriptResources(name: string): void {
+    private releaseScriptResources(name: string, script: JsScript): void {
         if (this.messageBusHandlers[name]) {
             delete this.messageBusHandlers[name];
         }
@@ -4690,17 +4800,13 @@ class JavaScript extends Adapter {
             this.updateLogSubscriptions();
         }
 
-        if (!this.scripts[name]) {
-            return;
-        }
-
         // Remove from subscriptions
         this.context.isEnums = false;
         if (this.config.subscribe) {
             // check all subscribed IDs
-            Object.keys(this.scripts[name].subscribes).forEach(id => {
+            Object.keys(script.subscribes).forEach(id => {
                 if (this.subscribedPatterns[id]) {
-                    this.subscribedPatterns[id] -= this.scripts[name].subscribes[id];
+                    this.subscribedPatterns[id] -= script.subscribes[id];
                     if (this.subscribedPatterns[id] <= 0) {
                         this.unsubscribeForeignStates(id);
                         delete this.subscribedPatterns[id];
@@ -4734,9 +4840,9 @@ class JavaScript extends Adapter {
         }
 
         // check all subscribed files
-        Object.keys(this.scripts[name].subscribesFile).forEach(key => {
+        Object.keys(script.subscribesFile).forEach(key => {
             if (this.subscribedPatternsFile[key]) {
-                this.subscribedPatternsFile[key] -= this.scripts[name].subscribesFile[key];
+                this.subscribedPatternsFile[key] -= script.subscribesFile[key];
                 if (this.subscribedPatternsFile[key] <= 0) {
                     const [id, file] = key.split('$%$');
                     void this.unsubscribeForeignFiles(id, file);
@@ -4774,17 +4880,17 @@ class JavaScript extends Adapter {
         }
 
         // End all waitForReady()
-        for (const watcher of this.scripts[name].readyWatchers || []) {
+        for (const watcher of script.readyWatchers || []) {
             watcher.cancel();
         }
-        this.scripts[name].readyWatchers?.clear();
+        script.readyWatchers?.clear();
 
         // Stop all timeouts
-        for (const t of this.scripts[name].timeouts) {
+        for (const t of script.timeouts) {
             clearTimeout(t);
         }
         // Stop all intervals
-        for (const t of this.scripts[name].intervals) {
+        for (const t of script.intervals) {
             clearInterval(t);
         }
         // Stop all delayed states (setStateDelayed timers) – O(1) via reverse-index
@@ -4806,32 +4912,57 @@ class JavaScript extends Adapter {
             this.timersByScript.delete(name);
         }
         // Stop all scheduled jobs
-        for (let i = 0; i < this.scripts[name].schedules.length; i++) {
-            if (this.scripts[name].schedules[i]) {
-                const _name = this.scripts[name].schedules[i].name;
-                if (!this.mods.nodeSchedule.cancelJob(this.scripts[name].schedules[i])) {
+        for (let i = 0; i < script.schedules.length; i++) {
+            if (script.schedules[i]) {
+                const _name = script.schedules[i].name;
+                if (!this.mods.nodeSchedule.cancelJob(script.schedules[i])) {
                     this.log.error(`${name}: Error by canceling scheduled job "${_name}"`);
                 }
             }
         }
         // The jobs are canceled => an onStop callback must not see them anymore via getSchedules()
-        this.scripts[name].schedules = [];
+        script.schedules = [];
 
         // Stop all time wizards jobs
         if (this.context.scheduler) {
-            for (let i = 0; i < this.scripts[name].wizards.length; i++) {
-                if (this.scripts[name].wizards[i]) {
-                    this.context.scheduler.remove(this.scripts[name].wizards[i]);
+            for (let i = 0; i < script.wizards.length; i++) {
+                if (script.wizards[i]) {
+                    this.context.scheduler.remove(script.wizards[i]);
                 }
             }
         }
-        this.scripts[name].wizards = [];
+        script.wizards = [];
 
         // released: a second call must not count them again
-        this.scripts[name].subscribes = {};
-        this.scripts[name].subscribesFile = {};
-        this.scripts[name].timeouts.clear();
-        this.scripts[name].intervals.clear();
+        script.subscribes = {};
+        script.subscribesFile = {};
+        script.timeouts.clear();
+        script.intervals.clear();
+    }
+
+    /**
+     * Whether the script is enabled for this instance by its current object. The object a start works with
+     * may be older.
+     *
+     * @param id The ID of the script
+     */
+    private isScriptEnabled(id: string): boolean {
+        const obj = this.objects[id] as ioBroker.ScriptObject | undefined;
+        return (
+            obj?.type === 'script' && !!obj.common?.enabled && obj.common.engine === `system.adapter.${this.namespace}`
+        );
+    }
+
+    /**
+     * Begins a new attempt to start a script: all older ones, that still wait for something, end (see `prepareScript`)
+     *
+     * @param id The ID of the script
+     * @returns the number of the attempt
+     */
+    private nextStartAttempt(id: string): number {
+        const attempt = (this.startAttempts.get(id) || 0) + 1;
+        this.startAttempts.set(id, attempt);
+        return attempt;
     }
 
     /**
@@ -4839,17 +4970,21 @@ class JavaScript extends Adapter {
      *
      * @param obj the object of the script
      * @param waited set if the start condition of the script was waited for and is met now
+     * @param startAttempt the attempt this start belongs to, a new one if not given
      */
-    async prepareScript(obj: ioBroker.ScriptObject, waited?: WaitingScript): Promise<boolean> {
+    async prepareScript(obj: ioBroker.ScriptObject, waited?: WaitingScript, startAttempt?: number): Promise<boolean> {
         // A restart stops the script first: one that still runs must not be loaded a second time (#2561)
         if (obj?._id && obj.common?.enabled && this.scripts[obj._id]) {
             this.log.debug(`${obj._id}: script is already running, not started again`);
             return false;
         }
         const isPaused = (): boolean => !this.context.debugMode && this.pauses.has(obj._id);
-        const attempt = (this.startAttempts.get(obj?._id) || 0) + 1;
+        const attempt = startAttempt ?? (obj?._id ? this.nextStartAttempt(obj._id) : 0);
         if (obj?._id) {
-            this.startAttempts.set(obj._id, attempt);
+            if (this.startAttempts.get(obj._id) !== attempt) {
+                this.log.debug(`${obj._id}: was started again in the meantime, this older start ends`);
+                return false;
+            }
             if (obj.common?.enabled && obj.common.engine === `system.adapter.${this.namespace}` && isPaused()) {
                 this.log.debug(`${obj._id}: is paused, not started`);
                 return false;
@@ -4862,7 +4997,7 @@ class JavaScript extends Adapter {
             const id = obj._id;
             await this.debugStop();
             this.log.info(`${id}: Debugging was stopped, because started in normal mode`);
-            return this.prepareScript(obj);
+            return this.prepareScript(obj, undefined, attempt);
         }
 
         if (
@@ -4878,6 +5013,28 @@ class JavaScript extends Adapter {
                 return false;
             }
             const idActive = `scriptEnabled.${nameId}`;
+            // Paused, loaded again or disabled since this start began, or stopped since the start condition is met
+            const isOutdated = (): boolean => {
+                if (
+                    isPaused() ||
+                    this.startAttempts.get(name) !== attempt ||
+                    (!!waited && this.waitingScripts.get(name) !== waited)
+                ) {
+                    return true;
+                }
+                // stopScript() finds nothing to stop as long as the script is not registered (#2618)
+                if (!this.context.debugMode && !this.isScriptEnabled(name)) {
+                    this.log.debug(`${name}: was disabled in the meantime, not started`);
+                    if (this.objects[name]?.common?.engine === `system.adapter.${this.namespace}`) {
+                        void this.setState(idActive, false, true);
+                    }
+                    return true;
+                }
+                return false;
+            };
+            if (isOutdated()) {
+                return false;
+            }
             if (!this.config.subscribe) {
                 this.interimStateValues[idActive] = this.prepareStateObjectSimple(
                     `${this.namespace}.${idActive}`,
@@ -4886,19 +5043,14 @@ class JavaScript extends Adapter {
                 );
             }
             await this.setState(idActive, true, true);
+            if (isOutdated()) {
+                return false;
+            }
 
             const startCondition = (obj.common as { startCondition?: StartCondition | null }).startCondition;
             // The debugger starts the script at once
-            if (startCondition && !waited && !this.context.debugMode && !isPaused()) {
+            if (startCondition && !waited && !this.context.debugMode) {
                 return this.waitForStartCondition(obj, startCondition);
-            }
-            // Paused, stopped or loaded again since this start began, or since the start condition is met
-            const isOutdated = (): boolean =>
-                isPaused() ||
-                this.startAttempts.get(name) !== attempt ||
-                (!!waited && this.waitingScripts.get(name) !== waited);
-            if (isOutdated()) {
-                return false;
             }
 
             if (this.password && obj.native?.protected) {
@@ -4932,8 +5084,14 @@ class JavaScript extends Adapter {
                     return false;
                 }
                 createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
-                this.scripts[name] = createdScript;
-                this.execute(this.scripts[name], sourceFn, obj.common.engineType, obj.common.verbose, obj.common.debug);
+                this.registerScript(name, createdScript);
+                this.execute(
+                    this.scripts[name],
+                    sourceFn,
+                    obj.common.engineType as ScriptType,
+                    obj.common.verbose,
+                    obj.common.debug,
+                );
                 return true;
             }
 
@@ -5008,8 +5166,14 @@ class JavaScript extends Adapter {
                     return false;
                 }
                 createdScript.stateAccess = this.runtimeAccesses.start(name, obj.common.source);
-                this.scripts[name] = createdScript;
-                this.execute(this.scripts[name], name, obj.common.engineType, obj.common.verbose, obj.common.debug);
+                this.registerScript(name, createdScript);
+                this.execute(
+                    this.scripts[name],
+                    name,
+                    obj.common.engineType as ScriptType,
+                    obj.common.verbose,
+                    obj.common.debug,
+                );
                 return true;
             }
 
@@ -5036,6 +5200,8 @@ class JavaScript extends Adapter {
     }
 
     async loadScriptById(id: string): Promise<boolean> {
+        // Counted before the object is read: a start that began earlier has an older source and must not win (#2618)
+        const attempt = this.nextStartAttempt(id);
         let obj: ioBroker.ScriptObject | null | undefined;
         try {
             obj = (await this.getForeignObjectAsync(id)) as ioBroker.ScriptObject | null | undefined;
@@ -5045,14 +5211,17 @@ class JavaScript extends Adapter {
         if (!obj) {
             return false;
         }
-        return this.loadScript(obj);
+        return this.loadScript(obj, attempt);
     }
 
-    async loadScript(nameOrObject: ioBroker.ScriptObject): Promise<boolean> {
+    async loadScript(
+        nameOrObject: ioBroker.ScriptObject,
+        attempt = this.nextStartAttempt(nameOrObject._id),
+    ): Promise<boolean> {
         // create states for scripts
         await this.createActiveObject(nameOrObject._id, !!nameOrObject?.common?.enabled);
         await this.createProblemObject(nameOrObject._id);
-        return this.prepareScript(nameOrObject);
+        return this.prepareScript(nameOrObject, undefined, attempt);
     }
 
     getAstroEvent(
@@ -5366,10 +5535,6 @@ class JavaScript extends Adapter {
         if (!severity || severity === 'info') {
             severity = 'debug';
         } else if (severity === 'debug') {
-            // Don't spam build logs on Travis
-            if (isCI) {
-                return;
-            }
             severity = 'silly';
         }
 

@@ -161,3 +161,48 @@ messageTo({ instance: null, message: 'topic' }, { payload: true });
     // @ts-expect-error a pause needs options
     await pauseScript('script.js.garage');
 })();
+
+// #3789 of js-controller: read forecasts
+(async () => {
+    const forecast: iobJS.Forecast = await getForecast('pv.0.forecast.power');
+    await getForecast('pv.0.forecast.power', { start: new Date(), end: Date.now() + 3600000 });
+    log(`${forecast.status} ${forecast.expired} ${forecast.unit} ${forecast.points[0]?.value}`);
+    const energy = getForecastEnergy(forecast, { start: Date.now(), end: new Date() }, { allowExpired: true });
+    log(`${energy?.value} ${energy?.unit}`);
+    const best = findForecastWindow(forecast, { duration: 3600000, find: 'max', end: new Date() });
+    // @ts-expect-error there may be no such window
+    log(`${best.start}`);
+    // @ts-expect-error the await is missing
+    getForecastEnergy(getForecast('pv.0.forecast.power'), { start: 0, end: 1 });
+    // @ts-expect-error the window must be complete
+    getForecastEnergy(forecast, { start: 0 });
+    // @ts-expect-error only max and min
+    findForecastWindow(forecast, { duration: 3600000, find: 'best' });
+})();
+
+// #2567: a handler may return a value, nobody uses it
+(() => {
+    const count = (active: boolean): string[] => [String(active)];
+    const countAsync = async (): Promise<number> => 1;
+    on({ id: ['a', 'b'], change: 'ne' }, () => count(true));
+    on('a', obj => count(obj.state.val));
+    on('a', () => countAsync());
+    on('a', async () => count(true));
+    once('a', () => count(true));
+    subscribe('a', () => count(true));
+    onFile('vis.0', '*', true, (id, fileName, size, data) => data.length);
+    onObject('a', () => count(true));
+    schedule('* * * * *', () => count(true));
+    onMessage('topic', () => count(true));
+    onLog('error', () => count(true));
+    setState('a', 1, () => count(true));
+    existsState('a', () => count(true));
+    $('state[id=*]').each(id => count(!!id));
+    $('state[id=*]').on(() => count(true));
+    httpGet('http://localhost', () => count(true));
+    // the callback of the adapter can still be used in a function without a result
+    onStop(async (callback): Promise<void> => callback?.());
+    onMessage('topic', async (_data, callback): Promise<void> => callback(1));
+    // @ts-expect-error the parameters are still checked
+    on('a', (obj: string) => count(!!obj));
+})();
