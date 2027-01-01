@@ -3,7 +3,7 @@
     "AI settings description": "Für die KI-Codegenerierung lassen sich hier die API-Schlüssel der jeweiligen Anbieter hinterlegen. Nötig ist nur der Schlüssel des verwendeten Anbieters.",
     "Activate syntax help for these npm modules": "Syntaxhilfe für diese NPM-Module aktivieren",
     "Additional checks": "Zusätzliche Prüfungen",
-    "Additional npm modules": "Zusätzliche NPM-Module",
+    "Additional npm modules": "Zusätzliche npm-Module",
     "ai_system_hint": "Es gelten die KI-Einstellungen des Systems: Anbieter, API-Schlüssel und Modell werden einmal für alle Adapter in Admin unter Basiseinstellungen → KI eingerichtet. Ein Adapter ohne eigene Schlüssel nutzt sie ebenfalls.",
     "Allow scripts to read the credentials": "Skripten den Zugriff auf die Zugangsdaten erlauben",
     "Allow self-signed certificates for URL requests": "Selbstsignierte Zertifikate für URL-Anfragen erlauben",

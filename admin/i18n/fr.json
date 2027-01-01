@@ -80,7 +80,7 @@
     "default 100": "par défaut 100",
     "Reasoning effort": "Effort de raisonnement",
     "Only for OpenAI-compatible endpoints. Leave on \"Endpoint default\" unless the endpoint needs to be told.": "Uniquement pour les endpoints compatibles OpenAI. Laisser sur « Valeur par défaut de l'endpoint », sauf si l'endpoint a besoin d'une valeur explicite.",
-    "Endpoint default": "Valeur par défaut de l'endpoint",
+    "Endpoint default": "Valeur par défaut du point de terminaison",
     "Off (local models)": "Désactivé (modèles locaux)",
     "Minimal": "Minimal",
     "Low": "Faible",
