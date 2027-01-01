@@ -90,7 +90,7 @@
     "sendto_gethistory_day": "дней",
     "sendto_gethistory_tooltip": "Запрос информации из базы данных",
     "sendto_gethistory_help": "gethistory",
-    "System": "Системные",
+    "System": "Система",
     "debug": "debug output",
     "debug_tooltip": "Debug",
     "debug_help": "log---gives-out-the-message-into-log",
