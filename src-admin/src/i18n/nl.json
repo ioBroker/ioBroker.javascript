@@ -49,7 +49,7 @@
     "The history of every script is removed. The scripts themselves stay.": "De geschiedenis van elk script wordt verwijderd. De scripts zelf blijven behouden.",
     "This cannot be undone.": "Dit kan niet ongedaan worden gemaakt.",
     "Delete": "Verwijderen",
-    "Cancel": "Annuleren",
+    "Cancel": "Annuleer",
     "The instance is not running, so the history cannot be read.": "De instantie draait niet, daarom kan de geschiedenis niet worden gelezen.",
     "Reading the history...": "Geschiedenis wordt gelezen...",
     "No script history stored": "Geen scriptgeschiedenis opgeslagen",
