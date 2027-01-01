@@ -181,7 +181,7 @@ export function install(): void {
             this.setColour(Blockly.System.HUE);
 
             this.setTooltip(translate('global_var_tooltip'));
-            this.setHelpUrl(getHelp('global_var'));
+            this.setHelpUrl(getHelp('global_var_help'));
         },
     };
 

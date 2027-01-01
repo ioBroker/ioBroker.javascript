@@ -3,7 +3,7 @@
  *
  * Unlike the remaining legacy files this is a bundled ES module, so Blockly comes in typed and
  * directly from the npm package instead of through the `window.Blockly` global. Only the ioBroker
- * helpers still come from the global: `Blockly.Translate` is installed by `blocks_words.js`, which
+ * helpers still come from the global: `Blockly.Translate` is installed by `blocks_words.ts`, which
  * has not been converted yet.
  *
  * The registration happens in `install()` rather than at import time, so the load order stays
