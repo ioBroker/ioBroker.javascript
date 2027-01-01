@@ -27,7 +27,6 @@
     "Next sunrise": "下一个日出",
     "Next sunset": "下一个日落",
     "Local time": "当地时间",
-    "Available credentials": "可用凭据",
     "The credentials are managed in the admin under \"Basic settings\" -> \"Credentials\". A script reads them like this:": "凭据在管理界面的“基本设置”->“凭据”中管理。脚本这样读取它们：",
     "The access to the credentials is switched off, so SECRETS is empty.": "凭据访问已关闭，因此 SECRETS 为空。",
     "The instance is not running, so the credentials cannot be read.": "实例未运行，因此无法读取凭据。",
