@@ -4,7 +4,7 @@
     "recipe_step_choose": "Rezept wählen",
     "recipe_step_inputs": "Geräte zuordnen",
     "recipe_step_check": "Prüfen",
-    "recipe_search": "Suchen",
+    "recipe_search": "Suche",
     "recipe_reload": "Katalog neu laden",
     "recipe_catalog_error": "Der Rezeptkatalog konnte nicht geladen werden",
     "recipe_catalog_offline": "Keine Verbindung zum Katalog. Das sind die Rezepte vom %s.",
