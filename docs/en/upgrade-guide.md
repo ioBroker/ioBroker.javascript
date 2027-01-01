@@ -20,6 +20,8 @@ Any location needs to be writable by the "iobroker" user!
 
 An instance mirrors when its own settings have a mirror directory and "Instance, that do mirroring" selects this instance. All instances share the same scripts, so let only one instance mirror; with several hosts this decides on which host the files are. Up to v10.7.0 only `javascript.0` mirrored, whatever was selected there.
 
+The files of Blockly, Rules and function block scripts contain the generated code and, in the last line, the blocks. If you change only the code there, e.g. replace the ID of a device in all files, the script runs with the new code, but the editor still shows the old blocks, and saving the script in the editor undoes the change. The log warns about it. Change such scripts in the editor.
+
 The sync goes both ways, and that includes deletions: **when a folder disappears from the mirror directory, the scripts in it are deleted from the ioBroker database.**
 So anything else that writes there - a backup job, a cleanup task, a deployment - can remove your scripts. Only if the mirror directory as a whole becomes unreachable, e.g. because a share is not mounted, the scripts are kept and the directory is written again on the next start.
 

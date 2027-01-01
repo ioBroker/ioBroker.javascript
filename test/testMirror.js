@@ -394,6 +394,125 @@ describe('Mirror', () => {
      * Editors save a file in several steps, so one save fires several watcher events. Each of them used
      * to update the script in the DB and so restart it (#2467).
      */
+    describe('Only the generated code of a visual script was changed in its file (#1959)', () => {
+        const ID = 'script.js.common.Visual';
+        const blockly = (codeId, blocksId) =>
+            `on({ id: '${codeId}' }, () => {});\n//${Buffer.from(
+                encodeURIComponent(`<xml><field name="OID">${blocksId}</field></xml>`),
+            ).toString('base64')}`;
+        const rules = (codeId, blocksId) => `on({ id: '${codeId}' }, () => {});\n//{"triggers":[{"oid":"${blocksId}"}]}`;
+        const fbd = (codeId, blocksId) => `on({ id: '${codeId}' }, () => {});\n//#fbd:{"nodes":[{"oid":"${blocksId}"}]}`;
+
+        for (const [type, source] of [
+            ['Blockly', blockly],
+            ['Rules', rules],
+            ['FBD', fbd],
+        ]) {
+            it(`is noticed in a ${type} script`, () => {
+                const old = source('a.0.old', 'a.0.old');
+                const check = text => Mirror.isOnlyGeneratedCodeChanged(type, old, text);
+                assert.equal(check(source('a.0.new', 'a.0.old')), true, 'only the code');
+                assert.equal(check(`${source('a.0.new', 'a.0.old')}\n`), true, 'with a line break at the end');
+                assert.equal(check(source('a.0.new', 'a.0.new')), false, 'code and blocks');
+                assert.equal(check(old), false, 'nothing');
+                assert.equal(check(`${old.replace(/\n/g, '\r\n')}\r\n`), false, 'only the line breaks');
+                assert.equal(check('log("text")'), false, 'no blocks any more');
+            });
+        }
+
+        it('does not matter in a JavaScript', () => {
+            assert.equal(Mirror.isOnlyGeneratedCodeChanged('Javascript/js', 'a();\n// end', 'b();\n// end'), false);
+            assert.equal(Mirror.isOnlyGeneratedCodeChanged(undefined, 'a();\n// end', 'b();\n// end'), false);
+        });
+
+        describe('the log', () => {
+            let root;
+            let mirror;
+            let warnings;
+            let written;
+
+            beforeEach(() => {
+                root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-1959-'));
+                fs.mkdirSync(path.join(root, 'common'));
+                warnings = [];
+                written = {};
+            });
+
+            afterEach(() => {
+                mirror?.destroy();
+                fs.rmSync(root, { recursive: true, force: true });
+            });
+
+            const file = () => path.join(root, 'common', 'Visual.js').replace(/\\/g, '/');
+
+            /** Starts a mirror whose database has the script with the given source, changed long ago */
+            function start(source) {
+                const ts = Date.now() - 100000;
+                const rows = [
+                    { _id: 'script.js.common', type: 'channel', common: { name: 'common' }, native: {}, ts },
+                    {
+                        _id: ID,
+                        type: 'script',
+                        common: { name: 'Visual', source, engineType: 'Blockly', enabled: true },
+                        native: {},
+                        ts,
+                    },
+                ];
+                const noop = () => {};
+                mirror = new Mirror.Mirror({
+                    diskRoot: root,
+                    log: { log: noop, silly: noop, debug: noop, info: noop, error: noop, warn: t => warnings.push(t) },
+                    adapter: {
+                        namespace: 'javascript.0',
+                        getObjectView: (_design, search, _params, cb) =>
+                            cb(null, {
+                                rows: rows.filter(r => (r.type === 'channel') === (search === 'channel')).map(value => ({ id: value._id, value })),
+                            }),
+                        getForeignObject: (_id, cb) => cb(null, {}),
+                        getForeignState: (_id, cb) => cb(null, { val: 1 }),
+                        setForeignObject: (id, obj, cb) => {
+                            written[id] = obj.common.source;
+                            cb?.(null);
+                        },
+                        extendForeignObject: (id, obj) => (written[id] = obj.common.source),
+                        setForeignState: (_id, _val, _ack, cb) => cb?.(null),
+                    },
+                });
+            }
+
+            it('has one warning for a change at the start, and the code is taken over', () => {
+                const changed = blockly('a.0.new', 'a.0.old');
+                fs.writeFileSync(file(), changed);
+                start(blockly('a.0.old', 'a.0.old'));
+                assert.equal(written[ID], changed);
+                assert.equal(warnings.length, 1, warnings.join());
+                assert.ok(warnings[0].includes(ID));
+            });
+
+            it('has one warning for a change while the mirror runs, and none if the blocks changed too', async () => {
+                const old = blockly('a.0.old', 'a.0.old');
+                fs.writeFileSync(file(), old);
+                start(old);
+                mirror.destroy(); // only the events of the test
+                mirror.ready = true;
+
+                const changed = blockly('a.0.new', 'a.0.old');
+                fs.writeFileSync(file(), changed);
+                mirror.onFileChange('change', file());
+                await afterDebounce();
+                assert.equal(written[ID], changed);
+                assert.equal(warnings.length, 1, warnings.join());
+
+                const all = blockly('a.0.new', 'a.0.new');
+                fs.writeFileSync(file(), all);
+                mirror.onFileChange('change', file());
+                await afterDebounce();
+                assert.equal(written[ID], all);
+                assert.equal(warnings.length, 1, warnings.join());
+            });
+        });
+    });
+
     describe('One save leads to one update (#2467)', () => {
         let root = null;
         let mirror = null;
