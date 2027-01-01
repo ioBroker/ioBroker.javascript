@@ -42,6 +42,9 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 -->
 
 ## Changelog
+### **WORK IN PROGRESS**
+* (@GermanBluefox) The script mirror warns if only the generated code of a Blockly, Rules or function block script was changed in its file, but not its blocks: the editor still shows the old blocks (#1959)
+
 ### 10.12.0 (2026-12-31)
 * (@Claniel) Fixed: schedules of the wizard with "every N days", "every N weeks", "every N months" or "every N years" ran on every possible day or never. The interval is now counted from the start date (#1081)
 * (@GermanBluefox) Fixed: the editor reported an error for `on()` and other functions if the handler returned a value, e.g. `on(id, () => myFunction())` (#2567)

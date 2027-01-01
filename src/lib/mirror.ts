@@ -38,6 +38,9 @@ export const NULL_RETRY_DELAY_MS = 1000;
 /** How often a file with null characters is read again before the mirror gives up until its next event */
 export const NULL_RETRY_COUNT = 30;
 
+/** The scripts whose code is generated from blocks; the blocks are in the last line of the source */
+const VISUAL_TYPES: ScriptType[] = ['Blockly', 'Rules', 'FBD'];
+
 /** How long `getProblem()` waits for the mirror directory: the stat of an unmounted network share may hang */
 export const ACCESS_TIMEOUT_MS = 2000;
 
@@ -77,6 +80,40 @@ export function mirrorInstanceNumber(value: unknown): number {
     }
     const match = typeof value === 'string' ? value.trim().match(/(?:^|\.)(\d+)$/) : null;
     return match ? parseInt(match[1], 10) : 0;
+}
+
+/**
+ * Splits the source of a script that is made in a visual editor (Blockly, Rules, function blocks) into its
+ * generated code and the last line, a comment with the blocks.
+ *
+ * @param source the source of the script
+ * @returns both parts, or `null` if there is no such comment
+ */
+function splitVisualSource(source: string | undefined): { code: string; blocks: string } | null {
+    const lines = (source || '').replace(/\r\n?/g, '\n').trimEnd().split('\n');
+    const blocks = lines.pop() || '';
+    return blocks.startsWith('//') ? { code: lines.join('\n').trim(), blocks } : null;
+}
+
+/**
+ * Whether only the generated code of a visual script differs, but not its blocks. The script runs with the new code
+ * then, but the editor still shows the old blocks and generates the old code from them (#1959).
+ *
+ * @param engineType the type of the script
+ * @param oldSource the source before the change
+ * @param newSource the source after it
+ */
+export function isOnlyGeneratedCodeChanged(
+    engineType: string | undefined,
+    oldSource: string | undefined,
+    newSource: string | undefined,
+): boolean {
+    if (!VISUAL_TYPES.includes(engineType as ScriptType)) {
+        return false;
+    }
+    const before = splitVisualSource(oldSource);
+    const after = splitVisualSource(newSource);
+    return !!before && !!after && before.blocks === after.blocks && before.code !== after.code;
 }
 
 export class Mirror {
@@ -436,6 +473,7 @@ export class Mirror {
                                 this.dbList[id].common.source !== this.diskList[id].source)
                         ) {
                             // copy file to DB
+                            this._warnAboutGeneratedCode(id, this.diskList[id].name, this.diskList[id].source);
                             this.dbList[id].common.source = this.diskList[id].source;
                             this.dbList[id].ts = this.diskList[id].ts;
                             this.dbList[id].from = this.from;
@@ -723,6 +761,7 @@ export class Mirror {
 
             if (this.dbList[id]) {
                 if (this.dbList[id].common.source !== source) {
+                    this._warnAboutGeneratedCode(id, file, source);
                     this.dbList[id].common.source = source;
                     this.dbList[id].ts = ts;
                     this.log.debug(`Update script ${id} in DB`);
@@ -766,6 +805,23 @@ export class Mirror {
             this.log.error(`Cannot take over file ${file}: ${err as Error}`);
         }
         this.adapter.setForeignState(this.lastSyncID, Date.now(), true);
+    }
+
+    /**
+     * Tells the user that a change of a file is not in the blocks of its script. Call it before the source is taken
+     * over.
+     *
+     * @param id the ID of the script
+     * @param file its changed file
+     * @param source the new source
+     */
+    private _warnAboutGeneratedCode(id: string, file: string, source: string): void {
+        const { engineType, source: oldSource } = this.dbList[id].common;
+        if (isOnlyGeneratedCodeChanged(engineType, oldSource, source)) {
+            this.log.warn(
+                `In file ${file} only the generated code of the ${engineType} script ${id} was changed, but not its blocks. The script runs with the new code, but the editor still shows the old blocks, and saving the script there undoes the change. Please change the blocks in the editor`,
+            );
+        }
     }
 
     /**
