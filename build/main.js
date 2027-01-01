@@ -122,7 +122,6 @@ const EXECUTE_SCRIPT_MARKER = `${SCRIPT_CODE_MARKER}__execute_`;
 /** After so many characters of sources searched for passwords, the instance does its other work first */
 const SOURCE_PAUSE = 1_000_000;
 let webstormDebug;
-const isCI = !!process.env.CI;
 // ambient declarations for typescript
 let tsAmbient;
 // TypeScript's scripts are only recompiled if their source hash changes.
@@ -301,7 +300,7 @@ const FBD_WATCH_TIMEOUT_MS = 30_000;
 /** How often it is checked whether the editor has gone away */
 const EDITOR_CHECK_INTERVAL_MS = 10_000;
 // compiler instance for global JS declarations. Built on the first compilation only - see LazyTsServer
-const jsDeclarationServer = new lazyTsServer_1.LazyTsServer(typescriptSettings_1.jsDeclarationCompilerOptions, isCI ? false : undefined, TS_MEMORY_RELEASE_DELAY_MS);
+const jsDeclarationServer = new lazyTsServer_1.LazyTsServer(typescriptSettings_1.jsDeclarationCompilerOptions, undefined, TS_MEMORY_RELEASE_DELAY_MS);
 /**
  * Stores the IDs of script objects whose change should be ignored because
  * the compiled source was just updated
@@ -2456,7 +2455,7 @@ class JavaScript extends adapter_core_1.Adapter {
         await this.sunTimeSchedules();
         await this.timeSchedule();
         // Store allowSelfSignedCerts on the context, so sandbox HTTP functions can use it
-        // without setting the global process.env.NODE_TLS_REJECT_UNAUTHORIZED (which affects all adapters in compact mode)
+        // without setting NODE_TLS_REJECT_UNAUTHORIZED in the environment of the process (which affects all adapters in compact mode)
         this.context.allowSelfSignedCerts = this.config.allowSelfSignedCerts;
         // In `manager` credential mode the configured AI credentials are subscribed, so a change in the
         // central credential store counts without a restart
@@ -4712,10 +4711,6 @@ class JavaScript extends adapter_core_1.Adapter {
             severity = 'debug';
         }
         else if (severity === 'debug') {
-            // Don't spam build logs on Travis
-            if (isCI) {
-                return;
-            }
             severity = 'silly';
         }
         if (this?.log) {
