@@ -48,7 +48,7 @@
     "The history of every script is removed. The scripts themselves stay.": "Historia wszystkich skryptów zostanie usunięta. Same skrypty pozostaną.",
     "This cannot be undone.": "Tej operacji nie można cofnąć.",
     "Delete": "Usuń",
-    "Cancel": "Anulować",
+    "Cancel": "Anuluj",
     "The instance is not running, so the history cannot be read.": "Instancja nie działa, więc nie można odczytać historii.",
     "Reading the history...": "Odczytywanie historii...",
     "No script history stored": "Brak zapisanej historii skryptów",
