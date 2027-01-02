@@ -352,7 +352,7 @@
     "timeouts_clearinterval_tooltip": "Зупинити циклічне виконання",
     "timeouts_getinterval": "інтервал",
     "timeouts_getinterval_tooltip": "Таймер циклічного виконання (null, якщо його зупинено)",
-    "Trigger": "Тригер",
+    "Trigger": "Тригери",
     "trigger_in_trigger_warning": "Це може створити дуже багато тригерів",
     "false_connection_trigger_warning": "Це з’єднання недійсне (у більшості випадків)",
     "on_onchange": "змінено",

@@ -352,7 +352,7 @@
     "timeouts_clearinterval_tooltip": "Cyclische uitvoering stoppen",
     "timeouts_getinterval": "interval",
     "timeouts_getinterval_tooltip": "Timer van de cyclische uitvoering (null als die gestopt is)",
-    "Trigger": "Trigger",
+    "Trigger": "Triggers",
     "trigger_in_trigger_warning": "Dit kan zeer veel triggers aanmaken",
     "false_connection_trigger_warning": "Deze verbinding is ongeldig (in de meeste gevallen)",
     "on_onchange": "is gewijzigd",

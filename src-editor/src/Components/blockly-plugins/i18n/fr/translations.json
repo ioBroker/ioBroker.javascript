@@ -352,7 +352,7 @@
     "timeouts_clearinterval_tooltip": "Arrêter l'exécution cyclique",
     "timeouts_getinterval": "intervalle",
     "timeouts_getinterval_tooltip": "Minuterie de l'exécution cyclique (null si elle est arrêtée)",
-    "Trigger": "Déclencheur",
+    "Trigger": "Déclencheurs",
     "trigger_in_trigger_warning": "Cela peut créer un très grand nombre de déclencheurs",
     "false_connection_trigger_warning": "Cette liaison n'est pas valide (dans la plupart des cas)",
     "on_onchange": "a été modifié",

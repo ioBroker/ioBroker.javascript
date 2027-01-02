@@ -352,7 +352,7 @@
     "timeouts_clearinterval_tooltip": "Parar a execução cíclica",
     "timeouts_getinterval": "intervalo",
     "timeouts_getinterval_tooltip": "Temporizador da execução cíclica (null se estiver parada)",
-    "Trigger": "Gatilho",
+    "Trigger": "Gatilhos",
     "trigger_in_trigger_warning": "Isto pode criar muitos gatilhos",
     "false_connection_trigger_warning": "Esta conexão não é válida (na maioria dos casos)",
     "on_onchange": "foi alterado",
