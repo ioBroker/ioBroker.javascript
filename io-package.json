@@ -182,6 +182,13 @@
       }
     ],
     "type": "logic",
+    "redundancy": {
+      "supportedModes": [
+        "cold",
+        "warm"
+      ],
+      "mode": "warm"
+    },
     "messagebox": true,
     "supportedMessages": {
       "help": true,

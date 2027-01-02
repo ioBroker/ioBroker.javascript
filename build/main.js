@@ -404,6 +404,8 @@ class JavaScript extends adapter_core_1.Adapter {
     globalScriptProblems = [];
     /** The npm modules of the setting `libraries` that could not be installed, with the error */
     libraryProblems = new Map();
+    /** The packages were installed before the start, on the slave of a redundant pair */
+    librariesInstalled = false;
     stopCounters = {};
     setStateCountCheckInterval = null;
     /** Providers, keys and the push of long answers for the AI of the script editor */
@@ -1261,6 +1263,14 @@ class JavaScript extends adapter_core_1.Adapter {
                 });
             }
         }
+        // On the slave of a redundant pair everything is loaded, but no script runs until its host is the master.
+        // The packages for the scripts come first: npm can need minutes, and then nobody has to wait for it
+        const { redundancy } = this;
+        if (redundancy?.role === 'slave') {
+            await this.installLibraries();
+            this.librariesInstalled = !this.libraryProblems.size;
+        }
+        await redundancy?.whenActive?.();
         await this.main();
     }
     /**
@@ -1480,7 +1490,7 @@ class JavaScript extends adapter_core_1.Adapter {
         if (!of.custom && of.openai) {
             this.log.warn(`A custom AI endpoint ("${this.config.gptBaseUrl}") is configured, but its own API key is empty. ` +
                 `Requests to it are no longer signed with the OpenAI key - move the key of that endpoint into ` +
-                `the "Custom API key" field of the adapter settings.`);
+                `the "API key (optional)" field of the adapter settings.`);
         }
     }
     /**
@@ -2442,7 +2452,9 @@ class JavaScript extends adapter_core_1.Adapter {
             // Keep the adapter from crashing when the included typings cannot be read
             tsAmbient = {};
         }
-        await this.installLibraries();
+        if (!this.librariesInstalled) {
+            await this.installLibraries();
+        }
         // The TS declarations for Node.js and the 3rd party modules are NOT read here. Only two things
         // need them - compiling a TypeScript script and the autocompletion of the built-in editor - and
         // they are not free: 2.5 MB of declaration files that add about 90 MB to the compiler's program.
@@ -2660,7 +2672,7 @@ class JavaScript extends adapter_core_1.Adapter {
             if (this.instance !== this.config.mirrorInstance) {
                 // Up to 10.7.0 javascript.0 mirrored whatever instance was chosen here, and no other
                 // instance ever did (#902): say why the directory stays as it is now
-                this.log.warn(`The scripts are not mirrored to "${this.config.mirrorPath}" by this instance: the setting "Instance, that do mirroring" selects javascript.${this.config.mirrorInstance}`);
+                this.log.warn(`The scripts are not mirrored to "${this.config.mirrorPath}" by this instance: the setting "Instance that mirrors the scripts" selects javascript.${this.config.mirrorInstance}`);
             }
             else {
                 const ioBDataDir = (0, adapter_core_1.getAbsoluteDefaultDataDir)() + node_path_1.sep;

@@ -45,6 +45,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 ### **WORK IN PROGRESS**
 * (@Apollon77) Revised all texts and the translations
 * (@GermanBluefox) The script mirror warns if only the generated code of a Blockly, Rules or function block script was changed in its file, but not its blocks: the editor still shows the old blocks (#1959)
+* (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds. The npm packages for the scripts are already installed there, no script runs before that
 
 ### 10.12.0 (2026-12-31)
 * (@Claniel) Fixed: schedules of the wizard with "every N days", "every N weeks", "every N months" or "every N years" ran on every possible day or never. The interval is now counted from the start date (#1081)
