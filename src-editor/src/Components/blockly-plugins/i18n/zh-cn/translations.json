@@ -130,7 +130,7 @@
     "sendto_gethistory_none": "无",
     "sendto_gethistory_minimum": "最小值",
     "sendto_gethistory_maximum": "最大值",
-    "sendto_gethistory_cnt": "计数",
+    "sendto_gethistory_cnt": "数量",
     "sendto_gethistory_avg": "平均值",
     "sendto_gethistory_count": "数量",
     "sendto_gethistory_step": "步长",
