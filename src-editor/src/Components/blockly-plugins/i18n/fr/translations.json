@@ -130,7 +130,7 @@
     "sendto_gethistory_none": "aucun",
     "sendto_gethistory_minimum": "minimum",
     "sendto_gethistory_maximum": "maximum",
-    "sendto_gethistory_cnt": "comptage",
+    "sendto_gethistory_cnt": "nombre",
     "sendto_gethistory_avg": "moyenne",
     "sendto_gethistory_count": "nombre",
     "sendto_gethistory_step": "pas",
