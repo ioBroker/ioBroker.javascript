@@ -34,7 +34,7 @@ export interface CustomBlock {
 export interface BlocklyType {
     CustomBlocks: string[];
     Words: Record<string, Record<ioBroker.Languages, string> & { format?: string }>;
-    /** Looks a word up in `Words`; installed by `blocks_words.js` */
+    /** Looks a word up in `Words`; installed by `blocks_words.ts` */
     Translate: (word: string, lang?: ioBroker.Languages) => string;
     Action: CustomBlock;
     Object: CustomBlock;

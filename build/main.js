@@ -1490,7 +1490,7 @@ class JavaScript extends adapter_core_1.Adapter {
         if (!of.custom && of.openai) {
             this.log.warn(`A custom AI endpoint ("${this.config.gptBaseUrl}") is configured, but its own API key is empty. ` +
                 `Requests to it are no longer signed with the OpenAI key - move the key of that endpoint into ` +
-                `the "Custom API key" field of the adapter settings.`);
+                `the "API key (optional)" field of the adapter settings.`);
         }
     }
     /**
@@ -2672,7 +2672,7 @@ class JavaScript extends adapter_core_1.Adapter {
             if (this.instance !== this.config.mirrorInstance) {
                 // Up to 10.7.0 javascript.0 mirrored whatever instance was chosen here, and no other
                 // instance ever did (#902): say why the directory stays as it is now
-                this.log.warn(`The scripts are not mirrored to "${this.config.mirrorPath}" by this instance: the setting "Instance, that do mirroring" selects javascript.${this.config.mirrorInstance}`);
+                this.log.warn(`The scripts are not mirrored to "${this.config.mirrorPath}" by this instance: the setting "Instance that mirrors the scripts" selects javascript.${this.config.mirrorInstance}`);
             }
             else {
                 const ioBDataDir = (0, adapter_core_1.getAbsoluteDefaultDataDir)() + node_path_1.sep;

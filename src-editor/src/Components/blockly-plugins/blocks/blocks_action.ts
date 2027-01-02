@@ -581,8 +581,7 @@ export function install(): void {
             this.setColour(Blockly.Action.HUE);
 
             this.setTooltip(translate('request_tooltip'));
-            // unlike every other block here, the original passes the translation, not the link
-            this.setHelpUrl(translate('request_help'));
+            this.setHelpUrl(getHelp('request_help'));
         },
         ...withStatementMutation,
     };

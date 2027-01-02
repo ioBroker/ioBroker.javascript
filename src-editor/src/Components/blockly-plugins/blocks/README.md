@@ -93,7 +93,7 @@ Rules of thumb:
   into `window.Blockly.Blocks`.
 - Take only the ioBroker helpers off the global (`Blockly.Translate`, `Blockly.Words`,
   `Blockly.CustomBlocks`, the category objects), and read them **inside** `install()` — they are
-  installed by `blocks_words.js`, which runs first.
+  installed by `blocks_words.ts`, which runs first.
 - Anything a legacy file or an adapter still reads off the global has to stay there. `field_cron.ts`
   exports a typed `FieldCRON` *and* assigns `window.Blockly.FieldCRON`, because `blocks_trigger.js`
   does `new Blockly.FieldCRON(...)`.
@@ -168,8 +168,9 @@ The module exports `translate` and `getHelp` typed **and** assigns `window.Block
 Two things worth copying when you convert a file with a lot of data in it:
 
 1. **Extract data, do not retype it.** The 543 translations were pulled out of the running legacy
-   file into `words.json` by script. The snapshots only see generated code, so a typo in a
-   translation would have been invisible.
+   file by script. The snapshots only see generated code, so a typo in a translation would have
+   been invisible. They now live in `../i18n/<lang>/translations.json` (one flat file per
+   language, edited via Weblate); `blocks_words.ts` builds `Blockly.Words` from them.
 2. **Compare the result against the original once**, before deleting the `.js`. For the words table
    that was a deep-equal of both tables plus a spot check of `Translate` and `getHelp` including
    their fallbacks.

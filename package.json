@@ -116,8 +116,6 @@
     "3-copy": "node tasks.js --3-copy",
     "4-patch": "node tasks.js --4-patch",
     "build-editor": "node tasks.js --build",
-    "blocklyJson2words": "node tasks.js --blocklyJson2words",
-    "blocklyWords2json": "node tasks.js --blocklyWords2json",
     "monaco-update": "node tasks.js --monaco-update",
     "monaco-typescript": "node tasks.js --monaco-typescript"
   },
