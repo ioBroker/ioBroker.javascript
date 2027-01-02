@@ -352,7 +352,7 @@
     "timeouts_clearinterval_tooltip": "Stop the cyclic execution",
     "timeouts_getinterval": "interval",
     "timeouts_getinterval_tooltip": "Timer of the cyclic execution (null if it is stopped)",
-    "Trigger": "Trigger",
+    "Trigger": "Triggers",
     "trigger_in_trigger_warning": "This may create a lot of triggers",
     "false_connection_trigger_warning": "This connection is not valid (in most cases)",
     "on_onchange": "was changed",
