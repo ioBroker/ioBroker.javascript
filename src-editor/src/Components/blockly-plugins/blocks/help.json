@@ -1,9 +1,9 @@
 {
     "exec_help": "exec---execute-some-os-command-like-cp-file1-file2",
-    "http_get_help": "httpGet",
-    "http_post_help": "httpPost",
-    "http_response_help": "httpGet",
-    "http_response_tofile_help": "httpGet",
+    "http_get_help": "httpget",
+    "http_post_help": "httppost",
+    "http_response_help": "httpget",
+    "http_response_tofile_help": "httpget",
     "file_write_help": "writefile",
     "file_read_help": "readfile",
     "request_help": "https://github.com/request/request",
