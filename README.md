@@ -8,9 +8,9 @@
 ![Test and Release](https://github.com/ioBroker/ioBroker.javascript/workflows/Test%20and%20Release/badge.svg)
 [![Translation status](https://weblate.iobroker.net/widgets/adapters/-/javascript/svg-badge.svg)](https://weblate.iobroker.net/engage/adapters/?utm_source=widget)
 [![Downloads](https://img.shields.io/npm/dm/iobroker.javascript.svg)](https://www.npmjs.com/package/iobroker.javascript)
-**This adapter uses Sentry libraries to automatically report exceptions and code errors to the developers.** For more details and for information how to disable the error reporting see [Sentry-Plugin Documentation](https://github.com/ioBroker/plugin-sentry#plugin-sentry)! Sentry reporting is used starting with js-controller 3.0.
+**This adapter uses Sentry libraries to automatically report exceptions and code errors to the developers.** For more details and for information on how to disable the error reporting see [Sentry-Plugin Documentation](https://github.com/ioBroker/plugin-sentry#plugin-sentry)! Sentry reporting is used starting with js-controller 3.0.
 
-Executes JavaScript, TypeScript Scripts.
+Runs JavaScript, TypeScript, Blockly, Rules and function block diagram scripts in ioBroker.
 
 ## Documentation
 
@@ -43,6 +43,7 @@ Explicit state API calls such as `getState("some.0.id")` and `setState("some.0.i
 
 ## Changelog
 ### **WORK IN PROGRESS**
+* (@Apollon77) Revised all texts and the translations
 * (@GermanBluefox) The script mirror warns if only the generated code of a Blockly, Rules or function block script was changed in its file, but not its blocks: the editor still shows the old blocks (#1959)
 
 ### 10.12.0 (2026-12-31)

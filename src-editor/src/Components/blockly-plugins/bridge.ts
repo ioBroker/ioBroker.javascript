@@ -82,7 +82,7 @@ let ownBlocks: Promise<void> | null = null;
 /**
  * Runs the ioBroker block definitions in the order of `order.json`.
  *
- * The order matters: `blocks_words.js` installs the translation helper every other file uses, the
+ * The order matters: `blocks_words.ts` installs the translation helper every other file uses, the
  * field definitions must exist before the blocks that place them, and `blocks_procedures.js`
  * extends the standard procedure blocks.
  *

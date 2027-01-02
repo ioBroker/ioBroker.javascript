@@ -11,11 +11,9 @@ const {
     writeFileSync,
     existsSync,
     mkdirSync,
-    readdirSync,
     renameSync,
     unlinkSync,
     copyFileSync,
-    statSync,
 } = require('node:fs');
 const { join } = require('node:path');
 const { execSync } = require('node:child_process');
@@ -50,40 +48,9 @@ function clean() {
 
 function copyAllFiles() {
     copyFiles(
-        [
-            'src-editor/build/**/*',
-            '!src-editor/build/index.html',
-            '!src-editor/build/i18n/**/*',
-            '!src-editor/build/i18n',
-            '!src-editor/build/google-blockly/blockly-*.*.*.tgz',
-        ],
+        ['src-editor/build/**/*', '!src-editor/build/index.html', '!src-editor/build/google-blockly/blockly-*.*.*.tgz'],
         'admin/',
-        {
-            process: (fileData, fileName) => {
-                if (fileName.includes('.tgz')) {
-                    return null;
-                }
-                if (
-                    fileName.includes('translations.json') ||
-                    fileName.includes('flat.txt') ||
-                    fileName.endsWith('/de')
-                ) {
-                    return null;
-                }
-            },
-        },
     );
-
-    // delete all folders in admin/i18n
-    const i18nDir = `${__dirname}/admin/i18n`;
-    if (existsSync(i18nDir)) {
-        const dirs = readdirSync(i18nDir);
-        for (const dir of dirs) {
-            if (statSync(`${i18nDir}/${dir}`).isDirectory()) {
-                rmSync(`${i18nDir}/${dir}`, { recursive: true });
-            }
-        }
-    }
 
     let index = readFileSync(`${__dirname}/src-editor/build/index.html`).toString();
     index = index.replace('href="/', 'href="');
@@ -153,96 +120,6 @@ function patch() {
                 }),
         ),
     );
-}
-
-const languages = {
-    en: {},
-    de: {},
-    ru: {},
-    pt: {},
-    nl: {},
-    fr: {},
-    it: {},
-    es: {},
-    pl: {},
-    'zh-cn': {},
-    uk: {},
-};
-
-function lang2data(lang, isFlat) {
-    let str = isFlat ? '' : '{\n';
-    let count = 0;
-    for (const w in lang) {
-        if (Object.prototype.hasOwnProperty.call(lang, w)) {
-            count++;
-            if (isFlat) {
-                str += `${lang[w] === '' ? isFlat[w] || w : lang[w]}\n`;
-            } else {
-                const key = `  "${w.replace(/"/g, '\\"')}": `;
-                str += `${key}"${lang[w].replace(/"/g, '\\"')}",\n`;
-            }
-        }
-    }
-    if (!count) {
-        return isFlat ? '' : '{\n}';
-    }
-    if (isFlat) {
-        return str;
-    }
-    return `${str.substring(0, str.length - 2)}\n}`;
-}
-
-const EMPTY = '';
-
-function blocklyWords2json() {
-    const src = './src-editor/public/';
-    const data = require('./src-editor/public/google-blockly/own/blocks_words.js').Words;
-    const langs = Object.assign({}, languages);
-    if (data) {
-        for (const word in data) {
-            if (Object.prototype.hasOwnProperty.call(data, word)) {
-                for (const lang in data[word]) {
-                    if (Object.prototype.hasOwnProperty.call(data[word], lang)) {
-                        langs[lang] = langs[lang] || {};
-                        langs[lang][word] = data[word][lang];
-                        //  pre-fill all other languages
-                        for (const j in langs) {
-                            if (Object.prototype.hasOwnProperty.call(langs, j)) {
-                                langs[j][word] = langs[j][word] || EMPTY;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        const keys = Object.keys(langs.en);
-        // keys.sort();
-        for (const l in langs) {
-            if (!Object.prototype.hasOwnProperty.call(langs, l)) {
-                continue;
-            }
-            const obj = {};
-            for (let k = 0; k < keys.length; k++) {
-                obj[keys[k]] = langs[l][keys[k]];
-            }
-            langs[l] = obj;
-        }
-        if (!existsSync(`${src}i18n/`)) {
-            mkdirSync(`${src}i18n/`);
-        }
-        for (const ll in langs) {
-            if (!Object.prototype.hasOwnProperty.call(langs, ll)) {
-                continue;
-            }
-            if (!existsSync(`${src}i18n/${ll}`)) {
-                mkdirSync(`${src}i18n/${ll}`);
-            }
-
-            writeFileSync(`${src}i18n/${ll}/translations.json`, lang2data(langs[ll]));
-        }
-    } else {
-        console.error('Cannot read or parse blocks_words.js');
-    }
 }
 
 function monacoTypescript() {
@@ -327,152 +204,6 @@ function monacoUpdate() {
     unlinkSync(join(__dirname, `monaco-editor-${version}.tgz`));
 }
 
-function blocklyJson2words() {
-    const src = './src-editor/public/';
-    const dirs = readdirSync(`${src}i18n/`);
-    const langs = {};
-    const bigOne = {};
-    const order = Object.keys(languages);
-    dirs.sort((a, b) => {
-        const posA = order.indexOf(a);
-        const posB = order.indexOf(b);
-        if (posA === -1 && posB === -1) {
-            if (a > b) {
-                return 1;
-            }
-            if (a < b) {
-                return -1;
-            }
-            return 0;
-        }
-        if (posA === -1) {
-            return -1;
-        }
-        if (posB === -1) {
-            return 1;
-        }
-        if (posA > posB) {
-            return 1;
-        }
-        if (posA < posB) {
-            return -1;
-        }
-        return 0;
-    });
-
-    for (let l = 0; l < dirs.length; l++) {
-        if (dirs[l] === 'flat.txt') {
-            continue;
-        }
-        const lang = dirs[l];
-        const values = JSON.parse(readFileSync(`${src}i18n/${lang}/translations.json`).toString());
-        langs[lang] = {};
-        Object.keys(values).forEach(word => {
-            langs[lang][word] = langs[lang][word] || {};
-            langs[lang][word] = values[word];
-        });
-
-        const words = langs[lang];
-        for (const word in words) {
-            if (Object.prototype.hasOwnProperty.call(words, word)) {
-                bigOne[word] = bigOne[word] || {};
-                if (words[word] !== EMPTY) {
-                    bigOne[word][lang] = words[word];
-                }
-            }
-        }
-    }
-    // read actual words.js
-    const aWords = require('./src-editor/public/google-blockly/own/blocks_words.js').Words;
-
-    const temporaryIgnore = ['pt', 'fr', 'nl', 'es', 'flat.txt'];
-    if (aWords) {
-        // Merge words together
-        for (const w in aWords) {
-            if (Object.prototype.hasOwnProperty.call(aWords, w)) {
-                if (!bigOne[w]) {
-                    console.warn(`Take from actual words.js: ${w}`);
-                    bigOne[w] = aWords[w];
-                }
-                dirs.forEach(lang => {
-                    if (temporaryIgnore.includes(lang)) {
-                        return;
-                    }
-                    if (!bigOne[w][lang]) {
-                        console.warn(`Missing "${lang}": ${w}`);
-                    }
-                });
-            }
-        }
-    }
-
-    let text = `if (typeof Blockly === 'undefined') {
-    var Blockly = {};
-}
-// translations
-Blockly.Words = {};
-`;
-
-    const data = bigOne;
-    let group = '';
-    let block = '';
-    for (const word_ in data) {
-        if (Object.prototype.hasOwnProperty.call(data, word_)) {
-            if (word_[0] >= 'A' && word_[0] <= 'Z') {
-                text += `\n// --- ${word_.toUpperCase()} --------------------------------------------------\n`;
-                group = word_.toLowerCase();
-            } else {
-                const parts = word_.split('_');
-                if (parts[0] !== block) {
-                    block = parts[0];
-                    text += `\n// --- ${group} ${block} --------------------------------------------------\n`;
-                }
-            }
-
-            text += `Blockly.Words['${`${word_.replace(/'/g, "\\'")}']`.padEnd(40)}= {`;
-            let line = '';
-            for (const lang_ in data[word_]) {
-                if (Object.prototype.hasOwnProperty.call(data[word_], lang_)) {
-                    if (data[word_].en.includes('--')) {
-                        line += `'${lang_}': '${`${data[word_].en.replace(/'/g, "\\'")}',`.padEnd(50)} `;
-                    } else {
-                        line += `'${lang_}': '${`${data[word_][lang_].replace(/'/g, "\\'")}',`.padEnd(50)} `;
-                    }
-                }
-            }
-            if (line) {
-                line = line.trim();
-                line = line.substring(0, line.length - 1);
-            }
-            text += `${line}};\n`;
-        }
-    }
-
-    text += `
-function getHelp(word) {
-    return 'https://github.com/ioBroker/ioBroker.javascript/blob/master/docs/en/javascript.md#' + Blockly.Words[word][systemLang];
-}
-`;
-
-    text += `
-Blockly.Translate = function (word, lang) {
-    lang = lang || systemLang;
-    if (Blockly.Words && Blockly.Words[word]) {
-        return Blockly.Words[word][lang] || Blockly.Words[word].en;
-    } else {
-        return word;
-    }
-};
-`;
-
-    text += `
-if (typeof module !== 'undefined' && typeof module.parent !== 'undefined') {
-    module.exports = Blockly;
-}
-`;
-    writeFileSync('./src-editor/public/google-blockly/own/blocks_words.js', text);
-}
-
 if (process.argv.includes('--copy-types')) {
     copyFileSync(`${__dirname}/src/types.d.ts`, `${__dirname}/build/types.d.ts`);
     copyFileSync(`${__dirname}/src/lib/javascript.d.ts`, `${__dirname}/build/lib/javascript.d.ts`);
@@ -541,10 +272,6 @@ if (process.argv.includes('--copy-types')) {
             console.error(`Cannot build: ${e}`);
             process.exit(2);
         });
-} else if (process.argv.includes('--blocklyJson2words')) {
-    blocklyJson2words();
-} else if (process.argv.includes('--blocklyWords2json')) {
-    blocklyWords2json();
 } else if (process.argv.includes('--monaco-update')) {
     monacoUpdate();
 } else if (process.argv.includes('--monaco-typescript')) {
